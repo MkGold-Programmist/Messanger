@@ -33,7 +33,7 @@ const ChatWindow = ({
 
   if (!activeChatData) {
     return (
-      <section className="hidden sm:flex flex-1 flex-col items-center justify-center p-6 text-center bg-zinc-50/50 dark:bg-[#09090B] h-full border-l border-zinc-200/50 dark:border-zinc-800/50 transition-colors">
+      <section className="hidden sm:flex flex-1 flex-col items-center justify-center p-6 text-center bg-zinc-50/80 dark:bg-[#09090B] h-full border-l border-zinc-200/50 dark:border-zinc-800/50 transition-colors">
         <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-white dark:bg-[#121215] text-[#E11D48] border border-zinc-200/80 dark:border-zinc-800 shadow-sm animate-pulse">
           <Icon name="chat" className="w-6 h-6" />
         </div>
