@@ -32,7 +32,7 @@ const Sidebar = ({
   const searchTerm = searchQuery?.trim() || '';
 
   return (
-    <section className="w-full h-full flex flex-col bg-zinc-50/80 dark:bg-[#09090B] border-r border-zinc-200/60 dark:border-zinc-800/60 flex-shrink-0 transition-colors">
+    <section className="w-full h-full flex flex-col bg-white/70 dark:bg-[#09090B] border-r border-zinc-200/60 dark:border-zinc-800/60 flex-shrink-0 transition-colors">
 
       <div className="p-4 flex flex-col gap-3 flex-shrink-0 bg-white/70 dark:bg-[#121215]/70 backdrop-blur-xl border-b border-zinc-200/50 dark:border-zinc-800/50">
         <div className="flex items-center justify-between">
