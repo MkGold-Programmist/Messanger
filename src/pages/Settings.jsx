@@ -102,7 +102,6 @@ const Settings = ({ onBack }) => {
     getUserData();
   }, []);
 
-  // Безопасная проверка прав OneSignal
   useEffect(() => {
     const checkOneSignal = () => {
       try {

@@ -15,7 +15,7 @@ const Login = () => {
     const initPush = async () => {
       try {
         await OneSignal.init({
-          appId: "c458feb5-75e9-4c9a-90ca-5776edf073b5", // Твой App ID из OneSignal
+          appId: "c458feb5-75e9-4c9a-90ca-5776edf073b5", //
           allowLocalhostAsSecureOrigin: true,
         });
       } catch (err) {

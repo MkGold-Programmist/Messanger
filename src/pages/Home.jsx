@@ -93,7 +93,6 @@ const Home = () => {
     return () => { mounted = false }
   }, [])
 
-  // Загрузка всех чатов вместе с информацией о последнем сообщении и непрочитанных
   const fetchChats = useCallback(async () => {
     if (!currentUser) return
 
@@ -110,10 +109,8 @@ const Home = () => {
       return
     }
 
-    // Для каждого чата запрашиваем последнее сообщение и количество непрочитанных
     const chatsWithDetails = await Promise.all(
       (chatsData || []).map(async (chat) => {
-        // Последнее сообщение
         const { data: lastMsgData } = await supabase
           .from('messages')
           .select('text, created_at, file_url, sender_id')
@@ -121,8 +118,6 @@ const Home = () => {
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle()
-
-        // Счётчик непрочитанных сообщений (где sender_id !== currentUser.id и is_read == false)
         const { count: unreadCount } = await supabase
           .from('messages')
           .select('id', { count: 'exact', head: true })
@@ -151,7 +146,6 @@ const Home = () => {
     fetchChats()
   }, [fetchChats])
 
-  // Глобальная подписка на новые сообщения для обновления сайдбара в реальном времени
   useEffect(() => {
     if (!currentUser) return
 
@@ -177,7 +171,6 @@ const Home = () => {
                     file_url: newMsg.file_url,
                     sender_id: newMsg.sender_id,
                   },
-                  // Если сообщение не от нас и чат сейчас не открыт — увеличиваем счётчик
                   unreadCount:
                     !isFromMe && !isCurrentActive
                       ? chat.unreadCount + 1
@@ -201,7 +194,6 @@ const Home = () => {
     [activeChat, chats]
   )
 
-  // Пометить сообщения чата как прочитанные
   const markMessagesAsRead = useCallback(async (chatId) => {
     if (!currentUser || !chatId) return
 
@@ -212,9 +204,8 @@ const Home = () => {
       .neq('sender_id', currentUser.id)
       .eq('is_read', false)
 
-    // Обнуляем счётчик непрочитанных в state
-    setChats((prevChats) =>
-      prevChats.map((c) => (c.id === chatId ? { ...c, unreadCount: 0 } : c))
+      setChats((prevChats) =>
+        prevChats.map((c) => (c.id === chatId ? { ...c, unreadCount: 0 } : c))
     )
   }, [currentUser])
 
@@ -273,7 +264,6 @@ const Home = () => {
         setMessages(messagesRes.data || [])
         setActiveCompanionSettings(settingsRes.data?.[0] || null)
 
-        // Помечаем прочитанными при открытии
         markMessagesAsRead(activeChat)
       } catch (err) {
         if (!mounted) return
