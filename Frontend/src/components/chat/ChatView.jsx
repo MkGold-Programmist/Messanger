@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
-import { dayLabel, isSameDay, lastSeen, membersLabel, ttlShort } from '../../lib/format'
+import { dayLabel, isSameDay, lastSeen, membersLabel, plural, scheduleLabel, ttlShort } from '../../lib/format'
 import { useApp } from '../../context/AppContext'
 import { useChats } from '../../context/ChatsContext'
 import { Avatar, IconButton, Spinner } from '../ui/kit'
 import Icon from '../ui/Icon'
 import MessageBubble from './MessageBubble'
 import Composer from './Composer'
+import ChatBackdrop from './ChatBackdrop'
 import ChatInfo from './ChatInfo'
 import { ContextMenu, ForwardModal, ViewsModal } from './MessageMenus'
+import { ChatSearchBar, PollModal, ScheduledModal } from './ChatExtras'
 
 const SYNC_MS = 2000
 
@@ -47,6 +49,10 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const [viewsFor, setViewsFor] = useState(null)
   const [forwarding, setForwarding] = useState(null)
   const [infoOpen, setInfoOpen] = useState(false)
+  const [pollOpen, setPollOpen] = useState(false)
+  const [scheduledOpen, setScheduledOpen] = useState(false)
+  const [scheduledCount, setScheduledCount] = useState(0)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [attachFile, setAttachFile] = useState(null)
   const [dragOver, setDragOver] = useState(false)
   const [highlight, setHighlight] = useState(null)
@@ -61,7 +67,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const readRef = useRef(0)
 
   const chat = details ? { ...details, ...summary } : summary
-  const isGroup = chat?.type === 'group'
+  const isChannel = chat?.type === 'channel'
+  const isGroup = chat?.type === 'group' || isChannel
   const secure = !!workspace?.secure_mode && !workspace?.allow_copy
 
   const membersById = useMemo(() => Object.fromEntries((details?.members || []).map((m) => [m.id, m])), [details?.members])
@@ -234,7 +241,67 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   }, [jumpTo, loading])
 
   // ----- действия -----
-  const send = async ({ text, file, confidential, visa }) => {
+  const refreshScheduled = useCallback(
+    () => api.get(`/api/chats/${chatId}/scheduled`).then((l) => setScheduledCount(l.length)).catch(() => {}),
+    [chatId],
+  )
+  useEffect(() => {
+    refreshScheduled()
+  }, [refreshScheduled])
+
+  const createPoll = async ({ question, options, multiple, anonymous }) => {
+    try {
+      const saved = await api.post(`/api/chats/${chatId}/messages`, { text: question, poll: { options, multiple, anonymous } })
+      stickRef.current = true
+      setMessages((list) => mergeMessages(list, [saved]))
+      setPollOpen(false)
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+
+  const vote = useCallback(async (msg, options) => {
+    try {
+      const updated = await api.post(`/api/messages/${msg.id}/vote`, { options })
+      setMessages((list) => mergeMessages(list, [updated]))
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }, [toast])
+
+  const closePoll = useCallback(async (msg) => {
+    if (!window.confirm('Завершить опрос? Голосовать больше будет нельзя.')) return
+    try {
+      const updated = await api.post(`/api/messages/${msg.id}/poll/close`)
+      setMessages((list) => mergeMessages(list, [updated]))
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }, [toast])
+
+  const send = async ({ text, file, confidential, visa, scheduledAt }) => {
+    if (scheduledAt) {
+      try {
+        let fileId = null
+        if (file) fileId = (await api.upload(file)).id
+        await api.post(`/api/chats/${chatId}/messages`, {
+          text,
+          file_id: fileId,
+          reply_to_id: replyTo?.id,
+          is_confidential: confidential,
+          request_kind: visa?.kind,
+          request_deadline: visa?.deadline ? visa.deadline.toISOString() : undefined,
+          request_assignee_id: visa?.assignee?.id,
+          scheduled_at: scheduledAt.toISOString(),
+        })
+        setReplyTo(null)
+        toast(`Сообщение будет отправлено ${scheduleLabel(scheduledAt.toISOString())}`)
+        refreshScheduled()
+      } catch (e) {
+        toast(e.message, 'error')
+      }
+      return
+    }
     const tempId = `tmp-${Date.now()}`
     const optimistic = {
       id: tempId,
@@ -263,6 +330,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         is_confidential: confidential,
         request_kind: visa?.kind,
         request_deadline: visa?.deadline ? visa.deadline.toISOString() : undefined,
+        request_assignee_id: visa?.assignee?.id,
       })
       setMessages((list) => mergeMessages(list.filter((m) => m.id !== tempId), [saved]))
       readRef.current = Math.max(readRef.current, saved.id)
@@ -378,23 +446,25 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     </span>
   ) : chat.is_saved ? (
     'заметки и файлы для себя'
+  ) : isChannel ? (
+    `${chat.members_count} ${plural(chat.members_count, 'подписчик', 'подписчика', 'подписчиков')}`
   ) : isGroup ? (
     `${membersLabel(chat.members_count)}${chat.online_count > 1 ? `, ${chat.online_count} в сети` : ''}`
   ) : (
     <span className={chat.peer?.online ? 'text-ok' : ''}>{chat.peer?.status_emoji ? `${chat.peer.status_emoji} ` : ''}{chat.peer?.status_text || lastSeen(chat.peer)}</span>
   )
 
-  const wallpaper = `wallpaper-${user.wallpaper || 'grid'}`
   const unreadBelow = chat.unread_count
 
   return (
     <div className="flex-1 flex min-w-0 h-full">
       <section
-        className={`flex-1 flex flex-col min-w-0 h-full relative ${wallpaper}`}
+        className="flex-1 flex flex-col min-w-0 h-full relative isolate"
         onDragOver={(e) => { e.preventDefault(); if (chat.can_post) setDragOver(true) }}
         onDragLeave={() => setDragOver(false)}
         onDrop={onDrop}
       >
+        <ChatBackdrop wallpaper={user.wallpaper} image={user.wallpaper_image} className="-z-10" />
         {/* Шапка */}
         <header className="shrink-0 h-14 sm:h-16 flex items-center gap-1 sm:gap-2 px-1.5 sm:px-3 bg-panel border-b border-line safe-top z-10">
           <IconButton icon="back" label="Назад" onClick={() => navigate('/')} className="md:hidden" />
@@ -412,10 +482,12 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
               <span className="block text-[13px] text-muted truncate">{subtitle}</span>
             </span>
           </button>
+          <IconButton icon="search" label="Поиск в чате" onClick={() => setSearchOpen(true)} />
           <IconButton icon="info" label="Информация о чате" active={infoOpen} onClick={() => setInfoOpen((v) => !v)} />
         </header>
 
         {/* Закреплённое */}
+        {searchOpen && <ChatSearchBar chatId={chatId} onClose={() => setSearchOpen(false)} onJump={jumpToMessage} />}
         {details?.pinned && (
           <button type="button" onClick={() => jumpToMessage(details.pinned.id)} className="shrink-0 flex items-center gap-3 px-4 py-2 bg-panel/95 backdrop-blur border-b border-line text-left cursor-pointer z-10">
             <span className="w-0.5 self-stretch rounded bg-accent" />
@@ -462,8 +534,12 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
                     )}
                     <MessageBubble
                       msg={m}
-                      mine={m.sender?.id === user.id}
+                      mine={m.sender?.id === user.id && !isChannel}
                       isGroup={isGroup}
+                      isChannel={isChannel}
+                      meUsername={user.username}
+                      onVote={vote}
+                      onClosePoll={closePoll}
                       showAuthor={!sameAuthorPrev}
                       showAvatar={!sameAuthorNext}
                       readCount={readCountFor(m)}
@@ -497,8 +573,24 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           </button>
         )}
 
+        {scheduledCount > 0 && (
+          <div className="relative shrink-0 flex justify-center -mb-1 pt-1">
+            <button
+              type="button"
+              onClick={() => setScheduledOpen(true)}
+              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-panel/95 border border-line shadow-[var(--bubble-shadow)] text-[13px] font-semibold text-accent-ink cursor-pointer hover:bg-panel"
+            >
+              <Icon name="timer" className="w-4 h-4" />
+              Отложенные: {scheduledCount}
+            </button>
+          </div>
+        )}
         <Composer
           chatId={chatId}
+          onPoll={() => setPollOpen(true)}
+          members={details?.members || []}
+          meId={user.id}
+          onError={(m) => toast(m, 'error')}
           replyTo={replyTo}
           editing={editing}
           onCancel={() => { setReplyTo(null); setEditing(null) }}
@@ -509,7 +601,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           setAttachFile={setAttachFile}
           allowVisa={!chat.is_saved}
           isGroup={isGroup}
-          disabledReason={chat.can_post ? null : 'Писать в этой группе могут только администраторы'}
+          disabledReason={chat.can_post ? null : isChannel ? 'Вы подписаны на канал — публикуют администраторы' : 'Писать в этой группе могут только администраторы'}
         />
 
         {dragOver && (
@@ -518,6 +610,9 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           </div>
         )}
       </section>
+
+      <PollModal open={pollOpen} onClose={() => setPollOpen(false)} onCreate={createPoll} />
+      <ScheduledModal open={scheduledOpen} chatId={chatId} onClose={() => setScheduledOpen(false)} onChanged={refreshScheduled} toast={toast} />
 
       {infoOpen && details && (
         <ChatInfo

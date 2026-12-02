@@ -240,3 +240,25 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- Обои-картинки ----------
+   Узор — SVG-маска, окрашенная цветом темы: одна и та же картинка
+   выглядит красной на белом и тёмно-алой на чёрном. */
+:root {
+  --wall-a: #fbf4f3;
+  --wall-b: #f1e2e2;
+  --wall-ink: rgba(183, 18, 29, 0.13);
+}
+.dark {
+  --wall-a: #1b0709;
+  --wall-b: #050505;
+  --wall-ink: rgba(238, 43, 56, 0.16);
+}
+.backdrop-base {
+  background: radial-gradient(120% 90% at 20% 0%, var(--wall-a), var(--wall-b));
+}
+.backdrop-pattern {
+  background-color: var(--wall-ink);
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
+}

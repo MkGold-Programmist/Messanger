@@ -4,21 +4,9 @@ import { avatarColor, fileSize, timeHM } from '../../lib/format'
 import { Avatar } from '../ui/kit'
 import Icon from '../ui/Icon'
 import VisaCard from './VisaCard'
-
-const URL_RE = /(https?:\/\/[^\s<]+[^\s<.,;:!?)\]"'])/g
-
-const RichText = ({ text }) => {
-  const parts = text.split(URL_RE)
-  return parts.map((part, i) =>
-    i % 2 === 1 ? (
-      <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="underline decoration-1 underline-offset-2 break-all hover:opacity-80">
-        {part}
-      </a>
-    ) : (
-      <span key={i}>{part}</span>
-    ),
-  )
-}
+import RichText from './RichText'
+import PollCard from './PollCard'
+import { VideoPlayer, VoicePlayer } from './MediaPlayer'
 
 const Countdown = ({ expiresAt }) => {
   const [left, setLeft] = useState(() => Math.max(0, Math.round((new Date(expiresAt) - Date.now()) / 1000)))
@@ -37,6 +25,8 @@ const Countdown = ({ expiresAt }) => {
 
 const FileBlock = ({ file, mine }) => {
   const url = absoluteUrl(file.url)
+  if (file.mime?.startsWith('audio/') && file.url) return <VoicePlayer src={url} name={file.name} mine={mine} />
+  if (file.mime?.startsWith('video/') && file.url) return <VideoPlayer src={url} />
   if (file.mime?.startsWith('image/')) {
     return (
       <a href={url} target="_blank" rel="noopener noreferrer" className="block -mx-1.5 -mt-1 mb-1 overflow-hidden rounded-xl bg-black/5">
@@ -62,7 +52,7 @@ const FileBlock = ({ file, mine }) => {
   )
 }
 
-const MessageBubble = ({ msg, mine, isGroup, showAuthor, showAvatar, readCount, members, secure, highlighted, onContext, onReact, onJump, onReply, onDecide }) => {
+const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, showAvatar, readCount, members, secure, highlighted, onContext, onReact, onJump, onReply, onDecide, onVote, onClosePoll }) => {
   const [revealed, setRevealed] = useState(false)
   const timer = useRef(null)
   const longPress = useRef(null)
@@ -121,9 +111,15 @@ const MessageBubble = ({ msg, mine, isGroup, showAuthor, showAvatar, readCount, 
   const meta = (
     <span className={`float-right relative top-1.5 ml-2.5 -mr-0.5 inline-flex items-center gap-1 text-[11px] leading-none select-none ${mine ? 'text-bubble-out-fg/65' : 'text-muted'}`}>
       {msg.expires_at && <Countdown expiresAt={msg.expires_at} />}
+      {isChannel && !msg.pending && (
+        <span className="inline-flex items-center gap-0.5" title="Просмотры">
+          <Icon name="eye" className="w-3.5 h-3.5" />
+          {readCount + (mine ? 0 : 1)}
+        </span>
+      )}
       {msg.edited_at && !msg.deleted && <span>изм.</span>}
       {timeHM(msg.created_at)}
-      {mine && !msg.deleted && (
+      {mine && !msg.deleted && !isChannel && (
         msg.pending ? (
           <Icon name="timer" className="w-3.5 h-3.5" />
         ) : msg.failed ? (
@@ -141,7 +137,7 @@ const MessageBubble = ({ msg, mine, isGroup, showAuthor, showAvatar, readCount, 
       className={`flex items-end gap-2 px-2 sm:px-4 ${showAuthor || !isGroup ? 'mt-1.5' : 'mt-0.5'} ${mine ? 'justify-end' : 'justify-start'} ${highlighted ? 'animate-highlight' : ''}`}
       style={{ transform: swipe ? `translateX(${swipe}px)` : undefined, transition: swipe ? 'none' : 'transform .2s' }}
     >
-      {isGroup && !mine && (
+      {isGroup && !isChannel && !mine && (
         <div className="w-9 shrink-0">{showAvatar && msg.sender && <Avatar src={msg.sender.avatar} name={msg.sender.display_name} id={msg.sender.id} size={36} />}</div>
       )}
       <div
@@ -155,7 +151,7 @@ const MessageBubble = ({ msg, mine, isGroup, showAuthor, showAvatar, readCount, 
         } ${showAvatar ? (mine ? 'rounded-br-[5px] bubble-tail-out' : 'rounded-bl-[5px] bubble-tail-in') : ''} ${sealed ? 'sealed cursor-pointer' : ''} ${secure ? 'no-copy' : ''}`}
         onClick={reveal}
       >
-        {showAuthor && isGroup && !mine && msg.sender && (
+        {showAuthor && isGroup && !isChannel && !mine && msg.sender && (
           <p className="text-[13px] font-bold mb-0.5" style={{ color: nameColor }}>{msg.sender.display_name}</p>
         )}
         {msg.forwarded_from && (
@@ -190,15 +186,20 @@ const MessageBubble = ({ msg, mine, isGroup, showAuthor, showAvatar, readCount, 
               </p>
             )}
             {msg.file && <FileBlock file={msg.file} mine={mine} />}
-            {msg.request ? (
+            {msg.poll ? (
               <>
-                {msg.text && <p className="whitespace-pre-wrap"><RichText text={msg.text} /></p>}
+                <PollCard poll={msg.poll} question={msg.text} mine={mine} onVote={(options) => onVote(msg, options)} onClose={() => onClosePoll(msg)} />
+                <p className="h-3">{meta}</p>
+              </>
+            ) : msg.request ? (
+              <>
+                {msg.text && <p className="whitespace-pre-wrap"><RichText text={msg.text} mine={mine} meUsername={meUsername} /></p>}
                 <VisaCard request={msg.request} mine={mine} onDecide={(decision, comment) => onDecide(msg, decision, comment)} />
                 <p className="h-3">{meta}</p>
               </>
             ) : msg.text ? (
               <p className="whitespace-pre-wrap">
-                <RichText text={msg.text} />
+                <RichText text={msg.text} mine={mine} meUsername={meUsername} />
                 {meta}
               </p>
             ) : (

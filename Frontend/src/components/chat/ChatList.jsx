@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
-import { deadlineLabel, listTime } from '../../lib/format'
+import { listTime } from '../../lib/format'
 import { useApp } from '../../context/AppContext'
 import { useChats } from '../../context/ChatsContext'
 import { Avatar, Badge, Empty, Spinner } from '../ui/kit'
 import Icon from '../ui/Icon'
 import NewGroupModal from './NewGroupModal'
+import DealsPanel from './DealsPanel'
 
 const FOLDERS = [
   { id: 'all', label: 'Все' },
   { id: 'unread', label: 'Непрочитанные' },
-  { id: 'visas', label: 'Визы' },
+  { id: 'visas', label: 'Дела' },
   { id: 'direct', label: 'Личные' },
   { id: 'group', label: 'Группы' },
   { id: 'archive', label: 'Архив' },
@@ -34,7 +35,7 @@ const ChatRow = ({ chat, active, onOpen, meId }) => {
   const last = chat.last_message
   const typing = chat.typing?.length > 0
   const mine = last && last.sender_id === meId
-  let preview = last?.text || (chat.type === 'group' ? 'Группа создана' : 'Нет сообщений')
+  let preview = (last?.text || (chat.type !== 'direct' ? 'Чат создан' : 'Нет сообщений')).replace(/\*\*|~~|```|`/g, '')
   if (last && chat.type === 'group' && last.kind !== 'system' && last.sender_name) preview = `${mine ? 'Вы' : last.sender_name.split(' ')[0]}: ${preview}`
 
   return (
@@ -43,10 +44,10 @@ const ChatRow = ({ chat, active, onOpen, meId }) => {
       onClick={onOpen}
       className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-xl text-left transition cursor-pointer ${active ? 'bg-accent text-accent-fg' : 'hover:bg-hover'}`}
     >
-      <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={52} online={chat.peer?.online} saved={chat.is_saved} group={chat.type === 'group'} />
+      <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={52} online={chat.peer?.online} saved={chat.is_saved} group={chat.type !== 'direct'} />
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-1.5">
-          {chat.type === 'group' && <Icon name="users" className={`w-4 h-4 shrink-0 ${active ? '' : 'text-muted'}`} />}
+          {chat.type !== 'direct' && <Icon name={chat.type === 'channel' ? 'megaphone' : 'users'} className={`w-4 h-4 shrink-0 ${active ? '' : 'text-muted'}`} />}
           <span className="font-bold truncate">{chat.title}</span>
           {chat.ttl_seconds > 0 && <Icon name="timer" className={`w-3.5 h-3.5 shrink-0 ${active ? '' : 'text-seal'}`} />}
           {chat.is_muted && <Icon name="bellOff" className={`w-3.5 h-3.5 shrink-0 ${active ? '' : 'text-faint'}`} />}
@@ -76,7 +77,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
   const [results, setResults] = useState(null)
   const [searching, setSearching] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [groupOpen, setGroupOpen] = useState(false)
+  const [groupOpen, setGroupOpen] = useState(null)
   const term = query.trim()
 
   useEffect(() => {
@@ -234,36 +235,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
         ) : loading ? (
           <div className="py-10 grid place-items-center"><Spinner /></div>
         ) : folder === 'visas' ? (
-          pending.length === 0 ? (
-            <Empty icon="stamp" title="Всё завизировано" text="Когда коллеги попросят согласовать документ или ознакомиться с приказом, запрос появится здесь." />
-          ) : (
-            <div className="pt-1">
-              <p className="px-3 pb-2 text-[13px] text-muted">Ждут вашей визы: {pending.length}</p>
-              {pending.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => onOpenMessage(m.chat_id, m.id)}
-                  className="w-full flex items-start gap-3 px-2.5 py-2.5 rounded-xl hover:bg-hover text-left cursor-pointer"
-                >
-                  <Avatar src={m.sender?.avatar} name={m.sender?.display_name} id={m.sender?.id} size={44} />
-                  <span className="flex-1 min-w-0">
-                    <span className="flex items-center gap-2">
-                      <span className="font-semibold truncate flex-1">{m.sender?.display_name}</span>
-                      <span className={`text-[11px] font-bold rounded-full px-2 py-0.5 shrink-0 ${m.request.overdue ? 'bg-danger text-white' : 'bg-accent-soft text-accent-ink'}`}>
-                        {m.request.kind === 'approve' ? 'согласовать' : 'ознакомиться'}
-                      </span>
-                    </span>
-                    <span className="block text-[14px] truncate mt-0.5">{m.text || m.file?.name}</span>
-                    <span className={`block text-[12px] mt-0.5 ${m.request.overdue ? 'text-danger font-semibold' : 'text-muted'}`}>
-                      {m.chat_type === 'group' ? `${m.chat_title} · ` : ''}
-                      {m.request.deadline ? (m.request.overdue ? 'срок истёк' : deadlineLabel(m.request.deadline)) : 'без срока'}
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          )
+          <DealsPanel pending={pending} onOpen={onOpenMessage} />
         ) : visible.length === 0 ? (
           <Empty
             icon={folder === 'unread' ? 'checks' : 'chat'}
@@ -281,8 +253,11 @@ const ChatList = ({ activeId, onOpenMessage }) => {
           <>
             <div className="fixed inset-0" onClick={() => setMenuOpen(false)} />
             <div className="absolute bottom-16 right-0 w-56 py-1.5 rounded-2xl bg-panel border border-line shadow-[var(--shadow)] animate-pop">
-              <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen(true) }}>
+              <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen('group') }}>
                 <Icon name="users" className="text-muted" /> Новая группа
+              </button>
+              <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen('channel') }}>
+                <Icon name="megaphone" className="text-muted" /> Новый канал
               </button>
               <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); navigate('/people') }}>
                 <Icon name="user" className="text-muted" /> Написать сотруднику
@@ -301,10 +276,11 @@ const ChatList = ({ activeId, onOpenMessage }) => {
       </div>
 
       <NewGroupModal
-        open={groupOpen}
-        onClose={() => setGroupOpen(false)}
+        open={!!groupOpen}
+        kind={groupOpen || 'group'}
+        onClose={() => setGroupOpen(null)}
         onCreated={(chat) => {
-          setGroupOpen(false)
+          setGroupOpen(null)
           upsertChat(chat)
           navigate(`/c/${chat.id}`)
         }}

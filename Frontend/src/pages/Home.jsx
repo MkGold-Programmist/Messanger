@@ -6,11 +6,12 @@ import Icon from '../components/ui/Icon'
 import { useApp } from '../context/AppContext'
 import { useChats } from '../context/ChatsContext'
 import { Logo } from '../components/ui/kit'
+import ChatBackdrop from '../components/chat/ChatBackdrop'
 
 const Home = () => {
   const { chatId } = useParams()
   const navigate = useNavigate()
-  const { workspace } = useApp()
+  const { workspace, user } = useApp()
   const { pending } = useChats()
   const [jump, setJump] = useState(null)
 
@@ -33,7 +34,8 @@ const Home = () => {
             onJumpDone={() => setJump(null)}
           />
         ) : (
-          <div className="flex-1 wallpaper-hatch grid place-items-center p-8">
+          <div className="flex-1 relative isolate grid place-items-center p-8">
+            <ChatBackdrop wallpaper={user.wallpaper} image={user.wallpaper_image} className="-z-10" />
             <div className="max-w-sm text-center">
               <Logo size={64} className="mx-auto shadow-[var(--shadow)]" />
               <p className="mt-5 font-display font-bold text-xl">{workspace?.name}</p>

@@ -1,16 +1,12 @@
 import { useRef, useState } from 'react'
 import { api } from '../lib/api'
-import { imageToDataUrl } from '../lib/format'
+import { imageToDataUrl, imageToWallpaper } from '../lib/format'
+import { WALLPAPERS, findWallpaper } from '../lib/wallpapers'
+import ChatBackdrop from '../components/chat/ChatBackdrop'
 import { useApp } from '../context/AppContext'
 import { Avatar, Button, Field, inputClass, Toggle } from '../components/ui/kit'
 import Icon from '../components/ui/Icon'
 
-const WALLPAPERS = [
-  { id: 'grid', label: 'Сетка' },
-  { id: 'dots', label: 'Точки' },
-  { id: 'hatch', label: 'Штрих' },
-  { id: 'plain', label: 'Без узора' },
-]
 const THEMES = [
   { id: 'light', label: 'Светлая', icon: 'sun' },
   { id: 'dark', label: 'Тёмная', icon: 'moon' },
@@ -48,6 +44,7 @@ const Settings = () => {
   const [pwdSaving, setPwdSaving] = useState(false)
   const [notif, setNotif] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'))
   const fileRef = useRef(null)
+  const wallRef = useRef(null)
 
   const set = (k) => (e) => setProfile((p) => ({ ...p, [k]: e.target.value }))
   const dirty = Object.entries(profile).some(([k, v]) => (user[k] || '') !== v)
@@ -185,21 +182,58 @@ const Settings = () => {
             ))}
           </div>
           <p className="text-sm font-semibold mb-2">Фон чата</p>
-          <div className="grid grid-cols-4 gap-2">
-            {WALLPAPERS.map((w) => (
-              <button
-                key={w.id}
-                type="button"
-                onClick={() => save({ wallpaper: w.id }, null)}
-                className={`rounded-xl border-2 overflow-hidden cursor-pointer transition ${(user.wallpaper === 'blueprint' ? 'hatch' : user.wallpaper) === w.id ? 'border-accent' : 'border-line'}`}
-              >
-                <div className={`h-16 wallpaper-${w.id} flex items-end justify-end p-1.5`}>
-                  <span className="h-3 w-10 rounded-md bg-bubble-out" />
-                </div>
-                <span className="block text-xs font-semibold py-1.5">{w.label}</span>
-              </button>
-            ))}
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+            {WALLPAPERS.map((w) => {
+              const active = user.wallpaper !== 'custom' && findWallpaper(user.wallpaper).id === w.id
+              return (
+                <button
+                  key={w.id}
+                  type="button"
+                  onClick={() => save({ wallpaper: w.id }, null)}
+                  className={`rounded-xl border-2 overflow-hidden cursor-pointer transition text-left ${active ? 'border-accent' : 'border-line hover:border-faint'}`}
+                >
+                  <div className="h-24 relative isolate flex flex-col justify-end gap-1 p-2">
+                    <ChatBackdrop wallpaper={w.id} className="-z-10" preview />
+                    <span className="h-3 w-12 rounded-md bg-bubble-in shadow-[var(--bubble-shadow)]" />
+                    <span className="h-3 w-14 rounded-md bg-bubble-out self-end" />
+                  </div>
+                  <span className="block text-xs font-semibold px-2 py-1.5">{w.label}</span>
+                </button>
+              )
+            })}
+            <button
+              type="button"
+              onClick={() => wallRef.current?.click()}
+              className={`rounded-xl border-2 overflow-hidden cursor-pointer transition text-left ${user.wallpaper === 'custom' ? 'border-accent' : 'border-dashed border-line hover:border-faint'}`}
+            >
+              <div className="h-24 relative isolate grid place-items-center text-muted">
+                {user.wallpaper_image ? <ChatBackdrop wallpaper="custom" image={user.wallpaper_image} className="-z-10" /> : null}
+                <span className="w-9 h-9 rounded-full bg-panel/90 grid place-items-center shadow-[var(--bubble-shadow)]"><Icon name="image" className="w-[18px] h-[18px]" /></span>
+              </div>
+              <span className="block text-xs font-semibold px-2 py-1.5">{user.wallpaper_image ? 'Своё фото' : 'Загрузить фото'}</span>
+            </button>
+            <input
+              ref={wallRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={async (e) => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                if (!f) return
+                try {
+                  save({ wallpaper: 'custom', wallpaper_image: await imageToWallpaper(f) }, 'Фон обновлён')
+                } catch (err) {
+                  toast(err.message, 'error')
+                }
+              }}
+            />
           </div>
+          {user.wallpaper === 'custom' && (
+            <button type="button" onClick={() => save({ wallpaper: 'doodles', wallpaper_image: '' }, 'Своё фото удалено')} className="mt-3 text-sm font-semibold text-danger hover:underline cursor-pointer">
+              Удалить своё фото
+            </button>
+          )}
         </Section>
 
         <Section title="Приватность и уведомления">

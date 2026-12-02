@@ -9,7 +9,7 @@ const STAMP = {
   done: { text: 'Ознакомлены', cls: 'text-fg' },
 }
 
-const DECISION_LABEL = { ack: 'ознакомлен(а)', approved: 'согласовал(а)', rejected: 'отклонил(а)' }
+const DECISION_LABEL = { ack: 'ознакомлен(а)', approved: 'согласовал(а)', rejected: 'отклонил(а)', done: 'выполнил(а)' }
 
 /*
   «Виза» — запрос ознакомления или согласования прямо в сообщении.
@@ -23,7 +23,8 @@ const VisaCard = ({ request, mine, onDecide }) => {
   const [busy, setBusy] = useState(false)
   const isApprove = request.kind === 'approve'
   const done = request.decisions.length
-  const stamp = STAMP[request.status]
+  const isTask = request.kind === 'task'
+  const stamp = isTask && request.status === 'done' ? { text: 'Выполнено', cls: 'text-ok' } : STAMP[request.status]
 
   const decide = async (decision, comment) => {
     setBusy(true)
@@ -51,8 +52,8 @@ const VisaCard = ({ request, mine, onDecide }) => {
         </span>
       )}
       <p className={`flex items-center gap-1.5 font-semibold ${stamp ? 'pr-32' : ''}`}>
-        <Icon name="stamp" className="w-4 h-4 text-accent-ink" />
-        {isApprove ? 'Нужно согласовать' : 'Нужно ознакомиться'}
+        <Icon name={isTask ? 'check' : 'stamp'} className="w-4 h-4 text-accent-ink" />
+        {isTask ? `Поручение${request.assignee ? ` → ${request.assignee.display_name}` : ''}` : isApprove ? 'Нужно согласовать' : 'Нужно ознакомиться'}
       </p>
       {request.deadline && (
         <p className={`mt-0.5 text-[13px] flex items-center gap-1 ${request.overdue ? 'text-danger font-semibold' : 'text-muted'}`}>
@@ -68,7 +69,7 @@ const VisaCard = ({ request, mine, onDecide }) => {
         ))}
       </div>
       <button type="button" onClick={() => setOpen((v) => !v)} className="mt-1.5 text-[13px] text-muted hover:text-fg cursor-pointer flex items-center gap-1">
-        {done} из {request.required} {isApprove ? 'поставили визу' : 'ознакомились'}
+        {isTask ? (request.status === 'done' ? 'Выполнено' : 'В работе') : `${done} из ${request.required} ${isApprove ? 'поставили визу' : 'ознакомились'}`}
         <Icon name="chevron" className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-90' : ''}`} />
       </button>
 
@@ -117,7 +118,11 @@ const VisaCard = ({ request, mine, onDecide }) => {
           </div>
         ) : (
           <div className="flex gap-2 mt-3">
-            {isApprove ? (
+            {isTask ? (
+              <button type="button" disabled={busy} onClick={() => decide('done')} className="flex-1 h-9 rounded-lg bg-accent text-accent-fg font-semibold hover:brightness-110 cursor-pointer disabled:opacity-50">
+                Отметить выполненным
+              </button>
+            ) : isApprove ? (
               <>
                 <button type="button" disabled={busy} onClick={() => decide('approved')} className="flex-1 h-9 rounded-lg bg-accent text-accent-fg font-semibold hover:brightness-110 cursor-pointer disabled:opacity-50">
                   Согласовать

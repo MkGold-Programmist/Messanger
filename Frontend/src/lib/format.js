@@ -141,3 +141,52 @@ export const deadlinePresets = () => {
   list.push({ label: 'Завтра до 12:00', value: at(1, 12) }, { label: 'Через 3 дня', value: at(3, 18) })
   return list
 }
+
+// Своё фото на фон чата: уменьшаем до 1600px по длинной стороне, JPEG ~70%.
+export const imageToWallpaper = (file, max = 1600) =>
+  new Promise((resolve, reject) => {
+    const img = new Image()
+    const url = URL.createObjectURL(file)
+    img.onload = () => {
+      const scale = Math.min(1, max / Math.max(img.width, img.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.round(img.width * scale)
+      canvas.height = Math.round(img.height * scale)
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
+      URL.revokeObjectURL(url)
+      let quality = 0.72
+      let data = canvas.toDataURL('image/jpeg', quality)
+      while (data.length > 850000 && quality > 0.35) {
+        quality -= 0.1
+        data = canvas.toDataURL('image/jpeg', quality)
+      }
+      resolve(data)
+    }
+    img.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error('Не удалось прочитать изображение'))
+    }
+    img.src = url
+  })
+
+// Быстрые варианты «Отправить позже».
+export const schedulePresets = () => {
+  const now = new Date()
+  const at = (days, h, m = 0) => {
+    const d = new Date(now)
+    d.setDate(d.getDate() + days)
+    d.setHours(h, m, 0, 0)
+    return d
+  }
+  const list = [{ label: 'Через час', value: new Date(now.getTime() + 3600e3) }]
+  if (now.getHours() < 17) list.push({ label: 'Сегодня в 18:00', value: at(0, 18) })
+  list.push({ label: 'Завтра в 9:00', value: at(1, 9) })
+  const toMonday = ((8 - now.getDay()) % 7) || 7
+  list.push({ label: 'В понедельник в 9:00', value: at(toMonday, 9) })
+  return list
+}
+
+export const scheduleLabel = (iso) => {
+  const d = new Date(iso)
+  return `${dayLabel(d).toLowerCase()} в ${timeHM(d)}`
+}
