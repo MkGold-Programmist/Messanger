@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..database import get_db
-from ..deps import audit, get_current_user, get_workspace
-from ..models import Chat, ChatMember, User, utcnow
+from ..deps import audit, client_ip, get_current_user, get_workspace
+from ..models import AuditLog, Chat, ChatMember, User, utcnow
 from ..schemas import ChangePasswordIn, LoginIn, RegisterIn
 from ..security import create_access_token, hash_password, verify_password
 from ..services import add_system_message, me_user, workspace_dict
@@ -103,6 +103,16 @@ def register(data: RegisterIn, request: Request, db: Session = Depends(get_db)):
 
 @router.post("/auth/login")
 def login(data: LoginIn, request: Request, db: Session = Depends(get_db)):
+    # Защита от перебора с одного адреса по разным логинам: >20 ошибок за 15 минут — пауза.
+    ip = client_ip(request)
+    if ip:
+        recent = db.scalar(
+            select(func.count(AuditLog.id)).where(
+                AuditLog.ip == ip, AuditLog.action.in_(["auth.failed", "auth.locked"]), AuditLog.created_at > utcnow() - timedelta(minutes=15)
+            )
+        ) or 0
+        if recent >= 20:
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Слишком много неудачных попыток с вашего адреса. Подождите 15 минут.")
     ident = data.login.strip().lower().lstrip("@")
     user = db.execute(select(User).where(or_(User.username == ident, User.email == ident))).scalar_one_or_none()
     invalid = HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный логин или пароль")

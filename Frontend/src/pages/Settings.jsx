@@ -3,6 +3,7 @@ import { api } from '../lib/api'
 import { imageToDataUrl, imageToWallpaper } from '../lib/format'
 import { WALLPAPERS, findWallpaper } from '../lib/wallpapers'
 import ChatBackdrop from '../components/chat/ChatBackdrop'
+import PushSettings from '../components/layout/PushSettings'
 import { useApp } from '../context/AppContext'
 import { Avatar, Button, Field, inputClass, Toggle } from '../components/ui/kit'
 import Icon from '../components/ui/Icon'
@@ -42,7 +43,6 @@ const Settings = () => {
   const [saving, setSaving] = useState(false)
   const [pwd, setPwd] = useState({ current_password: '', new_password: '' })
   const [pwdSaving, setPwdSaving] = useState(false)
-  const [notif, setNotif] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'))
   const fileRef = useRef(null)
   const wallRef = useRef(null)
 
@@ -89,11 +89,6 @@ const Settings = () => {
     } catch (e) {
       toast(e.message, 'error')
     }
-  }
-
-  const askNotifications = async () => {
-    if (!('Notification' in window)) return
-    setNotif(await Notification.requestPermission())
   }
 
   return (
@@ -244,15 +239,7 @@ const Settings = () => {
             </div>
             <Toggle checked={user.show_last_seen} onChange={(v) => save({ show_last_seen: v }, null)} />
           </div>
-          <div className="flex items-center gap-4 mt-5">
-            <div className="flex-1">
-              <p className="font-semibold">Уведомления на этом устройстве</p>
-              <p className="text-sm text-muted">
-                {notif === 'granted' ? 'Включены: придут, когда вкладка в фоне.' : notif === 'denied' ? 'Запрещены в настройках браузера.' : notif === 'unsupported' ? 'Браузер не поддерживает уведомления.' : 'Сейчас выключены.'}
-              </p>
-            </div>
-            {notif === 'default' && <Button variant="soft" onClick={askNotifications}>Включить</Button>}
-          </div>
+          <PushSettings />
         </Section>
 
         <Section title="Безопасность" description={workspace?.secure_mode ? 'В компании включён защитный режим: на экране есть водяной знак с вашим именем.' : undefined}>

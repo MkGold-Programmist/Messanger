@@ -188,6 +188,12 @@ const Admin = () => {
                   onChange={(v) => updateWs({ allow_copy: v })}
                 />
                 <Setting
+                  title="Текст сообщений в уведомлениях"
+                  text="Если выключить, на экране блокировки будет только «Новое сообщение» без содержимого."
+                  checked={workspace?.push_previews !== false}
+                  onChange={(v) => updateWs({ push_previews: v })}
+                />
+                <Setting
                   title="Открытая регистрация по коду"
                   text="Выключите, когда все сотрудники подключены: новые учётные записи создать будет нельзя."
                   checked={workspace?.registration_open}

@@ -7,6 +7,7 @@ DB_FILE = os.path.join(tempfile.mkdtemp(), "test.db")
 os.environ["DATABASE_URL"] = f"sqlite:///{DB_FILE}"
 os.environ["SECRET_KEY"] = "test-secret-key-for-pytest-only-0123456789"
 os.environ.pop("SETUP_CODE", None)
+os.environ["HOUSEKEEPING_SECONDS"] = "0"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest  # noqa: E402
@@ -273,7 +274,18 @@ def test_scheduled_and_chat_search():
 def test_wallpaper_image():
     img = "data:image/jpeg;base64," + "A" * 1000
     me = client.patch("/api/users/me", json={"wallpaper": "custom", "wallpaper_image": img}, headers=auth("alice")).json()
-    assert me["wallpaper_image"] == img and me["wallpaper"] == "custom"
+    assert me["wallpaper_image"].startswith("/api/media/w/") and me["wallpaper"] == "custom"
+    got = client.get(me["wallpaper_image"])
+    assert got.status_code == 200 and got.headers["content-type"] == "image/jpeg" and "immutable" in got.headers["cache-control"]
+    assert client.get(me["wallpaper_image"].replace("&s=", "&s=x")).status_code == 404
+    # Повторная отправка текущей ссылки не стирает картинку.
+    again = client.patch("/api/users/me", json={"wallpaper_image": me["wallpaper_image"]}, headers=auth("alice")).json()
+    assert again["wallpaper_image"] == me["wallpaper_image"]
+    # Аватар в списке чатов — ссылка, а не сотни килобайт base64.
+    avatar = "data:image/png;base64," + "B" * 2000
+    client.patch("/api/users/me", json={"avatar": avatar}, headers=auth("alice"))
+    peer = next(c for c in client.get("/api/chats", headers=auth("bob")).json() if c["id"] == STATE["direct"])
+    assert peer["avatar"].startswith("/api/media/u/") and len(peer["avatar"]) < 120
     assert client.patch("/api/users/me", json={"wallpaper_image": "javascript:alert(1)"}, headers=auth("alice")).status_code == 422
 
 
@@ -305,6 +317,57 @@ def test_search_and_profile():
     assert [u["username"] for u in people] == ["bob"]
 
 
+def test_push_notifications(monkeypatch):
+    from app import webpush
+
+    private, _ = webpush.generate_vapid_keys()
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", private)
+    webpush.vapid_private_key.cache_clear()
+    sent = []
+    monkeypatch.setattr(webpush, "send_one", lambda target, data, ttl=86400: sent.append((target.endpoint, data)) or (410 if "dead" in target.endpoint else 201))
+
+    assert client.get("/api/push/key").json()["enabled"] is True
+    sub = {"endpoint": "https://push.example/bob-1", "keys": {"p256dh": "B" * 87, "auth": "A" * 22}}
+    assert client.post("/api/push/subscribe", json=sub, headers=auth("bob")).status_code == 200
+    dead = {"endpoint": "https://push.example/dead", "keys": {"p256dh": "B" * 87, "auth": "A" * 22}}
+    client.post("/api/push/subscribe", json=dead, headers=auth("bob"))
+
+    cid = STATE["direct"]
+    client.post(f"/api/chats/{cid}/messages", json={"text": "**Срочно** посмотри отчёт"}, headers=auth("alice"))
+    bodies = [d["body"] for e, d in sent if e.endswith("bob-1")]
+    assert bodies == ["Срочно посмотри отчёт"] and sent[0][1]["url"] == f"/c/{cid}"
+    # Мёртвая подписка (410) удалена — во второй раз туда уже не шлём.
+    sent.clear()
+    client.post(f"/api/chats/{cid}/messages", json={"text": "ещё"}, headers=auth("alice"))
+    assert [e for e, _ in sent] == ["https://push.example/bob-1"]
+
+    # Конфиденциальное — без текста.
+    sent.clear()
+    client.post(f"/api/chats/{cid}/messages", json={"text": "пароль 123", "is_confidential": True}, headers=auth("alice"))
+    assert "123" not in sent[0][1]["body"]
+
+    # Выключенный чат молчит, но упоминание доходит.
+    client.patch(f"/api/chats/{cid}/prefs", json={"is_muted": True}, headers=auth("bob"))
+    sent.clear()
+    client.post(f"/api/chats/{cid}/messages", json={"text": "тихо"}, headers=auth("alice"))
+    assert sent == []
+    client.post(f"/api/chats/{cid}/messages", json={"text": "@bob глянь"}, headers=auth("alice"))
+    assert len(sent) == 1 and "упомянули" in sent[0][1]["title"]
+    client.patch(f"/api/chats/{cid}/prefs", json={"is_muted": False}, headers=auth("bob"))
+
+    # Скрытие текста в уведомлениях настройкой компании.
+    client.patch("/api/admin/workspace", json={"push_previews": False}, headers=auth("alice"))
+    sent.clear()
+    client.post(f"/api/chats/{cid}/messages", json={"text": "секретный текст"}, headers=auth("alice"))
+    assert sent[0][1]["body"] == "Новое сообщение"
+    client.patch("/api/admin/workspace", json={"push_previews": True}, headers=auth("alice"))
+
+    assert client.post("/api/push/test", headers=auth("bob")).json()["delivered"] == 1
+    assert client.post("/api/push/unsubscribe", json={"endpoint": sub["endpoint"]}, headers=auth("bob")).status_code == 200
+    assert client.post("/api/push/test", headers=auth("bob")).status_code == 400
+    webpush.vapid_private_key.cache_clear()
+
+
 def test_admin():
     assert client.get("/api/admin/overview", headers=auth("bob")).status_code == 403
     ov = client.get("/api/admin/overview", headers=auth("alice")).json()
@@ -319,6 +382,24 @@ def test_admin():
     assert client.post("/api/auth/login", json={"login": "bob", "password": "supersecret1"}).status_code == 403
     log = client.get("/api/admin/audit", headers=auth("alice")).json()
     assert any(a["action"] == "admin.user_updated" for a in log)
+
+
+def test_sync():
+    cid = STATE["direct"]
+    data = client.get("/api/sync", params={"chat_id": cid, "since": "2000-01-01T00:00:00Z"}, headers=auth("alice")).json()
+    assert {"chats", "pending", "chat", "server_time"} <= data.keys()
+    assert data["chat"]["messages"] and "read_state" in data["chat"]
+    assert client.get("/api/sync", params={"chat_id": "nope", "since": data["server_time"]}, headers=auth("alice")).json()["chat"] == {"gone": True}
+    gz = client.get("/api/chats", headers={**auth("alice"), "Accept-Encoding": "gzip"})
+    assert "Server-Timing" in gz.headers
+
+
+def test_ip_bruteforce_limit():
+    for i in range(20):
+        client.post("/api/auth/login", json={"login": f"ghost{i}", "password": "x"}, headers={"X-Forwarded-For": "203.0.113.9"})
+    r = client.post("/api/auth/login", json={"login": "alice", "password": "supersecret1"}, headers={"X-Forwarded-For": "203.0.113.9"})
+    assert r.status_code == 429
+    assert client.post("/api/auth/login", json={"login": "alice", "password": "supersecret1"}, headers={"X-Forwarded-For": "198.51.100.1"}).status_code == 200
 
 
 def test_logout_all():

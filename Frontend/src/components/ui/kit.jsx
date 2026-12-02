@@ -1,6 +1,7 @@
 /* Базовые элементы интерфейса Bastion. */
 import { useEffect } from 'react'
 import { avatarColor, initials } from '../../lib/format'
+import { absoluteUrl } from '../../lib/api'
 import Icon from './Icon'
 
 export const Avatar = ({ src, name, id, size = 44, online = false, saved = false, group = false, className = '' }) => {
@@ -12,7 +13,7 @@ export const Avatar = ({ src, name, id, size = 44, online = false, saved = false
           <Icon name="bookmark" className="w-[45%] h-[45%]" />
         </div>
       ) : src ? (
-        <img src={src} alt="" className="rounded-full object-cover" style={style} draggable={false} />
+        <img src={absoluteUrl(src)} alt="" className="rounded-full object-cover" style={style} draggable={false} loading="lazy" decoding="async" />
       ) : (
         <div className="rounded-full text-white font-bold grid place-items-center select-none" style={{ ...style, background: avatarColor(id || name) }}>
           {group && !name ? <Icon name="users" className="w-1/2 h-1/2" /> : initials(name)}

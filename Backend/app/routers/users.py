@@ -8,7 +8,7 @@ from ..database import get_db
 from ..deps import audit, get_current_user
 from ..models import User
 from ..schemas import ProfileUpdate
-from ..services import me_user, public_user
+from ..services import me_user, public_user, set_image
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -50,6 +50,11 @@ def update_me(data: ProfileUpdate, request: Request, user: User = Depends(get_cu
         if db.execute(select(User.id).where(User.email == changes["email"], User.id != user.id)).first():
             raise HTTPException(status.HTTP_409_CONFLICT, "Этот email уже зарегистрирован")
         audit(db, request, user, "user.email_changed", changes["email"])
+    for key, field, vfield in (("avatar", "avatar", "avatar_v"), ("wallpaper_image", "wallpaper_image", "wallpaper_v")):
+        if key in changes:
+            value = changes.pop(key)
+            if not (value or "").startswith("/api/media/"):
+                set_image(user, field, vfield, value)
     for key, value in changes.items():
         if key == "display_name" and not value:
             continue

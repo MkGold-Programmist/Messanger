@@ -16,6 +16,8 @@ MAX_AVATAR_CHARS = 400_000  # ≈ 300 КБ картинки в base64
 def _check_avatar(value: str | None) -> str | None:
     if value in (None, ""):
         return value
+    if value.startswith("/api/media/"):
+        return value  # клиент вернул текущую ссылку — картинка не меняется
     if not value.startswith("data:image/"):
         raise ValueError("Аватар должен быть изображением")
     if len(value) > MAX_AVATAR_CHARS:
@@ -90,6 +92,8 @@ class ProfileUpdate(BaseModel):
     @classmethod
     def _wallpaper(cls, v: str | None) -> str | None:
         if v in (None, ""):
+            return v
+        if v.startswith("/api/media/"):
             return v
         if not v.startswith("data:image/"):
             raise ValueError("Фон должен быть изображением")
@@ -196,6 +200,7 @@ class WorkspaceUpdate(BaseModel):
     secure_mode: bool | None = None
     allow_copy: bool | None = None
     allowed_email_domain: str | None = Field(default=None, max_length=120)
+    push_previews: bool | None = None
 
 
 class DecisionIn(BaseModel):

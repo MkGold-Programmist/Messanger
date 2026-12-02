@@ -73,10 +73,30 @@ export const AppProvider = ({ children }) => {
     return () => mq.removeEventListener('change', onChange)
   }, [user?.theme])
 
+  // Оформление и статус применяются сразу, не дожидаясь сервера (холодный старт
+  // serverless-функции может занимать секунду). При ошибке — откат.
   const updateProfile = useCallback(async (patch) => {
-    const updated = await api.patch('/api/users/me', patch)
-    setUser(updated)
-    return updated
+    const instant = ['theme', 'wallpaper', 'show_last_seen', 'status_text', 'status_emoji']
+    const optimistic = Object.fromEntries(Object.entries(patch).filter(([k]) => instant.includes(k)))
+    let previous = null
+    if (Object.keys(optimistic).length) {
+      setUser((u) => {
+        previous = u
+        return { ...u, ...optimistic }
+      })
+      if (optimistic.theme) applyAppearance(optimistic.theme)
+    }
+    try {
+      const updated = await api.patch('/api/users/me', patch)
+      setUser(updated)
+      return updated
+    } catch (e) {
+      if (previous) {
+        setUser(previous)
+        applyAppearance(previous.theme)
+      }
+      throw e
+    }
   }, [])
 
   const value = useMemo(

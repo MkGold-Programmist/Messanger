@@ -55,6 +55,7 @@ class Settings:
     # Код первичной настройки: если задан, первый (владелец) может зарегистрироваться только с ним.
     setup_code: str = field(default_factory=lambda: os.getenv("SETUP_CODE", ""))
     online_window_seconds: int = 60
+    housekeeping_seconds: float = field(default_factory=lambda: float(os.getenv("HOUSEKEEPING_SECONDS", "8")))
     max_login_attempts: int = 5
     lock_minutes: int = 15
     debug: bool = field(default_factory=lambda: _bool("DEBUG", False))

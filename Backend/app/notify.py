@@ -1,0 +1,118 @@
+"""Кому и что отправить push-уведомлением."""
+from __future__ import annotations
+
+import re
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from . import webpush
+from .models import Chat, ChatMember, Message, PushSubscription, User, Workspace
+from .security import decrypt_text
+
+MENTION_RE = re.compile(r"@([a-zA-Z0-9_.]{3,32})")
+Job = tuple[webpush.Target, dict]
+
+
+def _targets(db: Session, user_ids: list[str]) -> dict[str, list[webpush.Target]]:
+    out: dict[str, list[webpush.Target]] = {}
+    if not user_ids:
+        return out
+    for sub in db.execute(select(PushSubscription).where(PushSubscription.user_id.in_(user_ids))).scalars():
+        out.setdefault(sub.user_id, []).append(webpush.Target(sub.endpoint, sub.p256dh, sub.auth))
+    return out
+
+
+def _chat_title(chat: Chat, sender: User | None) -> str:
+    if chat.type == "direct":
+        return sender.display_name if sender else "Bastion"
+    return chat.title or "Чат"
+
+
+def message_jobs(db: Session, msg: Message) -> list[Job]:
+    """Уведомления о новом сообщении всем участникам, кроме автора.
+
+    Выключенные уведомления чата (mute) соблюдаются, но @упоминание и
+    адресованная вам виза/поручение приходят всё равно.
+    """
+    if webpush.vapid_private_key() is None or msg.kind == "system":
+        return []
+    chat = db.get(Chat, msg.chat_id)
+    sender = db.get(User, msg.sender_id) if msg.sender_id else None
+    if chat is None:
+        return []
+    members = list(db.execute(select(ChatMember).where(ChatMember.chat_id == chat.id)).scalars())
+    text = decrypt_text(msg.text_enc) or ""
+    mentioned = {m.lower() for m in MENTION_RE.findall(text)}
+    usernames = dict(db.execute(select(User.id, User.username).where(User.id.in_([m.user_id for m in members]))).all())
+
+    recipients = []
+    for cm in members:
+        if cm.user_id == msg.sender_id:
+            continue
+        addressed = (usernames.get(cm.user_id, "").lower() in mentioned) or (
+            msg.request_kind == "task" and msg.request_assignee_id == cm.user_id
+        ) or (msg.request_kind in ("approve", "ack"))
+        if cm.is_muted and not addressed:
+            continue
+        recipients.append(cm.user_id)
+    targets = _targets(db, recipients)
+    if not targets:
+        return []
+
+    ws = db.get(Workspace, 1)
+    previews = ws is None or ws.push_previews is not False
+    who = sender.display_name if sender else "Bastion"
+    if msg.is_confidential:
+        body = "🔒 Конфиденциальное сообщение"
+    elif not previews:
+        body = "Новое сообщение"
+    elif msg.kind == "poll":
+        body = f"📊 Опрос: {text}"
+    elif msg.file_id and not text:
+        body = "🎤 Голосовое сообщение" if msg.file and msg.file.mime.startswith("audio/") else f"📎 {msg.file.name if msg.file else 'Файл'}"
+    else:
+        body = text
+    if msg.request_kind:
+        label = {"approve": "Нужна ваша виза", "ack": "Ознакомьтесь", "task": "Вам поручение"}[msg.request_kind]
+        body = f"{label}: {body}"
+    if chat.type != "direct":
+        body = f"{who}: {body}"
+    body = re.sub(r"\*\*|~~|```|`", "", body)[:180]
+
+    payload = {
+        "title": _chat_title(chat, sender),
+        "body": body,
+        "tag": chat.id,
+        "url": f"/c/{chat.id}",
+        "chat_id": chat.id,
+        "message_id": msg.id,
+    }
+    jobs: list[Job] = []
+    for uid, subs in targets.items():
+        mention = usernames.get(uid, "").lower() in mentioned
+        data = {**payload, "title": f"{payload['title']} · упомянули вас" if mention else payload["title"]}
+        jobs += [(t, data) for t in subs]
+    return jobs
+
+
+def decision_jobs(db: Session, msg: Message, actor: User, decision: str) -> list[Job]:
+    """Автору визы/поручения — о решении."""
+    if webpush.vapid_private_key() is None or not msg.sender_id or msg.sender_id == actor.id:
+        return []
+    labels = {"ack": "ознакомился(ась)", "approved": "согласовал(а) ✅", "rejected": "отклонил(а) ❌", "done": "выполнил(а) поручение ✅"}
+    text = (decrypt_text(msg.text_enc) or "")[:80]
+    data = {"title": f"{actor.display_name} {labels.get(decision, decision)}", "body": text, "tag": f"visa-{msg.id}", "url": f"/c/{msg.chat_id}", "chat_id": msg.chat_id, "message_id": msg.id}
+    return [(t, data) for t in _targets(db, [msg.sender_id]).get(msg.sender_id, [])]
+
+
+def deliver(db_factory, jobs: list[Job]) -> None:
+    """Отправка (вызывается после ответа клиенту). Мёртвые подписки удаляются."""
+    if not jobs:
+        return
+    statuses = webpush.send_many(jobs)
+    dead = [job[0].endpoint for job, status in zip(jobs, statuses) if status in (404, 410)]
+    if dead:
+        with db_factory() as db:
+            db.execute(delete(PushSubscription).where(PushSubscription.endpoint.in_(dead)))
+            db.commit()

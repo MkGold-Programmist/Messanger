@@ -67,6 +67,8 @@ class Workspace(Base):
     secure_mode: Mapped[bool] = mapped_column(Boolean, default=True)
     allow_copy: Mapped[bool] = mapped_column(Boolean, default=False)
     allowed_email_domain: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # Показывать текст сообщения в push-уведомлении (иначе — только «Новое сообщение»).
+    push_previews: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=True)
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
 
 
@@ -84,12 +86,16 @@ class User(Base):
     bio: Mapped[str | None] = mapped_column(String(300), nullable=True)
     status_text: Mapped[str | None] = mapped_column(String(80), nullable=True)
     status_emoji: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    avatar: Mapped[str | None] = mapped_column(Text, nullable=True)  # data:image/...;base64 (≤ 300 КБ)
+    # Картинки лежат в базе как data:image/...;base64, но в JSON отдаются ссылкой /api/media/…
+    # deferred — не тянуть сотни килобайт при каждом запросе списка пользователей.
+    avatar: Mapped[str | None] = mapped_column(Text, nullable=True, deferred=True)
+    avatar_v: Mapped[str | None] = mapped_column(String(16), nullable=True)  # "" — нет картинки
     theme: Mapped[str] = mapped_column(String(16), default="system")
     accent: Mapped[str] = mapped_column(String(16), default="teal")
     wallpaper: Mapped[str] = mapped_column(String(32), default="grid")
     # Собственная картинка фона чата (data:image/jpeg;base64, сжата на клиенте).
-    wallpaper_image: Mapped[str | None] = mapped_column(Text, nullable=True)
+    wallpaper_image: Mapped[str | None] = mapped_column(Text, nullable=True, deferred=True)
+    wallpaper_v: Mapped[str | None] = mapped_column(String(16), nullable=True)
     show_last_seen: Mapped[bool] = mapped_column(Boolean, default=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     token_version: Mapped[int] = mapped_column(Integer, default=0)
@@ -106,7 +112,8 @@ class Chat(Base):
     type: Mapped[str] = mapped_column(String(16), default="direct")  # direct | group | channel
     title: Mapped[str | None] = mapped_column(String(80), nullable=True)
     description: Mapped[str | None] = mapped_column(String(300), nullable=True)
-    avatar: Mapped[str | None] = mapped_column(Text, nullable=True)
+    avatar: Mapped[str | None] = mapped_column(Text, nullable=True, deferred=True)
+    avatar_v: Mapped[str | None] = mapped_column(String(16), nullable=True)
     # Для личных чатов: "<min_user_id>:<max_user_id>" — гарантирует один диалог на пару.
     direct_key: Mapped[str | None] = mapped_column(String(80), unique=True, nullable=True)
     created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
@@ -259,4 +266,27 @@ class PollVote(Base):
     poll_id: Mapped[int] = mapped_column(ForeignKey("polls.id", ondelete="CASCADE"), index=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     option: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+
+
+class Meta(Base):
+    """Служебные значения (отпечаток схемы для быстрого старта)."""
+
+    __tablename__ = "bastion_meta"
+
+    key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    value: Mapped[str] = mapped_column(String(255))
+
+
+class PushSubscription(Base):
+    """Подписка браузера/устройства на Web Push."""
+
+    __tablename__ = "push_subscriptions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    endpoint: Mapped[str] = mapped_column(String(1024), unique=True)
+    p256dh: Mapped[str] = mapped_column(String(255))
+    auth: Mapped[str] = mapped_column(String(64))
+    user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)

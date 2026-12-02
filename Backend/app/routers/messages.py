@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from ..database import get_db
+from .. import notify
+from ..database import SessionLocal, get_db
 from ..deps import audit, get_current_user, get_membership
 import json
 
@@ -105,7 +106,14 @@ def chat_updates(
 
 
 @router.post("/chats/{chat_id}/messages", status_code=201)
-def send_message(chat_id: str, data: MessageIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def send_message(
+    chat_id: str,
+    data: MessageIn,
+    request: Request,
+    background: BackgroundTasks,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     chat, member = get_membership(db, chat_id, user)
     if chat.type != "direct" and chat.only_admins_post and member.role not in ("owner", "admin"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "В этой группе пишут только администраторы")
@@ -204,6 +212,8 @@ def send_message(chat_id: str, data: MessageIn, request: Request, user: User = D
             cm.is_archived = False
     db.commit()
     msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
+    # Push уходит после ответа клиенту — отправитель не ждёт push-сервисы.
+    background.add_task(notify.deliver, SessionLocal, notify.message_jobs(db, msg))
     return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
 
 
@@ -264,7 +274,14 @@ def toggle_reaction(message_id: int, data: ReactionIn, user: User = Depends(get_
 
 
 @router.post("/messages/{message_id}/decision")
-def decide(message_id: int, data: DecisionIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def decide(
+    message_id: int,
+    data: DecisionIn,
+    request: Request,
+    background: BackgroundTasks,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Поставить визу: «Ознакомлен» на запросе ознакомления, «Согласовано»/«Отклонено» на запросе согласования."""
     msg, chat, _ = _own_message(db, message_id, user)
     if not msg.request_kind:
@@ -287,6 +304,7 @@ def decide(message_id: int, data: DecisionIn, request: Request, user: User = Dep
     audit(db, request, user, f"visa.{data.decision}", f"{labels[data.decision]} · чат {chat.title or chat.id} · msg {msg.id}")
     db.commit()
     msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
+    background.add_task(notify.deliver, SessionLocal, notify.decision_jobs(db, msg, user, data.decision))
     return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
 
 
@@ -321,6 +339,28 @@ def pending_requests(user: User = Depends(get_current_user), db: Session = Depen
         if item["request"] and item["request"]["can_decide"]:
             out.append({**item, "chat_title": chat["title"], "chat_avatar": chat["avatar"], "chat_type": chat["type"]})
     return out
+
+
+@router.get("/sync")
+def sync(
+    chat_id: str | None = Query(None, description="Открытый чат — вернуть его изменения"),
+    since: str | None = Query(None),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Один запрос вместо трёх: список чатов, входящие визы и изменения открытого чата."""
+    purge_expired(db)
+    release_scheduled(db)
+    result = {"chats": summarize_chats(db, user), "pending": pending_requests(user=user, db=db), "chat": None}
+    if chat_id and since:
+        try:
+            result["chat"] = chat_updates(chat_id=chat_id, since=since, user=user, db=db)
+        except HTTPException as exc:
+            if exc.status_code != 404:
+                raise
+            result["chat"] = {"gone": True}
+    result["server_time"] = iso(utcnow())
+    return result
 
 
 @router.get("/requests/outgoing")
@@ -368,7 +408,7 @@ def send_now(message_id: int, user: User = Depends(get_current_user), db: Sessio
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Отложенное сообщение не найдено")
     msg.scheduled_at = utcnow() - timedelta(seconds=1)
     db.commit()
-    release_scheduled(db)
+    release_scheduled(db, force=True)
     return {"ok": True}
 
 

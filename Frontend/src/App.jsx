@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 import AppShell from './components/layout/AppShell'
 import { AppProvider, useApp } from './context/AppContext'
@@ -5,9 +6,14 @@ import { Spinner } from './components/ui/kit'
 import Home from './pages/Home'
 import Login from './pages/Login'
 import Register from './pages/Register'
-import Settings from './pages/Settings'
-import People from './pages/People'
-import Admin from './pages/Admin'
+// Редкие экраны грузятся отдельно — первый запуск чатов быстрее.
+const Settings = lazy(() => import('./pages/Settings'))
+const People = lazy(() => import('./pages/People'))
+const Admin = lazy(() => import('./pages/Admin'))
+
+const Page = ({ children }) => (
+  <Suspense fallback={<div className="flex-1 grid place-items-center"><Spinner /></div>}>{children}</Suspense>
+)
 
 const Protected = ({ children }) => {
   const { user, booting } = useApp()
@@ -37,9 +43,9 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <Home /> },
       { path: 'c/:chatId', element: <Home /> },
-      { path: 'people', element: <People /> },
-      { path: 'settings', element: <Settings /> },
-      { path: 'admin', element: <AdminOnly><Admin /></AdminOnly> },
+      { path: 'people', element: <Page><People /></Page> },
+      { path: 'settings', element: <Page><Settings /></Page> },
+      { path: 'admin', element: <AdminOnly><Page><Admin /></Page></AdminOnly> },
     ],
   },
   { path: '/login', element: <GuestOnly><Login /></GuestOnly> },

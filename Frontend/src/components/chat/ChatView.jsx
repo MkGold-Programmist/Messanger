@@ -13,7 +13,15 @@ import ChatInfo from './ChatInfo'
 import { ContextMenu, ForwardModal, ViewsModal } from './MessageMenus'
 import { ChatSearchBar, PollModal, ScheduledModal } from './ChatExtras'
 
-const SYNC_MS = 2000
+// Кэш открытых чатов в памяти вкладки (не на диске — это корпоративная переписка).
+// Повторное открытие чата мгновенное, а с сервера догружается только разница.
+const chatCache = new Map()
+const CACHE_CHATS = 25
+const remember = (id, entry) => {
+  chatCache.delete(id)
+  chatCache.set(id, entry)
+  if (chatCache.size > CACHE_CHATS) chatCache.delete(chatCache.keys().next().value)
+}
 
 const mergeMessages = (list, incoming) => {
   if (!incoming.length) return list
@@ -32,7 +40,7 @@ const TypingDots = () => (
 
 const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const { user, workspace, toast } = useApp()
-  const { chats, patchChat, refresh: refreshChats, setActiveChatId, refreshPending } = useChats()
+  const { chats, patchChat, refresh: refreshChats, attachChat, detachChat, refreshPending } = useChats()
   const navigate = useNavigate()
   const summary = chats.find((c) => c.id === chatId)
 
@@ -86,10 +94,30 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     [chatId, patchChat],
   )
 
-  // Первичная загрузка чата.
+  // Первичная загрузка чата: из кэша — сразу, с сервера — только недостающее.
   useEffect(() => {
     let alive = true
-    setActiveChatId(chatId)
+    const cached = !jumpTo && chatCache.get(chatId)
+    setReplyTo(null)
+    setEditing(null)
+    setInfoOpen(false)
+    setAttachFile(null)
+    readRef.current = 0
+    stickRef.current = true
+    if (cached) {
+      setMessages(cached.messages)
+      setHasMore(cached.hasMore)
+      setDetails(cached.details)
+      setReadState(cached.readState || {})
+      setUnreadFrom(null)
+      syncRef.current = cached.since
+      setLoading(false)
+      markRead(cached.messages)
+      api.get(`/api/chats/${chatId}`).then((info) => alive && setDetails(info)).catch(() => {})
+      return () => {
+        alive = false
+      }
+    }
     setLoading(true)
     setMessages([])
     setDetails(null)
@@ -125,20 +153,38 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       .finally(() => alive && setLoading(false))
     return () => {
       alive = false
-      setActiveChatId(null)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatId])
 
-  // Опрос изменений.
+  // Держим кэш чата актуальным (последние 150 сообщений).
+  useEffect(() => {
+    if (loading || !details) return
+    remember(chatId, {
+      messages: messages.filter((m) => typeof m.id === 'number').slice(-150),
+      hasMore: hasMore || messages.length > 150,
+      details,
+      readState,
+      since: syncRef.current,
+    })
+  }, [chatId, loading, messages, details, hasMore, readState])
+
+  // Изменения чата приходят из общего цикла синхронизации (/api/sync).
+  const pinnedRef = useRef(null)
+  useEffect(() => {
+    pinnedRef.current = details?.pinned_message_id
+  }, [details?.pinned_message_id])
   useEffect(() => {
     if (loading) return
-    let alive = true
-    let timer
-    const tick = async () => {
-      try {
-        const upd = await api.get(`/api/chats/${chatId}/updates`, { since: syncRef.current })
-        if (!alive) return
+    attachChat({
+      id: chatId,
+      getSince: () => syncRef.current,
+      onUpdate: (upd) => {
+        if (upd.gone) {
+          toast('Чат больше недоступен', 'error')
+          navigate('/', { replace: true })
+          return
+        }
         syncRef.current = upd.server_time
         setReadState(upd.read_state)
         setTyping(upd.typing)
@@ -146,18 +192,11 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           setMessages((list) => mergeMessages(list, upd.messages))
           if (stickRef.current) markRead(upd.messages)
         }
-        if (upd.pinned_message_id !== details?.pinned_message_id) loadDetails()
-      } catch {
-        /* сеть — повторим */
-      }
-      if (alive) timer = setTimeout(tick, document.hidden ? SYNC_MS * 3 : SYNC_MS)
-    }
-    timer = setTimeout(tick, SYNC_MS)
-    return () => {
-      alive = false
-      clearTimeout(timer)
-    }
-  }, [chatId, loading, markRead, loadDetails, details?.pinned_message_id])
+        if (upd.pinned_message_id !== pinnedRef.current) loadDetails()
+      },
+    })
+    return () => detachChat(chatId)
+  }, [chatId, loading, attachChat, detachChat, markRead, loadDetails, navigate, toast])
 
   // Часы для самоуничтожающихся сообщений.
   const hasExpiring = messages.some((m) => m.expires_at)
@@ -549,7 +588,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
                       onContext={openContext}
                       onReact={react}
                       onJump={jumpToMessage}
-                      onReply={(msg) => chat.can_post && setReplyTo(msg)}
+                      onReply={setReplyTo}
                       onDecide={decide}
                     />
                   </div>

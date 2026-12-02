@@ -10,7 +10,7 @@ from ..database import get_db
 from ..deps import audit, get_current_user, get_membership
 from ..models import Chat, ChatMember, Message, User, utcnow
 from ..schemas import ChatPrefs, ChatUpdate, DirectChatIn, GroupChatIn, MemberRoleIn, MembersIn, PinIn, ReadIn
-from ..services import add_system_message, chat_details, purge_expired, release_scheduled, summarize_chats
+from ..services import add_system_message, chat_details, purge_expired, release_scheduled, set_image, summarize_chats
 
 router = APIRouter(prefix="/api/chats", tags=["chats"])
 
@@ -71,11 +71,11 @@ def create_group(data: GroupChatIn, request: Request, user: User = Depends(get_c
         type=data.kind,
         title=data.title.strip(),
         description=(data.description or "").strip() or None,
-        avatar=data.avatar or None,
         created_by=user.id,
         only_admins_post=is_channel,
         auto_join=data.auto_join,
     )
+    set_image(chat, "avatar", "avatar_v", data.avatar if not (data.avatar or "").startswith("/api/") else None)
     db.add(chat)
     db.flush()
     db.add(ChatMember(chat_id=chat.id, user_id=user.id, role="owner"))
@@ -110,8 +110,8 @@ def update_chat(chat_id: str, data: ChatUpdate, user: User = Depends(get_current
         add_system_message(db, chat, f"{user.display_name} переименовал(а) {'канал' if chat.type == 'channel' else 'группу'} в «{chat.title}»")
     if "description" in changes:
         chat.description = (changes["description"] or "").strip() or None
-    if "avatar" in changes:
-        chat.avatar = changes["avatar"] or None
+    if "avatar" in changes and not (changes["avatar"] or "").startswith("/api/media/"):
+        set_image(chat, "avatar", "avatar_v", changes["avatar"])
     if "only_admins_post" in changes and changes["only_admins_post"] is not None and chat.type == "group":
         chat.only_admins_post = changes["only_admins_post"]
     if "auto_join" in changes and changes["auto_join"] is not None:

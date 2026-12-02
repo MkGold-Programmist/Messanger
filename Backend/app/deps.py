@@ -26,6 +26,10 @@ def get_workspace(db: Session) -> Workspace:
 def client_ip(request: Request | None) -> str | None:
     if request is None:
         return None
+    # Vercel сам выставляет x-real-ip (клиент не может его подделать) — он в приоритете.
+    real = request.headers.get("x-real-ip")
+    if real:
+        return real.strip()[:64]
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
         return forwarded.split(",")[0].strip()[:64]

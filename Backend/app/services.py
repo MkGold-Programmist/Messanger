@@ -11,11 +11,34 @@ from .config import settings
 import json
 
 from .models import Chat, ChatMember, Message, MessageDecision, Poll, PollVote, Reaction, StoredFile, User, Workspace, utcnow
-from .security import decrypt_text, encrypt_text, sign_file_link
+from .security import decrypt_text, encrypt_text, media_digest, media_link, sign_file_link
 
 
 def iso(dt: datetime | None) -> str | None:
     return dt.isoformat() if dt else None
+
+
+def _version(obj, field: str, vfield: str) -> str:
+    """Отпечаток картинки; для старых записей вычисляется один раз и сохраняется."""
+    v = getattr(obj, vfield)
+    if v is None:
+        data = getattr(obj, field)
+        v = media_digest(data) if data else ""
+        setattr(obj, vfield, v)
+    return v
+
+
+def user_avatar(user: User | None) -> str | None:
+    return media_link("u", user.id, _version(user, "avatar", "avatar_v")) if user else None
+
+
+def chat_avatar(chat: Chat) -> str | None:
+    return media_link("c", chat.id, _version(chat, "avatar", "avatar_v"))
+
+
+def set_image(obj, field: str, vfield: str, data: str | None) -> None:
+    setattr(obj, field, data or None)
+    setattr(obj, vfield, media_digest(data) if data else "")
 
 
 def is_online(user: User) -> bool:
@@ -30,7 +53,7 @@ def public_user(user: User | None) -> dict | None:
         "id": user.id,
         "username": user.username,
         "display_name": user.display_name,
-        "avatar": user.avatar,
+        "avatar": user_avatar(user),
         "role": user.role,
         "position": user.position,
         "department": user.department,
@@ -51,7 +74,7 @@ def me_user(user: User) -> dict:
         theme=user.theme,
         accent=user.accent,
         wallpaper=user.wallpaper,
-        wallpaper_image=user.wallpaper_image,
+        wallpaper_image=media_link("w", user.id, _version(user, "wallpaper_image", "wallpaper_v")),
         show_last_seen=user.show_last_seen,
         online=True,
         created_at=iso(user.created_at),
@@ -66,6 +89,7 @@ def workspace_dict(ws: Workspace, user: User | None = None) -> dict:
         "allow_copy": ws.allow_copy,
         "registration_open": ws.registration_open,
         "allowed_email_domain": ws.allowed_email_domain,
+        "push_previews": ws.push_previews is not False,
     }
     if user is not None and user.role in ("owner", "admin"):
         data["invite_code"] = ws.invite_code
@@ -80,8 +104,24 @@ def file_dict(f: StoredFile | None, viewer_id: str) -> dict | None:
 
 # ---------- сообщения ----------
 
-def purge_expired(db: Session) -> None:
+# Фоновые чистки не нужны на каждом запросе: раз в несколько секунд на экземпляр достаточно.
+_last_run: dict[str, float] = {}
+
+
+def _due(name: str, force: bool) -> bool:
+    import time
+
+    now = time.monotonic()
+    if not force and now - _last_run.get(name, -1e9) < settings.housekeeping_seconds:
+        return False
+    _last_run[name] = now
+    return True
+
+
+def purge_expired(db: Session, force: bool = False) -> None:
     """Самоуничтожение: окончательно удаляем истёкшие сообщения и их файлы."""
+    if not _due("purge", force):
+        return
     now = utcnow()
     expired = db.execute(select(Message.id, Message.file_id).where(Message.expires_at.is_not(None), Message.expires_at <= now)).all()
     if not expired:
@@ -100,16 +140,19 @@ def alive_filter(now: datetime | None = None):
     return and_(or_(Message.expires_at.is_(None), Message.expires_at > now), Message.scheduled_at.is_(None))
 
 
-def release_scheduled(db: Session) -> None:
+def release_scheduled(db: Session, force: bool = False) -> None:
     """Публикует отложенные сообщения, время которых наступило.
 
     Сообщение пересоздаётся с новым id, чтобы встать в ленту по времени отправки,
     а не по времени, когда его запланировали.
     """
+    if not _due("release", force):
+        return
     now = utcnow()
     due = list(db.execute(select(Message).where(Message.scheduled_at.is_not(None), Message.scheduled_at <= now).order_by(Message.scheduled_at)).scalars())
     if not due:
         return
+    released: list[Message] = []
     for old in due:
         chat = db.get(Chat, old.chat_id)
         fresh = Message(
@@ -140,7 +183,16 @@ def release_scheduled(db: Session) -> None:
             sender = db.execute(select(ChatMember).where(ChatMember.chat_id == chat.id, ChatMember.user_id == old.sender_id)).scalar_one_or_none()
             if sender:
                 sender.last_read_id = max(sender.last_read_id, fresh.id)
+        released.append(fresh)
     db.commit()
+    # Отложенное сообщение отправилось — уведомляем так же, как об обычном.
+    from . import notify
+    from .database import SessionLocal
+
+    jobs = []
+    for fresh in released:
+        jobs += notify.message_jobs(db, fresh)
+    notify.deliver(SessionLocal, jobs)
 
 
 def preview_text(msg: Message) -> str:
@@ -218,7 +270,7 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
                 "chat_id": m.chat_id,
                 "kind": m.kind,
                 "sender": (
-                    {"id": m.sender.id, "display_name": m.sender.display_name, "avatar": m.sender.avatar, "username": m.sender.username}
+                    {"id": m.sender.id, "display_name": m.sender.display_name, "avatar": user_avatar(m.sender), "username": m.sender.username}
                     if m.sender
                     else None
                 ),
@@ -259,7 +311,7 @@ def poll_dict(p: Poll, votes: list[PollVote], names: dict, viewer: User, m: Mess
                 mine.append(v.option)
             if not p.anonymous and v.user_id in names:
                 u = names[v.user_id]
-                voters[v.option].append({"id": u.id, "display_name": u.display_name, "avatar": u.avatar})
+                voters[v.option].append({"id": u.id, "display_name": u.display_name, "avatar": user_avatar(u)})
     return {
         "options": [{"text": t, "count": c, "voters": voters[i]} for i, (t, c) in enumerate(zip(options, counts))],
         "total_voters": len(people),
@@ -285,14 +337,14 @@ def request_dict(m: Message, decisions: list[MessageDecision], members: list[Cha
             {
                 "user_id": d.user_id,
                 "display_name": u.display_name if u else "Бывший участник",
-                "avatar": u.avatar if u else None,
+                "avatar": user_avatar(u),
                 "decision": d.decision,
                 "comment": d.comment,
                 "decided_at": iso(d.decided_at),
             }
         )
     waiting = [
-        {"user_id": uid, "display_name": names[uid].display_name, "avatar": names[uid].avatar}
+        {"user_id": uid, "display_name": names[uid].display_name, "avatar": user_avatar(names[uid])}
         for uid in required
         if uid not in by_user and uid in names
     ]
@@ -314,7 +366,7 @@ def request_dict(m: Message, decisions: list[MessageDecision], members: list[Cha
         "waiting": waiting,
         "my_decision": mine.decision if mine else None,
         "assignee": (
-            {"id": m.request_assignee_id, "display_name": names[m.request_assignee_id].display_name, "avatar": names[m.request_assignee_id].avatar}
+            {"id": m.request_assignee_id, "display_name": names[m.request_assignee_id].display_name, "avatar": user_avatar(names[m.request_assignee_id])}
             if m.request_kind == "task" and m.request_assignee_id in names
             else None
         ),
@@ -418,7 +470,7 @@ def summarize_chats(db: Session, user: User, chat_ids: list[str] | None = None) 
                 "is_saved": is_saved,
                 "title": ("Избранное" if is_saved else peer.display_name) if chat.type == "direct" else chat.title,
                 "description": chat.description,
-                "avatar": (peer.avatar if peer and not is_saved else None) if chat.type == "direct" else chat.avatar,
+                "avatar": (user_avatar(peer) if peer and not is_saved else None) if chat.type == "direct" else chat_avatar(chat),
                 "peer": public_user(peer) if peer and not is_saved else None,
                 "members_count": len(mems),
                 "online_count": sum(1 for cm in mems if is_online(cm.user) and cm.user.show_last_seen),
