@@ -3,4 +3,6 @@ try {
   var t = localStorage.getItem('bastion.theme') || 'system'
   var dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
   document.documentElement.classList.toggle('dark', dark)
-} catch (e) {}
+} catch {
+  // localStorage недоступен — останется тема по умолчанию
+}
