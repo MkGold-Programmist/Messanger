@@ -45,6 +45,10 @@ def make_engine(url: str):
 
 
 engine = make_engine(settings.database_url)
+
+if os.getenv("VERCEL"):
+    # Для диагностики задержек: только хост и регион функции, без логина и пароля.
+    print(f"[bastion] db_host={engine.url.host} function_region={os.getenv('VERCEL_REGION', '?')}", flush=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 _initialized = False
