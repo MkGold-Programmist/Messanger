@@ -2,68 +2,70 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ---------------------------------------------------------------
-   Токены Bastion. Цвета — CSS-переменные, чтобы тема и акцент
-   переключались без перерисовки классов.
+   Bastion · фирменная палитра: красный + белый / красный + чёрный.
+   Красный — «сигнальный», как штамп на документе. Он отмечает
+   действие и «моё» (свои сообщения, активный чат), всё остальное
+   держится на нейтральных тонах, чтобы переписку было легко читать.
    --------------------------------------------------------------- */
 :root {
-  --bg: #eef1f4;
+  --bg: #f2efef;
   --panel: #ffffff;
-  --raised: #f5f7f9;
-  --hover: #edf1f5;
-  --line: #dde3ea;
-  --fg: #13202d;
-  --muted: #66768a;
-  --faint: #98a5b4;
-  --bubble-in: #ffffff;
-  --bubble-out: color-mix(in oklab, var(--accent) 16%, #ffffff);
-  --bubble-out-fg: #0f2a26;
-  --seal: #b7791f;
-  --seal-soft: #fbf1df;
-  --danger: #d03b3b;
-  --chat-bg: #e4eaee;
-  --pattern: rgba(19, 32, 45, 0.05);
-  --shadow: 0 1px 2px rgba(19, 32, 45, 0.08), 0 8px 24px rgba(19, 32, 45, 0.06);
-  --accent: #0e8e7e;
+  --raised: #f7f4f4;
+  --hover: #f3eded;
+  --line: #e8e1e1;
+  --fg: #1c1112;
+  --muted: #736668;
+  --faint: #ab9fa1;
+  --accent: #d71f2b;          /* сигнальный красный */
+  --accent-ink: #b3121d;      /* красный для мелкого текста на белом */
+  --accent-soft: #fdecec;
   --accent-fg: #ffffff;
+  --bubble-in: #ffffff;
+  --bubble-in-fg: #1c1112;
+  --bubble-out: #d71f2b;
+  --bubble-out-fg: #ffffff;
+  --seal: #b3121d;
+  --seal-soft: #fdecec;
+  --danger: #c4151f;
+  --ok: #1f9d55;
+  --chat-bg: #efe9e9;
+  --pattern: rgba(120, 20, 28, 0.07);
+  --shadow: 0 1px 1px rgba(60, 10, 14, 0.06), 0 10px 28px -8px rgba(60, 10, 14, 0.16);
+  --bubble-shadow: 0 1px 1.5px rgba(60, 10, 14, 0.12);
   color-scheme: light;
 }
 
 .dark {
-  --bg: #0b121a;
-  --panel: #111b25;
-  --raised: #172330;
-  --hover: #1b2938;
-  --line: #213041;
-  --fg: #e7ecf2;
-  --muted: #8696a8;
-  --faint: #5d6e81;
-  --bubble-in: #172330;
-  --bubble-out: color-mix(in oklab, var(--accent) 34%, #111b25);
-  --bubble-out-fg: #eaf7f4;
-  --seal: #e0a43a;
-  --seal-soft: #2a2213;
-  --danger: #ef6161;
-  --chat-bg: #0d1620;
-  --pattern: rgba(231, 236, 242, 0.035);
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.25);
+  --bg: #000000;
+  --panel: #0f0f10;
+  --raised: #19191b;
+  --hover: #1d1c1e;
+  --line: #252326;
+  --fg: #f5efef;
+  --muted: #9b9193;
+  --faint: #625a5c;
+  --accent: #ee2b38;
+  --accent-ink: #ff5a63;
+  --accent-soft: #2a0c0f;
+  --accent-fg: #ffffff;
+  --bubble-in: #1b1a1c;
+  --bubble-in-fg: #f5efef;
+  --bubble-out: #c8151f;
+  --bubble-out-fg: #ffffff;
+  --seal: #ff5a63;
+  --seal-soft: #2a0c0f;
+  --danger: #ff5a63;
+  --ok: #3ccf7b;
+  --chat-bg: #070707;
+  --pattern: rgba(238, 43, 56, 0.09);
+  --shadow: 0 1px 1px rgba(0, 0, 0, 0.6), 0 14px 34px -10px rgba(0, 0, 0, 0.9);
+  --bubble-shadow: none;
   color-scheme: dark;
 }
 
-[data-accent="teal"] { --accent: #0e8e7e; }
-[data-accent="blue"] { --accent: #2f6fdb; }
-[data-accent="violet"] { --accent: #7656d6; }
-[data-accent="amber"] { --accent: #c2770c; }
-[data-accent="rose"] { --accent: #d1405f; }
-[data-accent="graphite"] { --accent: #4b5b6e; }
-.dark[data-accent="teal"] { --accent: #26b5a0; }
-.dark[data-accent="blue"] { --accent: #4f8cf0; }
-.dark[data-accent="violet"] { --accent: #9479ec; }
-.dark[data-accent="amber"] { --accent: #e09a2d; }
-.dark[data-accent="rose"] { --accent: #ea6681; }
-.dark[data-accent="graphite"] { --accent: #8a9bb0; }
-
 @theme inline {
-  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Golos Text", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Unbounded", "Golos Text", ui-sans-serif, sans-serif;
   --color-bg: var(--bg);
   --color-panel: var(--panel);
   --color-raised: var(--raised);
@@ -73,11 +75,15 @@
   --color-muted: var(--muted);
   --color-faint: var(--faint);
   --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
   --color-accent-fg: var(--accent-fg);
   --color-seal: var(--seal);
   --color-seal-soft: var(--seal-soft);
   --color-danger: var(--danger);
+  --color-ok: var(--ok);
   --color-bubble-in: var(--bubble-in);
+  --color-bubble-in-fg: var(--bubble-in-fg);
   --color-bubble-out: var(--bubble-out);
   --color-bubble-out-fg: var(--bubble-out-fg);
 }
@@ -93,10 +99,14 @@ body {
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font-sans);
-  font-feature-settings: "cv05", "ss01";
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
 }
 
 :focus-visible {
@@ -106,10 +116,9 @@ body {
 }
 
 ::selection {
-  background: color-mix(in oklab, var(--accent) 30%, transparent);
+  background: color-mix(in oklab, var(--accent) 28%, transparent);
 }
 
-/* Тонкий скроллбар */
 * {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in oklab, var(--muted) 35%, transparent) transparent;
@@ -118,44 +127,79 @@ body {
 ::-webkit-scrollbar-thumb { background: color-mix(in oklab, var(--muted) 35%, transparent); border-radius: 99px; }
 ::-webkit-scrollbar-track { background: transparent; }
 
-/* Фоны чата */
+/* ---------- Фоны чата ---------- */
+.wallpaper-plain { background-color: var(--chat-bg); }
+.wallpaper-dots {
+  background-color: var(--chat-bg);
+  background-image: radial-gradient(var(--pattern) 1.3px, transparent 1.3px);
+  background-size: 16px 16px;
+}
 .wallpaper-grid {
   background-color: var(--chat-bg);
   background-image:
     linear-gradient(var(--pattern) 1px, transparent 1px),
     linear-gradient(90deg, var(--pattern) 1px, transparent 1px);
-  background-size: 28px 28px;
+  background-size: 32px 32px;
 }
-.wallpaper-dots {
-  background-color: var(--chat-bg);
-  background-image: radial-gradient(var(--pattern) 1.4px, transparent 1.4px);
-  background-size: 18px 18px;
-}
-.wallpaper-plain { background-color: var(--chat-bg); }
+/* «Ткань» — плотный косой штрих, как подкладка конверта для секретных бумаг */
+.wallpaper-hatch,
 .wallpaper-blueprint {
-  background-color: color-mix(in oklab, var(--accent) 10%, var(--chat-bg));
-  background-image:
-    linear-gradient(color-mix(in oklab, var(--accent) 14%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in oklab, var(--accent) 14%, transparent) 1px, transparent 1px),
-    linear-gradient(color-mix(in oklab, var(--accent) 7%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in oklab, var(--accent) 7%, transparent) 1px, transparent 1px);
-  background-size: 96px 96px, 96px 96px, 24px 24px, 24px 24px;
+  background-color: var(--chat-bg);
+  background-image: repeating-linear-gradient(-45deg, var(--pattern) 0 1px, transparent 1px 9px);
 }
 
-/* Конфиденциальное сообщение: «запечатано» штриховкой */
+/* Конфиденциальное: запечатано штриховкой */
 .sealed {
   background-image: repeating-linear-gradient(
     -45deg,
-    color-mix(in oklab, var(--seal) 18%, transparent) 0 6px,
-    transparent 6px 12px
+    color-mix(in oklab, var(--seal) 16%, transparent) 0 5px,
+    transparent 5px 10px
   );
 }
+
+/* ---------- Хвостики пузырей ---------- */
+.bubble-tail-out::after,
+.bubble-tail-in::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 12px;
+  height: 16px;
+  background: inherit;
+}
+.bubble-tail-out::after {
+  right: -6px;
+  clip-path: path("M0 0 C0 9 4 14 12 16 L0 16 Z");
+}
+.bubble-tail-in::after {
+  left: -6px;
+  clip-path: path("M12 0 C12 9 8 14 0 16 L12 16 Z");
+}
+
+/* ---------- Штамп визы ---------- */
+.stamp {
+  font-family: var(--font-display);
+  border: 2.5px solid currentColor;
+  border-radius: 6px;
+  padding: 3px 9px 2px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 700;
+  transform: rotate(-7deg);
+  mix-blend-mode: multiply;
+  mask-image: radial-gradient(circle at 30% 40%, #000 60%, rgba(0, 0, 0, 0.75) 100%);
+}
+.dark .stamp { mix-blend-mode: normal; }
 
 .no-copy {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
 }
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
 .safe-top { padding-top: env(safe-area-inset-top); }
@@ -174,11 +218,18 @@ body {
   from { background-color: color-mix(in oklab, var(--accent) 22%, transparent); }
   to { background-color: transparent; }
 }
+/* Штамп «падает» на бумагу один раз — когда ставят визу */
+@keyframes stamp-hit {
+  0% { opacity: 0; transform: rotate(-7deg) scale(1.9); }
+  70% { opacity: 1; transform: rotate(-7deg) scale(0.94); }
+  100% { opacity: 1; transform: rotate(-7deg) scale(1); }
+}
 
 .animate-pop { animation: pop-in 0.18s ease-out both; }
 .animate-fade { animation: fade-in 0.15s ease-out both; }
 .animate-sheet { animation: sheet-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .animate-highlight { animation: highlight 1.6s ease-out; }
+.animate-stamp { animation: stamp-hit 0.32s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
 .typing-dot { animation: typing-dot 1.2s infinite; }
 .typing-dot:nth-child(2) { animation-delay: 0.15s; }
 .typing-dot:nth-child(3) { animation-delay: 0.3s; }
@@ -189,6 +240,3 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
-
-.no-scrollbar { scrollbar-width: none; }
-.no-scrollbar::-webkit-scrollbar { display: none; }

@@ -4,11 +4,14 @@ import ChatList from '../components/chat/ChatList'
 import ChatView from '../components/chat/ChatView'
 import Icon from '../components/ui/Icon'
 import { useApp } from '../context/AppContext'
+import { useChats } from '../context/ChatsContext'
+import { Logo } from '../components/ui/kit'
 
 const Home = () => {
   const { chatId } = useParams()
   const navigate = useNavigate()
   const { workspace } = useApp()
+  const { pending } = useChats()
   const [jump, setJump] = useState(null)
 
   const openMessage = (cid, messageId) => {
@@ -30,20 +33,25 @@ const Home = () => {
             onJumpDone={() => setJump(null)}
           />
         ) : (
-          <div className="flex-1 wallpaper-grid grid place-items-center p-8">
+          <div className="flex-1 wallpaper-hatch grid place-items-center p-8">
             <div className="max-w-sm text-center">
-              <div className="w-16 h-16 mx-auto rounded-2xl bg-panel text-accent grid place-items-center shadow-[var(--shadow)]">
-                <Icon name="shield" className="w-8 h-8" />
-              </div>
-              <p className="mt-4 text-lg font-extrabold">{workspace?.name}</p>
-              <p className="mt-1 text-sm text-muted leading-relaxed">
-                Выберите чат слева или найдите коллегу через поиск. Все сообщения и файлы хранятся зашифрованными на сервере компании.
+              <Logo size={64} className="mx-auto shadow-[var(--shadow)]" />
+              <p className="mt-5 font-display font-bold text-xl">{workspace?.name}</p>
+              <p className="mt-2 text-sm text-muted leading-relaxed">
+                Выберите чат слева или найдите коллегу через поиск. Сообщения и файлы хранятся зашифрованными на сервере компании.
               </p>
-              {workspace?.secure_mode && (
-                <p className="mt-4 inline-flex items-center gap-2 text-[13px] font-semibold text-seal bg-seal-soft rounded-full px-3 py-1.5">
-                  <Icon name="eye" className="w-4 h-4" /> Защитный режим включён
-                </p>
-              )}
+              <div className="mt-5 inline-flex flex-wrap justify-center gap-2">
+                {pending.length > 0 && (
+                  <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-accent-fg bg-accent rounded-full px-3 py-1.5">
+                    <Icon name="stamp" className="w-4 h-4" /> Ждут вашей визы: {pending.length}
+                  </span>
+                )}
+                {workspace?.secure_mode && (
+                  <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-accent-ink bg-accent-soft rounded-full px-3 py-1.5">
+                    <Icon name="eye" className="w-4 h-4" /> Защитный режим включён
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         )}

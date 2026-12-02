@@ -163,6 +163,10 @@ class Message(Base):
     reply_to_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     forwarded_from: Mapped[str | None] = mapped_column(String(64), nullable=True)
     is_confidential: Mapped[bool] = mapped_column(Boolean, default=False)
+    # «Виза»: сообщение требует ознакомления (ack) или согласования (approve) от участников чата.
+    request_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    request_deadline: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
+    request_closed: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow, index=True)
     edited_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
@@ -210,3 +214,17 @@ class MessageView(Base):
     message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     viewed_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+
+
+class MessageDecision(Base):
+    """Виза участника на сообщении: ознакомлен / согласовано / отклонено."""
+
+    __tablename__ = "message_decisions"
+    __table_args__ = (UniqueConstraint("message_id", "user_id", name="uq_message_decision"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    decision: Mapped[str] = mapped_column(String(16))  # ack | approved | rejected
+    comment: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    decided_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)

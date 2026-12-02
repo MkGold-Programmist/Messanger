@@ -181,6 +181,34 @@ def test_confidential_and_self_destruct():
         assert db.get(Message, m["id"]) is None
 
 
+def test_visa_requests():
+    gid = STATE["group"]
+    deadline = (utcnow() + timedelta(days=1)).isoformat()
+    req = client.post(
+        f"/api/chats/{gid}/messages",
+        json={"text": "Согласуйте бюджет на Q1", "request_kind": "approve", "request_deadline": deadline},
+        headers=auth("alice"),
+    ).json()
+    assert req["request"]["status"] == "pending" and req["request"]["required"] == 1  # в группе alice и bob
+
+    pending = client.get("/api/requests/pending", headers=auth("bob")).json()
+    assert [p["id"] for p in pending] == [req["id"]] and pending[0]["chat_title"] == "Отдел продаж"
+    assert client.post(f"/api/messages/{req['id']}/decision", json={"decision": "approved"}, headers=auth("alice")).status_code == 400
+    assert client.post(f"/api/messages/{req['id']}/decision", json={"decision": "ack"}, headers=auth("bob")).status_code == 400
+    assert client.post(f"/api/messages/{req['id']}/decision", json={"decision": "rejected"}, headers=auth("bob")).status_code == 400
+
+    done = client.post(f"/api/messages/{req['id']}/decision", json={"decision": "approved", "comment": "ок"}, headers=auth("bob")).json()
+    assert done["request"]["status"] == "approved" and done["request"]["decisions"][0]["comment"] == "ок"
+    assert client.post(f"/api/messages/{req['id']}/decision", json={"decision": "approved"}, headers=auth("bob")).status_code == 409
+    assert client.get("/api/requests/pending", headers=auth("bob")).json() == []
+
+    ack = client.post(f"/api/chats/{STATE['direct']}/messages", json={"text": "Новый регламент", "request_kind": "ack"}, headers=auth("bob")).json()
+    seen = client.post(f"/api/messages/{ack['id']}/decision", json={"decision": "ack"}, headers=auth("alice")).json()
+    assert seen["request"]["status"] == "done"
+    upd = client.get(f"/api/chats/{STATE['direct']}/updates", params={"since": "2000-01-01T00:00:00Z"}, headers=auth("bob")).json()
+    assert next(m for m in upd["messages"] if m["id"] == ack["id"])["request"]["status"] == "done"
+
+
 def test_files():
     r = client.post("/api/files", files={"file": ("report.txt", b"top secret numbers", "text/plain")}, headers=auth("alice"))
     assert r.status_code == 201, r.text

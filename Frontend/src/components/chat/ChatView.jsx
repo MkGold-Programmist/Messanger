@@ -30,7 +30,7 @@ const TypingDots = () => (
 
 const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const { user, workspace, toast } = useApp()
-  const { chats, patchChat, refresh: refreshChats, setActiveChatId } = useChats()
+  const { chats, patchChat, refresh: refreshChats, setActiveChatId, refreshPending } = useChats()
   const navigate = useNavigate()
   const summary = chats.find((c) => c.id === chatId)
 
@@ -234,7 +234,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   }, [jumpTo, loading])
 
   // ----- действия -----
-  const send = async ({ text, file, confidential }) => {
+  const send = async ({ text, file, confidential, visa }) => {
     const tempId = `tmp-${Date.now()}`
     const optimistic = {
       id: tempId,
@@ -256,7 +256,14 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     try {
       let fileId = null
       if (file) fileId = (await api.upload(file)).id
-      const saved = await api.post(`/api/chats/${chatId}/messages`, { text, file_id: fileId, reply_to_id: reply?.id, is_confidential: confidential })
+      const saved = await api.post(`/api/chats/${chatId}/messages`, {
+        text,
+        file_id: fileId,
+        reply_to_id: reply?.id,
+        is_confidential: confidential,
+        request_kind: visa?.kind,
+        request_deadline: visa?.deadline ? visa.deadline.toISOString() : undefined,
+      })
       setMessages((list) => mergeMessages(list.filter((m) => m.id !== tempId), [saved]))
       readRef.current = Math.max(readRef.current, saved.id)
       patchChat(chatId, {
@@ -268,6 +275,17 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       toast(e.message, 'error')
     }
   }
+
+  const decide = useCallback(async (msg, decision, comment) => {
+    try {
+      const updated = await api.post(`/api/messages/${msg.id}/decision`, { decision, comment })
+      setMessages((list) => mergeMessages(list, [updated]))
+      refreshPending()
+    } catch (e) {
+      toast(e.message, 'error')
+      throw e
+    }
+  }, [toast, refreshPending])
 
   const saveEdit = async (msg, text) => {
     setEditing(null)
@@ -354,7 +372,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   }
 
   const subtitle = typing.length ? (
-    <span className="text-accent">
+    <span className="text-accent-ink">
       <TypingDots />
       {isGroup ? `${typing.map((n) => n.split(' ')[0]).join(', ')} ${typing.length > 1 ? 'печатают' : 'печатает'}` : 'печатает'}
     </span>
@@ -363,7 +381,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   ) : isGroup ? (
     `${membersLabel(chat.members_count)}${chat.online_count > 1 ? `, ${chat.online_count} в сети` : ''}`
   ) : (
-    <span className={chat.peer?.online ? 'text-accent' : ''}>{chat.peer?.status_emoji ? `${chat.peer.status_emoji} ` : ''}{chat.peer?.status_text || lastSeen(chat.peer)}</span>
+    <span className={chat.peer?.online ? 'text-ok' : ''}>{chat.peer?.status_emoji ? `${chat.peer.status_emoji} ` : ''}{chat.peer?.status_text || lastSeen(chat.peer)}</span>
   )
 
   const wallpaper = `wallpaper-${user.wallpaper || 'grid'}`
@@ -402,7 +420,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           <button type="button" onClick={() => jumpToMessage(details.pinned.id)} className="shrink-0 flex items-center gap-3 px-4 py-2 bg-panel/95 backdrop-blur border-b border-line text-left cursor-pointer z-10">
             <span className="w-0.5 self-stretch rounded bg-accent" />
             <span className="flex-1 min-w-0">
-              <span className="block text-[13px] font-bold text-accent">Закреплённое сообщение</span>
+              <span className="block text-[13px] font-bold text-accent-ink">Закреплённое сообщение</span>
               <span className="block text-[13px] text-muted truncate">{details.pinned.text}</span>
             </span>
             <Icon name="pin" className="w-4 h-4 text-muted rotate-45" />
@@ -440,7 +458,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
                       </div>
                     )}
                     {firstUnread && (
-                      <div className="my-2 py-1 text-center text-[13px] font-semibold text-accent bg-panel/80">Непрочитанные сообщения</div>
+                      <div className="my-2 py-1 text-center text-[13px] font-semibold text-accent-ink bg-panel/80">Непрочитанные сообщения</div>
                     )}
                     <MessageBubble
                       msg={m}
@@ -456,6 +474,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
                       onReact={react}
                       onJump={jumpToMessage}
                       onReply={(msg) => chat.can_post && setReplyTo(msg)}
+                      onDecide={decide}
                     />
                   </div>
                 )
@@ -488,12 +507,14 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           onTyping={() => api.post(`/api/chats/${chatId}/typing`).catch(() => {})}
           attachFile={attachFile}
           setAttachFile={setAttachFile}
+          allowVisa={!chat.is_saved}
+          isGroup={isGroup}
           disabledReason={chat.can_post ? null : 'Писать в этой группе могут только администраторы'}
         />
 
         {dragOver && (
-          <div className="absolute inset-3 z-20 rounded-2xl border-2 border-dashed border-accent bg-accent/10 backdrop-blur-sm grid place-items-center pointer-events-none">
-            <p className="font-bold text-accent flex items-center gap-2"><Icon name="clip" /> Отпустите, чтобы прикрепить файл</p>
+          <div className="absolute inset-3 z-20 rounded-2xl border-2 border-dashed border-accent bg-accent-soft backdrop-blur-sm grid place-items-center pointer-events-none">
+            <p className="font-bold text-accent-ink flex items-center gap-2"><Icon name="clip" /> Отпустите, чтобы прикрепить файл</p>
           </div>
         )}
       </section>

@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..deps import audit, get_current_user, get_membership
-from ..models import Chat, ChatMember, Message, MessageView, Reaction, StoredFile, User, utcnow
-from ..schemas import MessageEdit, MessageIn, ReactionIn
+from ..models import Chat, ChatMember, Message, MessageDecision, MessageView, Reaction, StoredFile, User, utcnow
+from ..schemas import DecisionIn, MessageEdit, MessageIn, ReactionIn
 from ..security import decrypt_text, encrypt_text
 from ..services import (
     alive_filter,
@@ -128,6 +128,8 @@ def send_message(chat_id: str, data: MessageIn, request: Request, user: User = D
 
     if not text and not file_id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Пустое сообщение")
+    if data.request_kind and chat.direct_key == f"{user.id}:{user.id}":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "В «Избранном» запрашивать визу не у кого")
 
     reply_to_id = None
     if data.reply_to_id:
@@ -145,6 +147,12 @@ def send_message(chat_id: str, data: MessageIn, request: Request, user: User = D
         reply_to_id=reply_to_id,
         forwarded_from=forwarded_from,
         is_confidential=is_confidential,
+        request_kind=data.request_kind if data.forward_message_id is None else None,
+        request_deadline=(
+            (data.request_deadline if data.request_deadline.tzinfo else data.request_deadline.replace(tzinfo=timezone.utc))
+            if data.request_kind and data.request_deadline
+            else None
+        ),
         created_at=now,
         updated_at=now,
         expires_at=now + timedelta(seconds=chat.ttl_seconds) if chat.ttl_seconds else None,
@@ -217,6 +225,63 @@ def toggle_reaction(message_id: int, data: ReactionIn, user: User = Depends(get_
     db.commit()
     msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
     return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
+
+
+@router.post("/messages/{message_id}/decision")
+def decide(message_id: int, data: DecisionIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Поставить визу: «Ознакомлен» на запросе ознакомления, «Согласовано»/«Отклонено» на запросе согласования."""
+    msg, chat, _ = _own_message(db, message_id, user)
+    if not msg.request_kind:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Это сообщение не требует визы")
+    if msg.sender_id == user.id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Нельзя визировать собственный запрос")
+    allowed = {"ack"} if msg.request_kind == "ack" else {"approved", "rejected"}
+    if data.decision not in allowed:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Недопустимое решение для этого запроса")
+    if data.decision == "rejected" and not (data.comment or "").strip():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Укажите причину отказа")
+    exists = db.execute(select(MessageDecision).where(MessageDecision.message_id == msg.id, MessageDecision.user_id == user.id)).scalar_one_or_none()
+    if exists:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Вы уже поставили визу")
+    db.add(MessageDecision(message_id=msg.id, user_id=user.id, decision=data.decision, comment=(data.comment or "").strip() or None))
+    msg.updated_at = utcnow()
+    labels = {"ack": "ознакомлен(а)", "approved": "согласовал(а)", "rejected": "отклонил(а)"}
+    audit(db, request, user, f"visa.{data.decision}", f"{labels[data.decision]} · чат {chat.title or chat.id} · msg {msg.id}")
+    db.commit()
+    msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
+    return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
+
+
+@router.get("/requests/pending")
+def pending_requests(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Входящие «визы»: запросы во всех моих чатах, на которых я ещё не отметился."""
+    my_chats = select(ChatMember.chat_id).where(ChatMember.user_id == user.id)
+    decided = select(MessageDecision.message_id).where(MessageDecision.user_id == user.id)
+    rows = list(
+        db.execute(
+            load_messages_query()
+            .where(
+                Message.chat_id.in_(my_chats),
+                Message.request_kind.is_not(None),
+                Message.deleted_at.is_(None),
+                or_(Message.sender_id.is_(None), Message.sender_id != user.id),
+                Message.id.not_in(decided),
+                alive_filter(),
+            )
+            .order_by(Message.id.desc())
+            .limit(100)
+        ).scalars()
+    )
+    titles = {c["id"]: c for c in summarize_chats(db, user, list({m.chat_id for m in rows}))} if rows else {}
+    out = []
+    for m in rows:
+        chat = titles.get(m.chat_id)
+        if not chat:
+            continue
+        item = serialize_messages(db, [m], user, _members(db, m.chat_id))[0]
+        if item["request"] and item["request"]["can_decide"]:
+            out.append({**item, "chat_title": chat["title"], "chat_avatar": chat["avatar"], "chat_type": chat["type"]})
+    return out
 
 
 @router.post("/messages/{message_id}/reveal")

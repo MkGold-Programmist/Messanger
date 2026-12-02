@@ -8,7 +8,7 @@ from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .config import settings
-from .models import Chat, ChatMember, Message, Reaction, StoredFile, User, Workspace, utcnow
+from .models import Chat, ChatMember, Message, MessageDecision, Reaction, StoredFile, User, Workspace, utcnow
 from .security import decrypt_text, encrypt_text, sign_file_link
 
 
@@ -102,6 +102,8 @@ def preview_text(msg: Message) -> str:
     if msg.is_confidential:
         return "🔒 Конфиденциальное сообщение"
     text = decrypt_text(msg.text_enc) or ""
+    if msg.request_kind:
+        text = f"{'Согласовать' if msg.request_kind == 'approve' else 'Ознакомиться'}: {text}"
     if msg.file is not None:
         icon = "🖼" if msg.file.mime.startswith("image/") else "📎"
         return f"{icon} {text or msg.file.name}"
@@ -120,6 +122,13 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
         bucket["user_ids"].append(r.user_id)
         if r.user_id == viewer.id:
             bucket["mine"] = True
+
+    decisions: dict[int, list[MessageDecision]] = defaultdict(list)
+    request_ids = [m.id for m in messages if m.request_kind]
+    if request_ids:
+        for d in db.execute(select(MessageDecision).where(MessageDecision.message_id.in_(request_ids)).order_by(MessageDecision.decided_at)).scalars():
+            decisions[d.message_id].append(d)
+    names = {cm.user_id: cm.user for cm in members}
 
     reply_ids = {m.reply_to_id for m in messages if m.reply_to_id}
     replies: dict[int, Message] = {}
@@ -165,9 +174,53 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
                 "expires_at": iso(m.expires_at),
                 "reactions": [] if deleted else list(reactions.get(m.id, {}).values()),
                 "read_count": readers,
+                "request": None if deleted or not m.request_kind else request_dict(m, decisions.get(m.id, []), members, names, viewer),
             }
         )
     return out
+
+
+def request_dict(m: Message, decisions: list[MessageDecision], members: list[ChatMember], names: dict, viewer: User) -> dict:
+    """Состояние «визы»: кто должен отметиться, кто уже отметился, итоговый статус."""
+    required = [cm.user_id for cm in members if cm.user_id != m.sender_id]
+    by_user = {d.user_id: d for d in decisions}
+    items = []
+    for d in decisions:
+        u = names.get(d.user_id)
+        items.append(
+            {
+                "user_id": d.user_id,
+                "display_name": u.display_name if u else "Бывший участник",
+                "avatar": u.avatar if u else None,
+                "decision": d.decision,
+                "comment": d.comment,
+                "decided_at": iso(d.decided_at),
+            }
+        )
+    waiting = [
+        {"user_id": uid, "display_name": names[uid].display_name, "avatar": names[uid].avatar}
+        for uid in required
+        if uid not in by_user and uid in names
+    ]
+    rejected = any(d.decision == "rejected" for d in decisions)
+    done = not waiting
+    if m.request_kind == "approve":
+        status = "rejected" if rejected else ("approved" if done else "pending")
+    else:
+        status = "done" if done else "pending"
+    overdue = bool(status == "pending" and m.request_deadline and m.request_deadline < utcnow())
+    mine = by_user.get(viewer.id)
+    return {
+        "kind": m.request_kind,
+        "deadline": iso(m.request_deadline),
+        "status": status,
+        "overdue": overdue,
+        "required": len(required),
+        "decisions": items,
+        "waiting": waiting,
+        "my_decision": mine.decision if mine else None,
+        "can_decide": viewer.id in required and mine is None and status == "pending",
+    }
 
 
 def load_messages_query():

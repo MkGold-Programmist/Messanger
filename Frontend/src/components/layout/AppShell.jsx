@@ -1,7 +1,7 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useApp } from '../../context/AppContext'
 import { ChatsProvider, useChats } from '../../context/ChatsContext'
-import { Avatar, Badge } from '../ui/kit'
+import { Avatar, Badge, Logo } from '../ui/kit'
 import Icon from '../ui/Icon'
 import SecureLayer from './SecureLayer'
 
@@ -19,15 +19,12 @@ const Rail = () => {
   const { unreadTotal } = useChats()
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const dark = document.documentElement.classList.contains('dark')
+  const dark = user?.theme === 'dark' || (user?.theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
   return (
-    <nav className="hidden md:flex w-[72px] shrink-0 flex-col items-center gap-1 py-3 bg-panel border-r border-line" aria-label="Разделы">
-      <div
-        className="w-11 h-11 mb-3 rounded-2xl bg-accent text-accent-fg grid place-items-center font-extrabold text-lg"
-        title={workspace?.name}
-      >
-        {(workspace?.name || 'B')[0].toUpperCase()}
+    <nav className="hidden md:flex w-[76px] shrink-0 flex-col items-center gap-1 py-3 bg-panel border-r border-line" aria-label="Разделы">
+      <div className="mb-4" title={workspace?.name}>
+        <Logo size={42} />
       </div>
       {NAV.filter((n) => !n.admin || isAdmin).map((n) => {
         const active = n.to === '/' ? isChatsPath(pathname) : pathname.startsWith(n.to)
@@ -37,10 +34,11 @@ const Rail = () => {
             to={n.to}
             end={n.end}
             title={n.label}
-            className={`relative w-14 py-2 rounded-xl flex flex-col items-center gap-1 text-[10.5px] font-semibold transition ${
-              active ? 'text-accent bg-accent/10' : 'text-muted hover:text-fg hover:bg-hover'
+            className={`relative w-full py-2.5 flex flex-col items-center gap-1 text-[11px] font-semibold transition ${
+              active ? 'text-accent-ink' : 'text-muted hover:text-fg'
             }`}
           >
+            {active && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-accent" />}
             <Icon name={n.icon} className="w-[22px] h-[22px]" />
             {n.label}
             {n.to === '/' && unreadTotal > 0 && (
@@ -83,7 +81,7 @@ const BottomTabs = () => {
             key={n.to}
             to={n.to}
             end={n.end}
-            className={`relative flex-1 flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px] font-semibold ${active ? 'text-accent' : 'text-muted'}`}
+            className={`relative flex-1 flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px] font-semibold ${active ? 'text-accent-ink' : 'text-muted'}`}
           >
             <Icon name={n.icon} className="w-6 h-6" />
             {n.label}

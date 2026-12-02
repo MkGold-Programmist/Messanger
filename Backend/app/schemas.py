@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime
 
 from typing import Annotated
 
@@ -152,6 +153,8 @@ class MessageIn(BaseModel):
     reply_to_id: int | None = None
     forward_message_id: int | None = None
     is_confidential: bool = False
+    request_kind: str | None = Field(default=None, pattern="^(ack|approve)$")
+    request_deadline: datetime | None = None
 
 
 class MessageEdit(BaseModel):
@@ -175,3 +178,8 @@ class WorkspaceUpdate(BaseModel):
     secure_mode: bool | None = None
     allow_copy: bool | None = None
     allowed_email_domain: str | None = Field(default=None, max_length=120)
+
+
+class DecisionIn(BaseModel):
+    decision: str = Field(pattern="^(ack|approved|rejected)$")
+    comment: str | None = Field(default=None, max_length=300)

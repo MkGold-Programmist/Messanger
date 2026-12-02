@@ -65,7 +65,7 @@ export const initials = (name = '') =>
     .toUpperCase() || '?'
 
 // Стабильный цвет аватара по id — как в Telegram.
-const AVATAR_COLORS = ['#e17076', '#7bc862', '#e5a64e', '#65aadd', '#a695e7', '#ee7aae', '#6ec9cb', '#faa774']
+const AVATAR_COLORS = ['#c4323f', '#d0663a', '#b98a2c', '#4f8a5b', '#3d74a6', '#7259a3', '#a84a76', '#56656f']
 export const avatarColor = (id = '') => {
   // FNV-1a: равномерно распределяет даже похожие UUID.
   let h = 2166136261
@@ -120,3 +120,24 @@ export const imageToDataUrl = (file, size = 320) =>
     }
     img.src = url
   })
+
+export const deadlineLabel = (iso) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return `до ${dayLabel(d).toLowerCase()}, ${timeHM(d)}`
+}
+
+// Быстрые сроки для визы.
+export const deadlinePresets = () => {
+  const now = new Date()
+  const at = (days, h, m = 0) => {
+    const d = new Date(now)
+    d.setDate(d.getDate() + days)
+    d.setHours(h, m, 0, 0)
+    return d
+  }
+  const list = [{ label: 'Без срока', value: null }, { label: 'Через час', value: new Date(now.getTime() + 3600e3) }]
+  if (now.getHours() < 17) list.push({ label: 'Сегодня до 18:00', value: at(0, 18) })
+  list.push({ label: 'Завтра до 12:00', value: at(1, 12) }, { label: 'Через 3 дня', value: at(3, 18) })
+  return list
+}

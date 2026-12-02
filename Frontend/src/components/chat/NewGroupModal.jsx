@@ -68,7 +68,7 @@ const NewGroupModal = ({ open, onClose, onCreated }) => {
           {members.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mb-3">
               {members.map((m) => (
-                <button key={m.id} type="button" onClick={() => toggle(m)} className="flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full bg-accent/12 text-sm font-semibold cursor-pointer">
+                <button key={m.id} type="button" onClick={() => toggle(m)} className="flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full bg-accent-soft text-sm font-semibold cursor-pointer">
                   <Avatar src={m.avatar} name={m.display_name} id={m.id} size={22} />
                   {m.display_name.split(' ')[0]}
                   <Icon name="x" className="w-3.5 h-3.5 text-muted" />
@@ -85,7 +85,7 @@ const NewGroupModal = ({ open, onClose, onCreated }) => {
               {avatar ? (
                 <Avatar src={avatar} size={72} />
               ) : (
-                <span className="w-[72px] h-[72px] rounded-full bg-accent/12 text-accent grid place-items-center">
+                <span className="w-[72px] h-[72px] rounded-full bg-accent-soft text-accent-ink grid place-items-center">
                   <Icon name="image" className="w-7 h-7" />
                 </span>
               )}

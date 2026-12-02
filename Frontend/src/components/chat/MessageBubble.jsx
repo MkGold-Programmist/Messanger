@@ -3,6 +3,7 @@ import { absoluteUrl, api } from '../../lib/api'
 import { avatarColor, fileSize, timeHM } from '../../lib/format'
 import { Avatar } from '../ui/kit'
 import Icon from '../ui/Icon'
+import VisaCard from './VisaCard'
 
 const URL_RE = /(https?:\/\/[^\s<]+[^\s<.,;:!?)\]"'])/g
 
@@ -49,7 +50,7 @@ const FileBlock = ({ file, mine }) => {
       className={`flex items-center gap-3 py-1 pr-2 mb-1 rounded-xl group`}
       rel="noopener noreferrer"
     >
-      <span className={`w-11 h-11 rounded-full grid place-items-center shrink-0 ${mine ? 'bg-bubble-out-fg/15' : 'bg-accent text-accent-fg'}`}>
+      <span className={`w-11 h-11 rounded-full grid place-items-center shrink-0 ${mine ? 'bg-white text-accent-ink' : 'bg-accent text-accent-fg'}`}>
         <Icon name="file" className="w-5 h-5 group-hover:hidden" />
         <Icon name="download" className="w-5 h-5 hidden group-hover:block" />
       </span>
@@ -61,7 +62,7 @@ const FileBlock = ({ file, mine }) => {
   )
 }
 
-const MessageBubble = ({ msg, mine, isGroup, showAuthor, showAvatar, readCount, members, secure, highlighted, onContext, onReact, onJump, onReply }) => {
+const MessageBubble = ({ msg, mine, isGroup, showAuthor, showAvatar, readCount, members, secure, highlighted, onContext, onReact, onJump, onReply, onDecide }) => {
   const [revealed, setRevealed] = useState(false)
   const timer = useRef(null)
   const longPress = useRef(null)
@@ -128,7 +129,7 @@ const MessageBubble = ({ msg, mine, isGroup, showAuthor, showAvatar, readCount, 
         ) : msg.failed ? (
           <span className="text-danger font-bold">!</span>
         ) : (
-          <Icon name={readCount > 0 ? 'checks' : 'check'} className={`w-4 h-4 ${readCount > 0 ? 'text-accent' : ''}`} strokeWidth={2.2} />
+          <Icon name={readCount > 0 ? 'checks' : 'check'} className={`w-4 h-4 ${readCount > 0 ? 'text-bubble-out-fg' : ''}`} strokeWidth={2.2} />
         )
       )}
     </span>
@@ -149,16 +150,16 @@ const MessageBubble = ({ msg, mine, isGroup, showAuthor, showAvatar, readCount, 
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
         onDoubleClick={() => !msg.deleted && onReact(msg, '👍')}
-        className={`relative max-w-[min(84%,560px)] px-3 pt-1.5 pb-2 rounded-2xl shadow-[0_1px_1px_rgba(0,0,0,0.08)] text-[15px] leading-[1.38] break-words ${
-          mine ? 'bg-bubble-out text-bubble-out-fg rounded-br-md' : 'bg-bubble-in text-fg rounded-bl-md'
-        } ${sealed ? 'sealed cursor-pointer' : ''} ${secure ? 'no-copy' : ''}`}
+        className={`relative max-w-[min(84%,560px)] px-3 pt-1.5 pb-2 rounded-[18px] shadow-[var(--bubble-shadow)] text-[15px] leading-[1.4] break-words ${
+          mine ? 'bg-bubble-out text-bubble-out-fg' : 'bg-bubble-in text-bubble-in-fg'
+        } ${showAvatar ? (mine ? 'rounded-br-[5px] bubble-tail-out' : 'rounded-bl-[5px] bubble-tail-in') : ''} ${sealed ? 'sealed cursor-pointer' : ''} ${secure ? 'no-copy' : ''}`}
         onClick={reveal}
       >
         {showAuthor && isGroup && !mine && msg.sender && (
           <p className="text-[13px] font-bold mb-0.5" style={{ color: nameColor }}>{msg.sender.display_name}</p>
         )}
         {msg.forwarded_from && (
-          <p className={`text-[13px] mb-1 ${mine ? 'opacity-75' : 'text-accent'}`}>
+          <p className={`text-[13px] mb-1 ${mine ? 'opacity-80' : 'text-accent-ink'}`}>
             <Icon name="forward" className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />
             Переслано от <b>{msg.forwarded_from}</b>
           </p>
@@ -167,9 +168,9 @@ const MessageBubble = ({ msg, mine, isGroup, showAuthor, showAvatar, readCount, 
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); onJump(msg.reply_to.id) }}
-            className={`block w-full text-left mb-1 pl-2 pr-2 py-1 rounded-lg border-l-[3px] cursor-pointer ${mine ? 'border-bubble-out-fg/50 bg-bubble-out-fg/8' : 'border-accent bg-accent/8'}`}
+            className={`block w-full text-left mb-1 pl-2 pr-2 py-1 rounded-lg border-l-[3px] cursor-pointer ${mine ? 'border-bubble-out-fg/70 bg-black/12' : 'border-accent bg-accent-soft'}`}
           >
-            <span className={`block text-[13px] font-bold truncate ${mine ? '' : 'text-accent'}`}>{msg.reply_to.sender_name}</span>
+            <span className={`block text-[13px] font-bold truncate ${mine ? '' : 'text-accent-ink'}`}>{msg.reply_to.sender_name}</span>
             <span className="block text-[13px] opacity-80 truncate">{msg.reply_to.text}</span>
           </button>
         )}
@@ -184,12 +185,18 @@ const MessageBubble = ({ msg, mine, isGroup, showAuthor, showAvatar, readCount, 
         ) : (
           <>
             {msg.is_confidential && (
-              <p className="flex items-center gap-1 text-[12px] font-bold text-seal mb-0.5">
+              <p className={`flex items-center gap-1 text-[12px] font-bold mb-0.5 ${mine ? 'opacity-90' : 'text-seal'}`}>
                 <Icon name="lock" className="w-3.5 h-3.5" /> Только для глаз{mine ? '' : ' · закроется через 20 с'}
               </p>
             )}
             {msg.file && <FileBlock file={msg.file} mine={mine} />}
-            {msg.text ? (
+            {msg.request ? (
+              <>
+                {msg.text && <p className="whitespace-pre-wrap"><RichText text={msg.text} /></p>}
+                <VisaCard request={msg.request} mine={mine} onDecide={(decision, comment) => onDecide(msg, decision, comment)} />
+                <p className="h-3">{meta}</p>
+              </>
+            ) : msg.text ? (
               <p className="whitespace-pre-wrap">
                 <RichText text={msg.text} />
                 {meta}
@@ -208,7 +215,7 @@ const MessageBubble = ({ msg, mine, isGroup, showAuthor, showAvatar, readCount, 
                 onClick={(e) => { e.stopPropagation(); onReact(msg, r.emoji) }}
                 title={members ? r.user_ids.map((id) => members[id]?.display_name).filter(Boolean).join(', ') : undefined}
                 className={`h-7 pl-1.5 pr-2 rounded-full flex items-center gap-1 text-[13px] font-bold transition cursor-pointer ${
-                  r.mine ? (mine ? 'bg-bubble-out-fg text-bubble-out' : 'bg-accent text-accent-fg') : mine ? 'bg-bubble-out-fg/12' : 'bg-accent/12 text-accent'
+                  r.mine ? (mine ? 'bg-bubble-out-fg text-bubble-out' : 'bg-accent text-accent-fg') : mine ? 'bg-black/15' : 'bg-accent-soft text-accent-ink'
                 }`}
               >
                 <span className="text-base leading-none">{r.emoji}</span>

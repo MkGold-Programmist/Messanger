@@ -41,6 +41,8 @@ const PATHS = {
   image: <><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-5-5L5 21" /></>,
   door: <><path d="M13 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5" /><path d="M13 4 5 6v13l8 1Z" /><path d="M10 12h.01" /></>,
   crown: <path d="m3 8 4 4 5-7 5 7 4-4-2 11H5Z" />,
+  stamp: <><path d="M12 3a3 3 0 0 0-3 3c0 1.6 1 2.4 1 4v2H6a2 2 0 0 0-2 2v2h16v-2a2 2 0 0 0-2-2h-4v-2c0-1.6 1-2.4 1-4a3 3 0 0 0-3-3Z" /><path d="M5 20h14" /></>,
+  calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>,
   palette: <><circle cx="12" cy="12" r="9" /><circle cx="7.5" cy="10.5" r="1" /><circle cx="12" cy="7.5" r="1" /><circle cx="16.5" cy="10.5" r="1" /><path d="M12 21a2 2 0 0 1 0-4h1.5a2 2 0 0 0 0-4" /></>,
 }
 

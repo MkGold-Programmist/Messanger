@@ -84,7 +84,7 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
         <div className="flex flex-col items-center text-center px-6 pt-6 pb-5">
           <Avatar src={details.avatar} name={details.title} id={details.peer?.id || details.id} size={104} saved={chat.is_saved} group={isGroup} />
           <h2 className="mt-3 text-xl font-extrabold">{details.title}</h2>
-          <p className={`text-sm ${peer?.online ? 'text-accent' : 'text-muted'}`}>
+          <p className={`text-sm ${peer?.online ? 'text-ok' : 'text-muted'}`}>
             {isGroup ? `${membersLabel(details.members_count)}, ${details.online_count} в сети` : chat.is_saved ? 'Только вы видите этот чат' : lastSeen(peer)}
           </p>
         </div>
@@ -141,11 +141,11 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
         <div className="border-t border-line">
           <div className="flex px-2 pt-1" role="tablist">
             {isGroup && (
-              <button type="button" onClick={() => setTab('members')} className={`flex-1 py-3 text-sm font-bold border-b-2 cursor-pointer ${tab === 'members' ? 'border-accent text-accent' : 'border-transparent text-muted'}`}>
+              <button type="button" onClick={() => setTab('members')} className={`flex-1 py-3 text-sm font-bold border-b-2 cursor-pointer ${tab === 'members' ? 'border-accent text-accent-ink' : 'border-transparent text-muted'}`}>
                 Участники
               </button>
             )}
-            <button type="button" onClick={() => setTab('files')} className={`flex-1 py-3 text-sm font-bold border-b-2 cursor-pointer ${tab === 'files' ? 'border-accent text-accent' : 'border-transparent text-muted'}`}>
+            <button type="button" onClick={() => setTab('files')} className={`flex-1 py-3 text-sm font-bold border-b-2 cursor-pointer ${tab === 'files' ? 'border-accent text-accent-ink' : 'border-transparent text-muted'}`}>
               Файлы · {details.files.length}
             </button>
           </div>
@@ -154,8 +154,8 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
             <ul className="py-1">
               {isAdmin && (
                 <li>
-                  <button type="button" onClick={() => { setPicked([]); setAddOpen(true) }} className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-accent font-semibold cursor-pointer">
-                    <span className="w-10 h-10 rounded-full bg-accent/12 grid place-items-center"><Icon name="plus" /></span>
+                  <button type="button" onClick={() => { setPicked([]); setAddOpen(true) }} className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-accent-ink font-semibold cursor-pointer">
+                    <span className="w-10 h-10 rounded-full bg-accent-soft grid place-items-center"><Icon name="plus" /></span>
                     Добавить участников
                   </button>
                 </li>
@@ -171,7 +171,7 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
                           <span className="font-semibold truncate">{m.id === user.id ? 'Вы' : m.display_name}</span>
                           <RoleTag role={m.chat_role} />
                         </span>
-                        <span className={`block text-[13px] truncate ${m.online ? 'text-accent' : 'text-muted'}`}>{m.position || lastSeen(m)}</span>
+                        <span className={`block text-[13px] truncate ${m.online ? 'text-ok' : 'text-muted'}`}>{m.position || lastSeen(m)}</span>
                       </span>
                       {canManage && <IconButton icon="more" label="Действия" onClick={() => setMemberMenu(memberMenu === m.id ? null : m.id)} className="w-8 h-8" />}
                     </div>
@@ -212,7 +212,7 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
                   {f.mime.startsWith('image/') ? (
                     <img src={absoluteUrl(f.url)} alt="" className="w-11 h-11 rounded-lg object-cover" loading="lazy" />
                   ) : (
-                    <span className="w-11 h-11 rounded-lg bg-accent/12 text-accent grid place-items-center"><Icon name="file" /></span>
+                    <span className="w-11 h-11 rounded-lg bg-accent-soft text-accent-ink grid place-items-center"><Icon name="file" /></span>
                   )}
                   <button type="button" className="flex-1 min-w-0 text-left cursor-pointer" onClick={() => onJump(f.message_id)}>
                     <span className="block text-sm font-semibold truncate">{f.name}</span>

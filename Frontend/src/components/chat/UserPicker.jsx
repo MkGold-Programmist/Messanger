@@ -52,7 +52,7 @@ const UserPicker = ({ selected, onToggle, exclude = [], single = false }) => {
                   <Avatar src={u.avatar} name={u.display_name} id={u.id} size={42} online={u.online} />
                   <span className="flex-1 min-w-0">
                     <span className="block font-semibold truncate">{u.display_name}</span>
-                    <span className={`block text-[13px] truncate ${u.online ? 'text-accent' : 'text-muted'}`}>
+                    <span className={`block text-[13px] truncate ${u.online ? 'text-ok' : 'text-muted'}`}>
                       {[u.position, u.department].filter(Boolean).join(', ') || lastSeen(u)}
                     </span>
                   </span>
