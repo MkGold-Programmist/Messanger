@@ -229,3 +229,15 @@ class VoteIn(BaseModel):
 
 
 MessageIn.model_rebuild()
+
+
+E2E_KEY = Field(min_length=80, max_length=120, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class SecretChatIn(BaseModel):
+    user_id: str
+    public_key: str = E2E_KEY
+
+
+class SecretAcceptIn(BaseModel):
+    public_key: str = E2E_KEY

@@ -185,6 +185,8 @@ const Composer = ({
   members = [],
   meId,
   onError,
+  secret = false,
+  onEditLast,
 }) => {
   const [text, setText] = useState('')
   const [confidential, setConfidential] = useState(false)
@@ -278,6 +280,10 @@ const Composer = ({
     if (e.key === 'Escape') {
       if (panel) setPanel(null)
       else if (editing || replyTo) onCancel()
+    }
+    if (e.key === 'ArrowUp' && !text && !editing && onEditLast) {
+      e.preventDefault()
+      onEditLast()
     }
   }
 
@@ -455,7 +461,7 @@ const Composer = ({
             </div>
           ) : (
             <div className="flex items-end gap-0.5 px-1 py-1">
-              {!editing && (
+              {!editing && !secret && (
                 <IconButton icon="plus" label="Прикрепить" active={panel === 'menu'} onClick={() => setPanel(panel === 'menu' ? null : 'menu')} />
               )}
               <textarea
@@ -465,7 +471,7 @@ const Composer = ({
                 onChange={change}
                 onKeyDown={onKeyDown}
                 onPaste={onPaste}
-                placeholder={visa?.kind === 'task' ? 'Что нужно сделать?' : visa ? 'Что нужно согласовать или прочитать?' : confidential ? 'Конфиденциальное сообщение…' : 'Сообщение'}
+                placeholder={secret ? 'Секретное сообщение' : visa?.kind === 'task' ? 'Что нужно сделать?' : visa ? 'Что нужно согласовать или прочитать?' : confidential ? 'Конфиденциальное сообщение…' : 'Сообщение'}
                 className="flex-1 resize-none bg-transparent outline-none focus-visible:outline-none py-2.5 px-1 text-[15px] leading-[1.38] placeholder:text-faint max-h-[180px]"
                 aria-label="Текст сообщения"
               />
@@ -480,7 +486,7 @@ const Composer = ({
                   e.target.value = ''
                 }}
               />
-              {hasContent || editing ? (
+              {hasContent || editing || secret ? (
                 <button
                   type="button"
                   onPointerDown={editing ? undefined : sendPressStart}

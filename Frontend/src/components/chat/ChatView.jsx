@@ -12,6 +12,14 @@ import ChatBackdrop from './ChatBackdrop'
 import ChatInfo from './ChatInfo'
 import { ContextMenu, ForwardModal, ViewsModal } from './MessageMenus'
 import { ChatSearchBar, PollModal, ScheduledModal } from './ChatExtras'
+import { decryptFor, encryptFor, isCipher, secretState } from '../../lib/e2e'
+import { MAX_UPLOAD_MB, uploadFile } from '../../lib/files'
+
+const SECRET_HINT = {
+  waiting: 'Ждём, пока собеседник откроет секретный чат на своём устройстве',
+  elsewhere: 'Этот секретный чат открыт на другом вашем устройстве — здесь его не прочитать',
+  error: 'Не удалось подготовить ключи шифрования на этом устройстве',
+}
 
 // Кэш открытых чатов в памяти вкладки (не на диске — это корпоративная переписка).
 // Повторное открытие чата мгновенное, а с сервера догружается только разница.
@@ -206,7 +214,59 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     return () => clearInterval(id)
   }, [hasExpiring])
 
-  const visible = useMemo(() => messages.filter((m) => !m.expires_at || new Date(m.expires_at).getTime() > now), [messages, now])
+  // ----- секретный чат: согласование ключей и расшифровка на устройстве -----
+  const isSecret = chat?.type === 'secret'
+  const [secret, setSecret] = useState({ state: 'none' })
+  const [plain, setPlain] = useState({})
+  const secretKeys = isSecret ? `${chat.secret?.init_key}|${chat.secret?.peer_key}` : ''
+  useEffect(() => {
+    if (!isSecret || !chat?.secret) return
+    let alive = true
+    // Берём ключи из живого списка чатов: когда собеседник подключится, sync сразу это принесёт.
+    secretState(chat, user.id)
+      .then(async (st) => {
+        if (st.state === 'accept') {
+          // Собеседник создал чат — подключаем ключ этого устройства.
+          const updated = await api.post(`/api/chats/${chatId}/secret/accept`, { public_key: st.mine })
+          if (alive) setDetails(updated)
+          return
+        }
+        if (alive) setSecret(st)
+      })
+      .catch((e) => alive && setSecret({ state: 'error', message: e.message }))
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSecret, secretKeys, chatId])
+
+  useEffect(() => {
+    if (secret.state !== 'ready') return
+    const todo = messages.filter((m) => isCipher(m.text) && !(m.id in plain))
+    if (!todo.length) return
+    let alive = true
+    Promise.all(
+      todo.map((m) =>
+        decryptFor(chatId, secret.peerKey, m.text)
+          .then((t) => [m.id, t])
+          .catch(() => [m.id, null]),
+      ),
+    ).then((pairs) => alive && setPlain((p) => ({ ...p, ...Object.fromEntries(pairs) })))
+    return () => {
+      alive = false
+    }
+  }, [messages, secret, chatId, plain])
+
+  const shown = useMemo(() => {
+    const base = messages.filter((m) => !m.expires_at || new Date(m.expires_at).getTime() > now)
+    if (!isSecret) return base
+    return base.map((m) => {
+      if (!isCipher(m.text)) return m
+      if (!(m.id in plain)) return { ...m, text: '🔒 …' }
+      return { ...m, text: plain[m.id] ?? '⚠ Не удалось расшифровать на этом устройстве' }
+    })
+  }, [messages, now, isSecret, plain])
+  const visible = shown
 
   // Прокрутка: держимся низа, при подгрузке истории сохраняем позицию.
   useLayoutEffect(() => {
@@ -319,10 +379,19 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   }, [toast])
 
   const send = async ({ text, file, confidential, visa, scheduledAt }) => {
+    if (file && file.size > MAX_UPLOAD_MB * 1024 * 1024) {
+      toast(`Файл больше ${MAX_UPLOAD_MB} МБ`, 'error')
+      return
+    }
+    const plainText = text
+    if (isSecret) {
+      if (secret.state !== 'ready' || file) return
+      text = await encryptFor(chatId, secret.peerKey, text)
+    }
     if (scheduledAt) {
       try {
         let fileId = null
-        if (file) fileId = (await api.upload(file)).id
+        if (file) fileId = (await uploadFile(file)).id
         await api.post(`/api/chats/${chatId}/messages`, {
           text,
           file_id: fileId,
@@ -348,7 +417,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       kind: 'text',
       pending: true,
       sender: { id: user.id, display_name: user.display_name, avatar: user.avatar },
-      text: text || null,
+      text: plainText || null,
       file: file ? { name: file.name, size: file.size, mime: 'application/x-uploading', url: '' } : null,
       reply_to: replyTo ? { id: replyTo.id, sender_name: replyTo.sender?.display_name, text: replyTo.text || replyTo.file?.name } : null,
       is_confidential: confidential,
@@ -361,7 +430,11 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     setReplyTo(null)
     try {
       let fileId = null
-      if (file) fileId = (await api.upload(file)).id
+      if (file) {
+        const setProgress = (p) => setMessages((list) => list.map((m) => (m.id === tempId ? { ...m, uploadProgress: p } : m)))
+        setProgress(0)
+        fileId = (await uploadFile(file, setProgress)).id
+      }
       const saved = await api.post(`/api/chats/${chatId}/messages`, {
         text,
         file_id: fileId,
@@ -371,6 +444,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         request_deadline: visa?.deadline ? visa.deadline.toISOString() : undefined,
         request_assignee_id: visa?.assignee?.id,
       })
+      if (isSecret) setPlain((p) => ({ ...p, [saved.id]: plainText }))
       setMessages((list) => mergeMessages(list.filter((m) => m.id !== tempId), [saved]))
       readRef.current = Math.max(readRef.current, saved.id)
       patchChat(chatId, {
@@ -378,7 +452,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         last_activity_at: saved.created_at,
       })
     } catch (e) {
-      setMessages((list) => list.map((m) => (m.id === tempId ? { ...m, pending: false, failed: true } : m)))
+      // Сообщение остаётся в ленте с кнопкой «Повторить» — текст не теряется.
+      setMessages((list) => list.map((m) => (m.id === tempId ? { ...m, pending: false, failed: true, uploadProgress: undefined, retryPayload: { text: plainText, file, confidential, visa } } : m)))
       toast(e.message, 'error')
     }
   }
@@ -394,10 +469,27 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     }
   }, [toast, refreshPending])
 
+  const retry = (msg) => {
+    if (!msg.retryPayload) return
+    setMessages((list) => list.filter((m) => m.id !== msg.id))
+    send(msg.retryPayload)
+  }
+
+  // ↑ в пустом поле — редактировать своё последнее сообщение (как в Telegram).
+  const editLast = () => {
+    const last = [...visible].reverse().find((m) => m.sender?.id === user.id && m.kind === 'text' && !m.deleted && typeof m.id === 'number' && m.text && !m.forwarded_from)
+    if (last) {
+      setReplyTo(null)
+      setEditing(last)
+    }
+  }
+
   const saveEdit = async (msg, text) => {
     setEditing(null)
     try {
-      const updated = await api.patch(`/api/messages/${msg.id}`, { text })
+      const payload = isSecret ? await encryptFor(chatId, secret.peerKey, text) : text
+      const updated = await api.patch(`/api/messages/${msg.id}`, { text: payload })
+      if (isSecret) setPlain((p) => ({ ...p, [updated.id]: text }))
       setMessages((list) => mergeMessages(list, [updated]))
     } catch (e) {
       toast(e.message, 'error')
@@ -445,7 +537,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     if (msg.text && (!secure || mine) && !(msg.is_confidential && !mine))
       list.push({ label: 'Копировать текст', icon: 'copy', run: () => navigator.clipboard?.writeText(msg.text).then(() => toast('Текст скопирован')) })
     if (mine && msg.text && !msg.forwarded_from) list.push({ label: 'Изменить', icon: 'edit', run: () => { setReplyTo(null); setEditing(msg) } })
-    if (!msg.is_confidential) list.push({ label: 'Переслать', icon: 'forward', run: () => setForwarding(msg) })
+    if (!msg.is_confidential && !isSecret) list.push({ label: 'Переслать', icon: 'forward', run: () => setForwarding(msg) })
     if (isModerator)
       list.push(
         details?.pinned?.id === msg.id
@@ -511,6 +603,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
             <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={42} online={chat.peer?.online} saved={chat.is_saved} group={isGroup} />
             <span className="min-w-0">
               <span className="flex items-center gap-1.5 font-bold truncate">
+                {isSecret && <Icon name="lock" className="w-4 h-4 text-ok shrink-0" strokeWidth={2.4} />}
                 {chat.title}
                 {chat.ttl_seconds > 0 && (
                   <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-seal bg-seal/12 rounded-full px-1.5 py-0.5">
@@ -579,6 +672,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
                       meUsername={user.username}
                       onVote={vote}
                       onClosePoll={closePoll}
+                      onRetry={retry}
                       showAuthor={!sameAuthorPrev}
                       showAvatar={!sameAuthorNext}
                       readCount={readCountFor(m)}
@@ -627,6 +721,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         <Composer
           chatId={chatId}
           onPoll={() => setPollOpen(true)}
+          onEditLast={editLast}
           members={details?.members || []}
           meId={user.id}
           onError={(m) => toast(m, 'error')}
@@ -638,9 +733,10 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           onTyping={() => api.post(`/api/chats/${chatId}/typing`).catch(() => {})}
           attachFile={attachFile}
           setAttachFile={setAttachFile}
-          allowVisa={!chat.is_saved}
+          allowVisa={!chat.is_saved && !isSecret}
+          secret={isSecret}
           isGroup={isGroup}
-          disabledReason={chat.can_post ? null : isChannel ? 'Вы подписаны на канал — публикуют администраторы' : 'Писать в этой группе могут только администраторы'}
+          disabledReason={isSecret && secret.state !== 'ready' ? SECRET_HINT[secret.state] || 'Согласуем ключи шифрования…' : chat.can_post ? null : isChannel ? 'Вы подписаны на канал — публикуют администраторы' : 'Писать в этой группе могут только администраторы'}
         />
 
         {dragOver && (

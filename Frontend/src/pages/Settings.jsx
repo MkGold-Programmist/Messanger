@@ -4,6 +4,7 @@ import { imageToDataUrl, imageToWallpaper } from '../lib/format'
 import { WALLPAPERS, findWallpaper } from '../lib/wallpapers'
 import ChatBackdrop from '../components/chat/ChatBackdrop'
 import PushSettings from '../components/layout/PushSettings'
+import SessionsList from '../components/layout/SessionsList'
 import { useApp } from '../context/AppContext'
 import { Avatar, Button, Field, inputClass, Toggle } from '../components/ui/kit'
 import Icon from '../components/ui/Icon'
@@ -73,21 +74,11 @@ const Settings = () => {
     try {
       acceptAuth(await api.post('/api/auth/change-password', pwd))
       setPwd({ current_password: '', new_password: '' })
-      toast('Пароль изменён. Другие устройства отключены.')
+      toast('Пароль изменён. Другие сеансы завершены.')
     } catch (err) {
       toast(err.message, 'error')
     } finally {
       setPwdSaving(false)
-    }
-  }
-
-  const logoutAll = async () => {
-    if (!window.confirm('Завершить все сеансы на других устройствах?')) return
-    try {
-      acceptAuth(await api.post('/api/auth/logout-all'))
-      toast('Все другие сеансы завершены')
-    } catch (e) {
-      toast(e.message, 'error')
     }
   }
 
@@ -253,12 +244,14 @@ const Settings = () => {
               </Field>
             </div>
             <div className="flex flex-wrap justify-between gap-2">
-              <Button type="button" variant="soft" onClick={logoutAll}>
-                <Icon name="logout" className="w-4 h-4" /> Выйти на других устройствах
-              </Button>
+<span />
               <Button type="submit" loading={pwdSaving} disabled={!pwd.current_password || pwd.new_password.length < 8}>Сменить пароль</Button>
             </div>
           </form>
+        </Section>
+
+        <Section title="Активные сеансы" description="Если видите незнакомое устройство — завершите сеанс и смените пароль.">
+          <SessionsList />
         </Section>
 
         <Button variant="danger" className="w-full mb-10 border border-line bg-panel" onClick={logout}>

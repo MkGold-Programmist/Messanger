@@ -9,9 +9,9 @@ import { useApp } from './AppContext'
 const ChatsContext = createContext(null)
 
 // Интервалы опроса: открыт чат — чаще, вкладка в фоне — реже (там работают push).
-const FAST_MS = 2500
-const IDLE_MS = 5000
+const LONG_POLL_S = 20
 const HIDDEN_MS = 15000
+const RETRY_MS = 3000
 
 /*
   Один цикл синхронизации на всё приложение: /api/sync возвращает список чатов,
@@ -30,7 +30,10 @@ export const ChatsProvider = ({ children }) => {
   const firstLoad = useRef(true)
   const active = useRef(null) // { id, getSince, onUpdate }
   const timer = useRef(null)
-  const inflight = useRef(false)
+  const controller = useRef(null)
+  const tickRef = useRef(null)
+  const version = useRef(null)
+  const [online, setOnline] = useState(true)
   const pushActive = useRef(false)
   const bannerTimer = useRef(null)
 
@@ -76,29 +79,38 @@ export const ChatsProvider = ({ children }) => {
     [user?.id, announce],
   )
 
+  // Long-poll: сервер отвечает, как только что-то изменилось (или через 20 с).
+  // Новый вызов отменяет предыдущий запрос — например, при открытии другого чата.
   const tick = useCallback(async () => {
     clearTimeout(timer.current)
-    if (inflight.current) return
-    inflight.current = true
+    controller.current?.abort()
+    const ctrl = new AbortController()
+    controller.current = ctrl
     const current = active.current
+    const visible = document.visibilityState === 'visible'
+    const query = {}
+    if (current) Object.assign(query, { chat_id: current.id, since: current.getSince() })
+    if (visible && version.current) Object.assign(query, { known: version.current, wait: LONG_POLL_S })
+    let delay = visible ? 120 : HIDDEN_MS
     try {
-      const query = current ? { chat_id: current.id, since: current.getSince() } : undefined
-      const data = await api.get('/api/sync', query)
+      const data = await api.get('/api/sync', query, { signal: ctrl.signal })
+      if (ctrl.signal.aborted || !data) return
+      version.current = data.version
       setChats(data.chats)
       setPending(data.pending)
       detectNew(data.chats)
       if (current && data.chat && active.current === current) current.onUpdate(data.chat)
-    } catch {
-      /* сеть — повторим на следующем тике */
+      setOnline(true)
+    } catch (e) {
+      if (e.name === 'AbortError') return // запрос заменён более свежим
+      delay = RETRY_MS
+      if (e.status === 0) setOnline(false)
     } finally {
-      inflight.current = false
       setLoading(false)
-      const delay = document.visibilityState !== 'visible' ? HIDDEN_MS : active.current ? FAST_MS : IDLE_MS
-      timer.current = setTimeout(() => tickRef.current?.(), delay)
     }
+    if (controller.current === ctrl) timer.current = setTimeout(() => tickRef.current?.(), delay)
   }, [detectNew])
 
-  const tickRef = useRef(null)
   useEffect(() => {
     tickRef.current = tick
   }, [tick])
@@ -109,11 +121,18 @@ export const ChatsProvider = ({ children }) => {
     document.addEventListener('visibilitychange', wake)
     window.addEventListener('focus', wake)
     window.addEventListener('online', wake)
+    const onNet = (e) => setOnline(e.detail)
+    const onOffline = () => setOnline(false)
+    window.addEventListener('bastion:net', onNet)
+    window.addEventListener('offline', onOffline)
     return () => {
       clearTimeout(timer.current)
+      controller.current?.abort()
       document.removeEventListener('visibilitychange', wake)
       window.removeEventListener('focus', wake)
       window.removeEventListener('online', wake)
+      window.removeEventListener('bastion:net', onNet)
+      window.removeEventListener('offline', onOffline)
     }
   }, [tick])
 
@@ -175,6 +194,14 @@ export const ChatsProvider = ({ children }) => {
   return (
     <ChatsContext.Provider value={value}>
       {children}
+      {!online && (
+        <div className="fixed z-[96] top-0 inset-x-0 flex justify-center pointer-events-none safe-top" role="status">
+          <span className="mt-2 inline-flex items-center gap-2 h-8 px-3.5 rounded-full bg-fg text-panel text-[13px] font-semibold shadow-[var(--shadow)]">
+            <span className="w-3.5 h-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" />
+            Нет соединения — переподключаемся…
+          </span>
+        </div>
+      )}
       {banner && (
         <button
           type="button"

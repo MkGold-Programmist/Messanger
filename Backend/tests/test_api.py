@@ -306,6 +306,31 @@ def test_files():
     assert client.get(sign_file_link(f["id"], STATE["carol"]["id"])).status_code == 404
 
 
+def test_large_file_chunks(monkeypatch):
+    from app.config import settings as cfg
+
+    monkeypatch.setattr(cfg.__class__, "chunk_bytes", 1000, raising=False)
+    object.__setattr__(cfg, "chunk_bytes", 1000)
+    blob = bytes(range(256)) * 10  # 2560 байт → 3 части по 1000/1000/560
+    init = client.post("/api/files/uploads", json={"name": "big.bin", "mime": "application/zip", "size": len(blob)}, headers=auth("alice")).json()
+    assert init["parts"] == 3
+    fid = init["id"]
+    assert client.post(f"/api/chats/{STATE['group']}/messages", json={"file_id": fid}, headers=auth("alice")).status_code == 400  # ещё не загружен
+    for i in range(3):
+        part = blob[i * 1000:(i + 1) * 1000]
+        r = client.put(f"/api/files/uploads/{fid}/{i}", content=part, headers={**auth("alice"), "Content-Type": "application/octet-stream"})
+        assert r.status_code == 200, r.text
+    assert client.put(f"/api/files/uploads/{fid}/0", content=b"x", headers=auth("bob")).status_code == 404  # чужая загрузка
+    done = client.post(f"/api/files/uploads/{fid}/complete", headers=auth("alice")).json()
+    assert done["parts"] == 3
+    msg = client.post(f"/api/chats/{STATE['group']}/messages", json={"file_id": fid, "text": "архив"}, headers=auth("alice")).json()
+    url = next(m for m in client.get(f"/api/chats/{STATE['group']}/messages", headers=auth("bob")).json()["messages"] if m["id"] == msg["id"])["file"]["url"]
+    assert client.get(url).status_code == 400  # без part нельзя
+    got = b"".join(client.get(url + f"&part={i}").content for i in range(3))
+    assert got == blob
+    object.__setattr__(cfg, "chunk_bytes", 3 * 1024 * 1024)
+
+
 def test_search_and_profile():
     res = client.get("/api/search", params={"q": "отчёт"}, headers=auth("bob")).json()
     assert any("Отчёт" in m["text"] for m in res["messages"])
@@ -315,6 +340,59 @@ def test_search_and_profile():
     assert client.patch("/api/users/me", json={"username": "alice"}, headers=auth("bob")).status_code == 409
     people = client.get("/api/users", params={"q": "cfo"}, headers=auth("alice")).json()
     assert [u["username"] for u in people] == ["bob"]
+
+
+def test_sync():
+    cid = STATE["direct"]
+    data = client.get("/api/sync", params={"chat_id": cid, "since": "2000-01-01T00:00:00Z"}, headers=auth("alice")).json()
+    assert {"chats", "pending", "chat", "server_time"} <= data.keys()
+    assert data["chat"]["messages"] and "read_state" in data["chat"]
+    assert client.get("/api/sync", params={"chat_id": "nope", "since": data["server_time"]}, headers=auth("alice")).json()["chat"] == {"gone": True}
+    # Long-poll: без изменений ждёт, при новом сообщении отвечает сразу.
+    import threading
+    import time as _t
+
+    version = data["version"]
+    started = _t.monotonic()
+    idle = client.get("/api/sync", params={"known": version, "wait": 2}, headers=auth("alice")).json()
+    assert _t.monotonic() - started >= 1.8 and idle["version"] == version
+    other = TestClient(app)  # отдельный клиент: один TestClient не выполняет запросы параллельно
+    threading.Timer(0.6, lambda: other.post(f"/api/chats/{cid}/messages", json={"text": "живой!"}, headers=auth("bob"))).start()
+    started = _t.monotonic()
+    woke = client.get("/api/sync", params={"known": version, "wait": 10, "chat_id": cid, "since": data["server_time"]}, headers=auth("alice")).json()
+    assert _t.monotonic() - started < 3 and woke["version"] != version
+    assert any(m["text"] == "живой!" for m in woke["chat"]["messages"])
+    # «Печатает…» тоже будит.
+    threading.Timer(0.5, lambda: other.post(f"/api/chats/{cid}/typing", headers=auth("bob"))).start()
+    started = _t.monotonic()
+    typing = client.get("/api/sync", params={"known": woke["version"], "wait": 10, "chat_id": cid, "since": woke["server_time"]}, headers=auth("alice")).json()
+    assert _t.monotonic() - started < 3 and typing["chat"]["typing"] == ["Bob"]
+    gz = client.get("/api/chats", headers={**auth("alice"), "Accept-Encoding": "gzip"})
+    assert "Server-Timing" in gz.headers
+
+
+
+def test_secret_chat_e2e():
+    key_a, key_b, key_b2 = "A" * 87, "B" * 87, "C" * 87
+    chat = client.post("/api/chats/secret", json={"user_id": STATE["bob"]["id"], "public_key": key_a}, headers=auth("alice")).json()
+    cid = chat["id"]
+    assert chat["type"] == "secret" and chat["secret"]["init_key"] == key_a and chat["secret"]["peer_key"] is None
+    cipher = "e2e:v1:AAAAAAAAAAAAAAAA:" + "Z" * 40
+    # Пока собеседник не открыл чат на своём устройстве — писать некуда.
+    assert client.post(f"/api/chats/{cid}/messages", json={"text": cipher}, headers=auth("alice")).status_code == 409
+    accepted = client.post(f"/api/chats/{cid}/secret/accept", json={"public_key": key_b}, headers=auth("bob")).json()
+    assert accepted["secret"]["peer_key"] == key_b
+    assert client.post(f"/api/chats/{cid}/secret/accept", json={"public_key": key_b2}, headers=auth("bob")).status_code == 409
+    # Открытый текст сервер не принимает.
+    assert client.post(f"/api/chats/{cid}/messages", json={"text": "привет"}, headers=auth("alice")).status_code == 400
+    m = client.post(f"/api/chats/{cid}/messages", json={"text": cipher}, headers=auth("alice")).json()
+    assert m["text"] == cipher
+    listed = next(c for c in client.get("/api/chats", headers=auth("bob")).json() if c["id"] == cid)
+    assert listed["last_message"]["text"] == "🔒 Зашифрованное сообщение" and listed["title"] == "Alice"
+    assert client.post(f"/api/chats/{STATE['direct']}/messages", json={"forward_message_id": m["id"]}, headers=auth("bob")).status_code == 403
+    assert client.post(f"/api/chats/{STATE['direct']}/messages", json={"text": cipher}, headers=auth("bob")).status_code == 400
+    assert client.patch(f"/api/messages/{m['id']}", json={"text": "plain"}, headers=auth("alice")).status_code == 400
+    assert not client.get("/api/search", params={"q": "zzzz"}, headers=auth("alice")).json()["messages"]
 
 
 def test_push_notifications(monkeypatch):
@@ -384,14 +462,56 @@ def test_admin():
     assert any(a["action"] == "admin.user_updated" for a in log)
 
 
-def test_sync():
+def test_sessions_and_refresh_rotation():
+    phone = TestClient(app)
+    laptop = TestClient(app)
+    H = {"X-Bastion": "1"}
+    r1 = phone.post("/api/auth/login", json={"login": "alice", "password": "supersecret1"}, headers={"User-Agent": "Mozilla/5.0 (iPhone) Safari"})
+    laptop.post("/api/auth/login", json={"login": "alice", "password": "supersecret1"}, headers={"User-Agent": "Mozilla/5.0 (Windows) Chrome"})
+    assert "bastion_rt" in phone.cookies and "httponly" in r1.headers["set-cookie"].lower() and "samesite=strict" in r1.headers["set-cookie"].lower()
+    assert "bastion_rt" not in r1.text  # refresh-токен не попадает в JSON
+
+    assert phone.post("/api/auth/refresh").status_code == 403  # без защитного заголовка
+    old_cookie = phone.cookies["bastion_rt"]
+    ref = phone.post("/api/auth/refresh", headers=H)
+    assert ref.status_code == 200 and phone.cookies["bastion_rt"] != old_cookie
+    access = ref.json()["access_token"]
+
+    sessions = phone.get("/api/auth/sessions", headers={"Authorization": f"Bearer {access}"}).json()
+    devices = {x["device"] for x in sessions}
+    assert "Safari, iPhone" in devices and "Chrome, Windows" in devices
+    laptop_id = next(x["id"] for x in sessions if x["device"] == "Chrome, Windows")
+    assert [x["current"] for x in sessions if x["device"] == "Safari, iPhone"] == [True]
+
+    # Завершаем сеанс ноутбука с телефона — ноутбук больше не обновит токен.
+    assert phone.delete(f"/api/auth/sessions/{laptop_id}", headers={"Authorization": f"Bearer {access}"}).status_code == 200
+    assert laptop.post("/api/auth/refresh", headers=H).status_code == 401
+
+    # Кража: старый refresh-токен использован позже окна параллельных вкладок → сеанс закрыт.
+    thief = TestClient(app)
+    thief.cookies.set("bastion_rt", old_cookie)
+    from app.database import SessionLocal as SL
+    from app.models import UserSession
+
+    with SL() as db:
+        sess = db.query(UserSession).filter(UserSession.prev_hash.isnot(None), UserSession.revoked_at.is_(None)).first()
+        sess.rotated_at = utcnow() - timedelta(minutes=5)
+        db.commit()
+    assert thief.post("/api/auth/refresh", headers=H).status_code == 401
+    assert phone.post("/api/auth/refresh", headers=H).status_code == 401  # сеанс телефона тоже завершён
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {access}"}).status_code == 401
+
+    # Выход завершает текущий сеанс.
+    tablet = TestClient(app)
+    tok = tablet.post("/api/auth/login", json={"login": "alice", "password": "supersecret1"}).json()["access_token"]
+    assert tablet.post("/api/auth/logout", headers={"Authorization": f"Bearer {tok}"}).status_code == 200
+    assert tablet.get("/api/auth/me", headers={"Authorization": f"Bearer {tok}"}).status_code == 401
+
+
+def test_send_rate_limit():
     cid = STATE["direct"]
-    data = client.get("/api/sync", params={"chat_id": cid, "since": "2000-01-01T00:00:00Z"}, headers=auth("alice")).json()
-    assert {"chats", "pending", "chat", "server_time"} <= data.keys()
-    assert data["chat"]["messages"] and "read_state" in data["chat"]
-    assert client.get("/api/sync", params={"chat_id": "nope", "since": data["server_time"]}, headers=auth("alice")).json()["chat"] == {"gone": True}
-    gz = client.get("/api/chats", headers={**auth("alice"), "Accept-Encoding": "gzip"})
-    assert "Server-Timing" in gz.headers
+    codes = [client.post(f"/api/chats/{cid}/messages", json={"text": f"спам {i}"}, headers=auth("alice")).status_code for i in range(32)]
+    assert 429 in codes and codes.index(429) <= 30
 
 
 def test_ip_bruteforce_limit():

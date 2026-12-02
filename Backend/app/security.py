@@ -32,11 +32,12 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 # ---------- JWT ----------
 
-def create_access_token(user_id: str, token_version: int) -> str:
+def create_access_token(user_id: str, token_version: int, session_id: str) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "sub": user_id,
         "ver": token_version,
+        "sid": session_id,
         "iat": int(now.timestamp()),
         "exp": int((now + timedelta(minutes=settings.access_token_minutes)).timestamp()),
         "typ": "access",
@@ -137,3 +138,15 @@ def media_link(kind: str, obj_id: str, version: str | None) -> str | None:
 
 def verify_media_link(kind: str, obj_id: str, version: str, sig: str) -> bool:
     return hmac.compare_digest(_media_sig(kind, obj_id, version), sig)
+
+
+def new_refresh_token() -> tuple[str, str]:
+    """(токен для cookie, его sha256 для базы)."""
+    import secrets
+
+    token = secrets.token_urlsafe(48)
+    return token, hash_refresh_token(token)
+
+
+def hash_refresh_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()

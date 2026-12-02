@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
 import { listTime } from '../../lib/format'
@@ -8,6 +8,7 @@ import { Avatar, Badge, Empty, Spinner } from '../ui/kit'
 import Icon from '../ui/Icon'
 import NewGroupModal from './NewGroupModal'
 import DealsPanel from './DealsPanel'
+import { SecretChatModal } from './SecretChat'
 
 const FOLDERS = [
   { id: 'all', label: 'Все' },
@@ -44,10 +45,11 @@ const ChatRow = ({ chat, active, onOpen, meId }) => {
       onClick={onOpen}
       className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-xl text-left transition cursor-pointer ${active ? 'bg-accent text-accent-fg' : 'hover:bg-hover'}`}
     >
-      <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={52} online={chat.peer?.online} saved={chat.is_saved} group={chat.type !== 'direct'} />
+      <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={52} online={chat.peer?.online} saved={chat.is_saved} group={chat.type === 'group' || chat.type === 'channel'} />
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-1.5">
-          {chat.type !== 'direct' && <Icon name={chat.type === 'channel' ? 'megaphone' : 'users'} className={`w-4 h-4 shrink-0 ${active ? '' : 'text-muted'}`} />}
+          {chat.type === 'secret' && <Icon name="lock" className={`w-4 h-4 shrink-0 ${active ? '' : 'text-ok'}`} strokeWidth={2.4} />}
+          {(chat.type === 'group' || chat.type === 'channel') && <Icon name={chat.type === 'channel' ? 'megaphone' : 'users'} className={`w-4 h-4 shrink-0 ${active ? '' : 'text-muted'}`} />}
           <span className="font-bold truncate">{chat.title}</span>
           {chat.ttl_seconds > 0 && <Icon name="timer" className={`w-3.5 h-3.5 shrink-0 ${active ? '' : 'text-seal'}`} />}
           {chat.is_muted && <Icon name="bellOff" className={`w-3.5 h-3.5 shrink-0 ${active ? '' : 'text-faint'}`} />}
@@ -78,6 +80,21 @@ const ChatList = ({ activeId, onOpenMessage }) => {
   const [searching, setSearching] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [groupOpen, setGroupOpen] = useState(null)
+  const [secretOpen, setSecretOpen] = useState(false)
+  const searchRef = useRef(null)
+
+  // Ctrl/⌘+K — быстрый поиск из любого места.
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        searchRef.current?.focus()
+        searchRef.current?.select()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const term = query.trim()
 
   useEffect(() => {
@@ -139,10 +156,12 @@ const ChatList = ({ activeId, onOpenMessage }) => {
         <div className="relative">
           <Icon name="search" className="w-[18px] h-[18px] absolute left-3.5 top-1/2 -translate-y-1/2 text-faint" />
           <input
+            ref={searchRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
             placeholder="Поиск"
+            title="Поиск (Ctrl+K)"
             className="w-full h-10 pl-10 pr-9 rounded-full bg-raised border border-transparent focus:border-accent focus:bg-panel outline-none text-[15px] placeholder:text-faint transition"
             aria-label="Поиск"
           />
@@ -259,6 +278,9 @@ const ChatList = ({ activeId, onOpenMessage }) => {
               <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen('channel') }}>
                 <Icon name="megaphone" className="text-muted" /> Новый канал
               </button>
+              <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setSecretOpen(true) }}>
+                <Icon name="lock" className="text-ok" /> Секретный чат
+              </button>
               <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); navigate('/people') }}>
                 <Icon name="user" className="text-muted" /> Написать сотруднику
               </button>
@@ -275,6 +297,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
         </button>
       </div>
 
+      <SecretChatModal open={secretOpen} onClose={() => setSecretOpen(false)} />
       <NewGroupModal
         open={!!groupOpen}
         kind={groupOpen || 'group'}

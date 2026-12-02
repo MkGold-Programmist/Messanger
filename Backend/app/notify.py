@@ -7,7 +7,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from . import webpush
-from .models import Chat, ChatMember, Message, PushSubscription, User, Workspace
+from .models import ONE_TO_ONE, Chat, ChatMember, Message, PushSubscription, User, Workspace
 from .security import decrypt_text
 
 MENTION_RE = re.compile(r"@([a-zA-Z0-9_.]{3,32})")
@@ -24,7 +24,7 @@ def _targets(db: Session, user_ids: list[str]) -> dict[str, list[webpush.Target]
 
 
 def _chat_title(chat: Chat, sender: User | None) -> str:
-    if chat.type == "direct":
+    if chat.type in ONE_TO_ONE:
         return sender.display_name if sender else "Bastion"
     return chat.title or "Чат"
 
@@ -43,7 +43,7 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
         return []
     members = list(db.execute(select(ChatMember).where(ChatMember.chat_id == chat.id)).scalars())
     text = decrypt_text(msg.text_enc) or ""
-    mentioned = {m.lower() for m in MENTION_RE.findall(text)}
+    mentioned = set() if text.startswith("e2e:v1:") else {m.lower() for m in MENTION_RE.findall(text)}
     usernames = dict(db.execute(select(User.id, User.username).where(User.id.in_([m.user_id for m in members]))).all())
 
     recipients = []
@@ -63,7 +63,9 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
     ws = db.get(Workspace, 1)
     previews = ws is None or ws.push_previews is not False
     who = sender.display_name if sender else "Bastion"
-    if msg.is_confidential:
+    if text.startswith("e2e:v1:"):
+        body = "🔒 Новое секретное сообщение"
+    elif msg.is_confidential:
         body = "🔒 Конфиденциальное сообщение"
     elif not previews:
         body = "Новое сообщение"
@@ -76,7 +78,7 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
     if msg.request_kind:
         label = {"approve": "Нужна ваша виза", "ack": "Ознакомьтесь", "task": "Вам поручение"}[msg.request_kind]
         body = f"{label}: {body}"
-    if chat.type != "direct":
+    if chat.type not in ONE_TO_ONE:
         body = f"{who}: {body}"
     body = re.sub(r"\*\*|~~|```|`", "", body)[:180]
 

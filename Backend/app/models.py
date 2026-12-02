@@ -21,6 +21,10 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .database import Base
 
 
+# Чаты «один на один»: обычный личный и секретный (со сквозным шифрованием).
+ONE_TO_ONE = ("direct", "secret")
+
+
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -109,7 +113,7 @@ class Chat(Base):
     __tablename__ = "chats"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    type: Mapped[str] = mapped_column(String(16), default="direct")  # direct | group | channel
+    type: Mapped[str] = mapped_column(String(16), default="direct")  # direct | secret | group | channel
     title: Mapped[str | None] = mapped_column(String(80), nullable=True)
     description: Mapped[str | None] = mapped_column(String(300), nullable=True)
     avatar: Mapped[str | None] = mapped_column(Text, nullable=True, deferred=True)
@@ -122,6 +126,10 @@ class Chat(Base):
     # Только админы группы могут писать (режим объявлений).
     only_admins_post: Mapped[bool] = mapped_column(Boolean, default=False)
     pinned_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Секретный чат: публичные ключи устройств участников (ECDH P-256, base64url).
+    # Приватные ключи никогда не покидают устройства, сервер видит только шифротекст.
+    e2e_init_key: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    e2e_peer_key: Mapped[str | None] = mapped_column(String(120), nullable=True)
     # Каждый новый сотрудник автоматически попадает в этот чат (например, «Новости компании»).
     auto_join: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
@@ -144,6 +152,9 @@ class ChatMember(Base):
     is_muted: Mapped[bool] = mapped_column(Boolean, default=False)
     is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
     joined_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+    # Меняется при любом обновлении строки (прочтение, «печатает…», настройки) —
+    # по нему long-poll понимает, что пора разбудить клиентов.
+    updated_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True, default=utcnow, onupdate=utcnow, index=True)
 
     chat: Mapped[Chat] = relationship(back_populates="members")
     user: Mapped[User] = relationship()
@@ -157,7 +168,12 @@ class StoredFile(Base):
     name: Mapped[str] = mapped_column(String(255))
     mime: Mapped[str] = mapped_column(String(120))
     size: Mapped[int] = mapped_column(Integer)
-    data: Mapped[bytes] = mapped_column(LargeBinary)  # зашифровано Fernet
+    # Содержимое (зашифровано Fernet). deferred: при выводе списка сообщений
+    # нужны имя и размер, а не мегабайты содержимого.
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    # Большие файлы хранятся частями (FileChunk): parts > 1, complete — все части загружены.
+    parts: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    complete: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=True)
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
 
 
@@ -290,3 +306,39 @@ class PushSubscription(Base):
     auth: Mapped[str] = mapped_column(String(64))
     user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+
+
+class UserSession(Base):
+    """Сеанс входа на конкретном устройстве (как «Активные сеансы» в Telegram).
+
+    Refresh-токен живёт в httpOnly-cookie и хранится здесь только в виде хэша.
+    При каждом обновлении он меняется; повторное использование старого токена
+    (признак кражи) немедленно завершает сеанс.
+    """
+
+    __tablename__ = "user_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    refresh_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    prev_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    rotated_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+    last_used_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(TZDateTime())
+    revoked_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
+
+
+class FileChunk(Base):
+    """Часть большого файла (≤ 3 МБ — лимит запроса Vercel 4,5 МБ). Каждая часть зашифрована."""
+
+    __tablename__ = "file_chunks"
+    __table_args__ = (UniqueConstraint("file_id", "idx", name="uq_file_chunk"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    file_id: Mapped[str] = mapped_column(ForeignKey("files.id", ondelete="CASCADE"), index=True)
+    idx: Mapped[int] = mapped_column(Integer)
+    size: Mapped[int] = mapped_column(Integer)
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)

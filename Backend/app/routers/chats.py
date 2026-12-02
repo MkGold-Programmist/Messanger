@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..deps import audit, get_current_user, get_membership
-from ..models import Chat, ChatMember, Message, User, utcnow
-from ..schemas import ChatPrefs, ChatUpdate, DirectChatIn, GroupChatIn, MemberRoleIn, MembersIn, PinIn, ReadIn
+from ..models import ONE_TO_ONE, Chat, ChatMember, Message, User, utcnow
+from ..schemas import ChatPrefs, ChatUpdate, DirectChatIn, GroupChatIn, MemberRoleIn, MembersIn, PinIn, ReadIn, SecretAcceptIn, SecretChatIn
 from ..services import add_system_message, chat_details, purge_expired, release_scheduled, set_image, summarize_chats
 
 router = APIRouter(prefix="/api/chats", tags=["chats"])
@@ -26,7 +26,7 @@ def _ttl_label(seconds: int) -> str:
 
 
 def _require_chat_admin(chat: Chat, member: ChatMember) -> None:
-    if chat.type != "direct" and member.role not in ("owner", "admin"):
+    if chat.type not in ONE_TO_ONE and member.role not in ("owner", "admin"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Только администраторы группы могут это сделать")
 
 
@@ -58,6 +58,40 @@ def open_direct(data: DirectChatIn, user: User = Depends(get_current_user), db: 
         db.add(ChatMember(chat_id=chat.id, user_id=user.id, role="member"))
         if peer.id != user.id:
             db.add(ChatMember(chat_id=chat.id, user_id=peer.id, role="member"))
+        db.commit()
+    return chat_details(db, chat, user)
+
+
+@router.post("/secret", status_code=201)
+def create_secret(data: SecretChatIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Секретный чат: сообщения шифруются на устройствах, сервер хранит только шифротекст."""
+    peer = db.get(User, data.user_id)
+    if peer is None or not peer.is_active or peer.id == user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Пользователь не найден")
+    chat = Chat(type="secret", created_by=user.id, e2e_init_key=data.public_key)
+    db.add(chat)
+    db.flush()
+    db.add(ChatMember(chat_id=chat.id, user_id=user.id, role="owner"))
+    db.add(ChatMember(chat_id=chat.id, user_id=peer.id, role="member"))
+    add_system_message(db, chat, f"{user.display_name} создал(а) секретный чат. Сообщения видны только на ваших двух устройствах.")
+    audit(db, request, user, "chat.secret_created", peer.username)
+    db.commit()
+    return chat_details(db, chat, user)
+
+
+@router.post("/{chat_id}/secret/accept")
+def accept_secret(chat_id: str, data: SecretAcceptIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Собеседник подключает ключ своего устройства. Повторно сменить ключ нельзя."""
+    chat, _ = get_membership(db, chat_id, user)
+    if chat.type != "secret":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Это не секретный чат")
+    if chat.created_by == user.id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ключ создателя уже задан")
+    if chat.e2e_peer_key and chat.e2e_peer_key != data.public_key:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Секретный чат уже открыт на другом вашем устройстве")
+    if not chat.e2e_peer_key:
+        chat.e2e_peer_key = data.public_key
+        add_system_message(db, chat, f"{user.display_name} подключился(ась). Ключи согласованы — можно переписываться.")
         db.commit()
     return chat_details(db, chat, user)
 
@@ -101,7 +135,7 @@ def update_chat(chat_id: str, data: ChatUpdate, user: User = Depends(get_current
     chat, member = get_membership(db, chat_id, user)
     changes = data.model_dump(exclude_unset=True)
     group_only = {"title", "description", "avatar", "only_admins_post", "auto_join"}
-    if chat.type == "direct" and group_only & changes.keys():
+    if chat.type in ONE_TO_ONE and group_only & changes.keys():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Эти настройки доступны только для групп")
     _require_chat_admin(chat, member)
 
@@ -134,7 +168,7 @@ def update_chat(chat_id: str, data: ChatUpdate, user: User = Depends(get_current
 def delete_chat(chat_id: str, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Удалить чат для всех. Группу — только владелец, личный — любой из участников."""
     chat, member = get_membership(db, chat_id, user)
-    if chat.type != "direct" and member.role != "owner":
+    if chat.type not in ONE_TO_ONE and member.role != "owner":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Удалить группу может только её владелец")
     if chat.direct_key == f"{user.id}:{user.id}":
         # «Избранное» не удаляем — только очищаем.
@@ -158,7 +192,7 @@ def update_prefs(chat_id: str, data: ChatPrefs, user: User = Depends(get_current
 @router.post("/{chat_id}/members")
 def add_members(chat_id: str, data: MembersIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     chat, member = get_membership(db, chat_id, user)
-    if chat.type == "direct":
+    if chat.type in ONE_TO_ONE:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Добавлять участников можно только в группу")
     _require_chat_admin(chat, member)
     existing = {cm.user_id for cm in chat.members}
@@ -177,7 +211,7 @@ def add_members(chat_id: str, data: MembersIn, request: Request, user: User = De
 @router.delete("/{chat_id}/members/{user_id}")
 def remove_member(chat_id: str, user_id: str, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     chat, member = get_membership(db, chat_id, user)
-    if chat.type == "direct":
+    if chat.type in ONE_TO_ONE:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Это доступно только в группах")
     target = db.execute(select(ChatMember).where(ChatMember.chat_id == chat.id, ChatMember.user_id == user_id)).scalar_one_or_none()
     if target is None:
@@ -211,7 +245,7 @@ def remove_member(chat_id: str, user_id: str, request: Request, user: User = Dep
 @router.patch("/{chat_id}/members/{user_id}")
 def set_member_role(chat_id: str, user_id: str, data: MemberRoleIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     chat, member = get_membership(db, chat_id, user)
-    if chat.type == "direct" or member.role != "owner":
+    if chat.type in ONE_TO_ONE or member.role != "owner":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Назначать администраторов может только владелец группы")
     target = db.execute(select(ChatMember).where(ChatMember.chat_id == chat.id, ChatMember.user_id == user_id)).scalar_one_or_none()
     if target is None or target.role == "owner":

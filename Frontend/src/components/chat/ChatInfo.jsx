@@ -7,6 +7,7 @@ import { useChats } from '../../context/ChatsContext'
 import { Avatar, Button, Field, IconButton, inputClass, Modal, RoleTag, Toggle } from '../ui/kit'
 import Icon from '../ui/Icon'
 import UserPicker from './UserPicker'
+import { SecretFingerprint, useStartSecretChat } from './SecretChat'
 
 const Row = ({ icon, label, children, onClick }) => {
   const Tag = onClick ? 'button' : 'div'
@@ -33,6 +34,8 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
 
   const isChannel = chat.type === 'channel'
   const isGroup = chat.type === 'group' || isChannel
+  const isSecret = chat.type === 'secret'
+  const startSecret = useStartSecretChat()
   const noun = isChannel ? 'канал' : 'группу'
   const isAdmin = !isGroup || ['owner', 'admin'].includes(details.my_role)
   const isOwner = details.my_role === 'owner'
@@ -103,7 +106,11 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
             </>
           )}
           {isGroup && details.description && <Row icon="info" label={<span className="whitespace-pre-wrap">{details.description}</span>} />}
+          {chat.type === 'direct' && peer && !chat.is_saved && (
+            <Row icon="lock" label={<span className="text-ok font-semibold">Начать секретный чат</span>} onClick={() => startSecret(peer.id)} />
+          )}
         </div>
+        {isSecret && <SecretFingerprint secret={chat.secret || details.secret} />}
 
         <div className="border-t border-line py-1">
           {!chat.is_saved && (

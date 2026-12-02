@@ -1,6 +1,8 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { api, tokenStore } from '../lib/api'
+import { api, refreshSession, tokenStore } from '../lib/api'
+import { disablePush } from '../lib/push'
+import { wipeDeviceKey } from '../lib/e2e'
 
 const AppContext = createContext(null)
 
@@ -33,10 +35,21 @@ export const AppProvider = ({ children }) => {
     setWorkspace(data.workspace)
   }, [])
 
-  const logout = useCallback(() => {
+  // Сеанс истёк или завершён с другого устройства — просто показываем вход.
+  const dropSession = useCallback(() => {
     tokenStore.set(null)
     setUser(null)
     setWorkspace(null)
+  }, [])
+
+  // Выход по кнопке: отписываем устройство от push, закрываем сеанс на сервере и
+  // перезагружаем страницу, чтобы в памяти вкладки не осталось переписки.
+  const logout = useCallback(async () => {
+    await disablePush().catch(() => {})
+    await wipeDeviceKey() // ключи секретных чатов этого устройства уничтожаются
+    await api.post('/api/auth/logout').catch(() => {})
+    tokenStore.set(null)
+    window.location.replace('/login')
   }, [])
 
   const refreshMe = useCallback(async () => {
@@ -46,21 +59,26 @@ export const AppProvider = ({ children }) => {
     return data
   }, [])
 
+  // Старт: восстанавливаем сеанс по httpOnly-cookie.
   useEffect(() => {
-    if (!tokenStore.get()) {
-      setBooting(false)
-      return
-    }
-    refreshMe()
-      .catch(() => logout())
+    refreshSession()
+      .then((data) => acceptAuth(data))
+      .catch(() => dropSession())
       .finally(() => setBooting(false))
-  }, [refreshMe, logout])
+  }, [acceptAuth, dropSession])
+
+  // Продлеваем access-токен заранее, чтобы запросы не упирались в 401.
+  useEffect(() => {
+    if (!user) return
+    const id = setInterval(() => refreshSession().catch(() => {}), 12 * 60 * 1000)
+    return () => clearInterval(id)
+  }, [user])
 
   useEffect(() => {
-    const onLogout = () => logout()
+    const onLogout = () => dropSession()
     window.addEventListener('bastion:logout', onLogout)
     return () => window.removeEventListener('bastion:logout', onLogout)
-  }, [logout])
+  }, [dropSession])
 
   // Тема «как в системе» реагирует на смену системной темы на лету.
   useEffect(() => {

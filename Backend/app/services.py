@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 from .config import settings
 import json
 
-from .models import Chat, ChatMember, Message, MessageDecision, Poll, PollVote, Reaction, StoredFile, User, Workspace, utcnow
+from .models import ONE_TO_ONE, Chat, ChatMember, Message, MessageDecision, Poll, PollVote, Reaction, StoredFile, User, Workspace, utcnow
 from .security import decrypt_text, encrypt_text, media_digest, media_link, sign_file_link
 
 
@@ -99,7 +99,14 @@ def workspace_dict(ws: Workspace, user: User | None = None) -> dict:
 def file_dict(f: StoredFile | None, viewer_id: str) -> dict | None:
     if f is None:
         return None
-    return {"id": f.id, "name": f.name, "mime": f.mime, "size": f.size, "url": sign_file_link(f.id, viewer_id)}
+    return {
+        "id": f.id,
+        "name": f.name,
+        "mime": f.mime,
+        "size": f.size,
+        "url": sign_file_link(f.id, viewer_id),
+        "parts": f.parts or 1,  # > 1 — клиент скачивает части (?part=N) и собирает файл
+    }
 
 
 # ---------- сообщения ----------
@@ -123,8 +130,16 @@ def purge_expired(db: Session, force: bool = False) -> None:
     if not _due("purge", force):
         return
     now = utcnow()
+    # Журнал аудита хранится ограниченный срок (по умолчанию год), отозванные сеансы — 30 дней.
+    from .models import AuditLog, UserSession
+
+    db.execute(delete(AuditLog).where(AuditLog.created_at < now - timedelta(days=settings.audit_retention_days)))
+    db.execute(delete(UserSession).where(UserSession.expires_at < now - timedelta(days=30)))
+    # Брошенные загрузки больших файлов (не завершены за сутки) удаляем вместе с частями.
+    db.execute(delete(StoredFile).where(StoredFile.complete.is_(False), StoredFile.created_at < now - timedelta(days=1)))
     expired = db.execute(select(Message.id, Message.file_id).where(Message.expires_at.is_not(None), Message.expires_at <= now)).all()
     if not expired:
+        db.commit()
         return
     ids = [row[0] for row in expired]
     file_ids = [row[1] for row in expired if row[1]]
@@ -195,9 +210,18 @@ def release_scheduled(db: Session, force: bool = False) -> None:
     notify.deliver(SessionLocal, jobs)
 
 
+E2E_PREFIX = "e2e:v1:"
+
+
+def is_e2e(text: str | None) -> bool:
+    return bool(text) and text.startswith(E2E_PREFIX)
+
+
 def preview_text(msg: Message) -> str:
     if msg.deleted_at:
         return "Сообщение удалено"
+    if (msg.text_enc and is_e2e(decrypt_text(msg.text_enc))):
+        return "🔒 Зашифрованное сообщение"
     if msg.is_confidential:
         return "🔒 Конфиденциальное сообщение"
     text = decrypt_text(msg.text_enc) or ""
@@ -441,7 +465,7 @@ def summarize_chats(db: Session, user: User, chat_ids: list[str] | None = None) 
     for chat, me in rows:
         mems = members.get(chat.id, [])
         peer = None
-        if chat.type == "direct":
+        if chat.type in ONE_TO_ONE:
             others = [cm.user for cm in mems if cm.user_id != user.id]
             peer = others[0] if others else user  # «Избранное» — чат с самим собой
         typing = [
@@ -462,15 +486,15 @@ def summarize_chats(db: Session, user: User, chat_ids: list[str] | None = None) 
                 "created_at": iso(last.created_at),
                 "is_read": bool(others_read) and max(others_read) >= last.id,
             }
-        is_saved = chat.type == "direct" and peer is not None and peer.id == user.id
+        is_saved = chat.type in ONE_TO_ONE and peer is not None and peer.id == user.id
         result.append(
             {
                 "id": chat.id,
                 "type": chat.type,
                 "is_saved": is_saved,
-                "title": ("Избранное" if is_saved else peer.display_name) if chat.type == "direct" else chat.title,
+                "title": ("Избранное" if is_saved else peer.display_name) if chat.type in ONE_TO_ONE else chat.title,
                 "description": chat.description,
-                "avatar": (user_avatar(peer) if peer and not is_saved else None) if chat.type == "direct" else chat_avatar(chat),
+                "avatar": (user_avatar(peer) if peer and not is_saved else None) if chat.type in ONE_TO_ONE else chat_avatar(chat),
                 "peer": public_user(peer) if peer and not is_saved else None,
                 "members_count": len(mems),
                 "online_count": sum(1 for cm in mems if is_online(cm.user) and cm.user.show_last_seen),
@@ -483,8 +507,13 @@ def summarize_chats(db: Session, user: User, chat_ids: list[str] | None = None) 
                 "my_role": me.role,
                 "ttl_seconds": chat.ttl_seconds,
                 "only_admins_post": chat.only_admins_post,
-                "can_post": chat.type == "direct" or (not chat.only_admins_post and chat.type != "channel") or me.role in ("owner", "admin"),
+                "can_post": chat.type in ONE_TO_ONE or (not chat.only_admins_post and chat.type != "channel") or me.role in ("owner", "admin"),
                 "auto_join": bool(chat.auto_join),
+                "secret": (
+                    {"initiator_id": chat.created_by, "init_key": chat.e2e_init_key, "peer_key": chat.e2e_peer_key}
+                    if chat.type == "secret"
+                    else None
+                ),
                 "typing": typing,
                 "pinned_message_id": chat.pinned_message_id,
                 "last_activity_at": iso(chat.last_activity_at),
