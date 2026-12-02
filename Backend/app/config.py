@@ -18,9 +18,26 @@ def _database_url() -> str:
         # Локальная разработка. На Vercel файловая система временная — там нужен Postgres.
         base = "/tmp" if os.getenv("VERCEL") else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         return f"sqlite:///{os.path.join(base, 'messenger.db')}"
-    if url.startswith("postgres://"):
-        url = "postgresql://" + url[len("postgres://"):]
-    return url
+    return normalize_postgres_url(url)
+
+
+def normalize_postgres_url(url: str) -> str:
+    """Приводит любую строку Postgres к драйверу psycopg 3.
+
+    Принимает postgres://, postgresql://, postgresql+psycopg2://, postgresql+psycopg://,
+    а также строки пулера Supabase с параметром pgbouncer=true (psycopg его не понимает).
+    """
+    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+    for prefix in ("postgres://", "postgresql://", "postgresql+psycopg2://", "postgresql+psycopg://"):
+        if url.startswith(prefix):
+            url = "postgresql+psycopg://" + url[len(prefix):]
+            break
+    else:
+        return url
+    parts = urlsplit(url)
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k.lower() not in {"pgbouncer", "connection_limit", "pool_timeout"}]
+    return urlunsplit(parts._replace(query=urlencode(query)))
 
 
 @dataclass(frozen=True)

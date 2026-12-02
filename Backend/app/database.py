@@ -26,7 +26,8 @@ def make_engine(url: str):
 
         return engine
     # Serverless (Vercel): соединения не переживают вызов, поэтому пул не держим.
-    return create_engine(url, poolclass=NullPool, pool_pre_ping=True)
+    # prepare_threshold=None — иначе пулер в режиме transaction (Supabase :6543, Neon pooler) ломает prepared statements.
+    return create_engine(url, poolclass=NullPool, pool_pre_ping=True, connect_args={"prepare_threshold": None})
 
 
 engine = make_engine(settings.database_url)
