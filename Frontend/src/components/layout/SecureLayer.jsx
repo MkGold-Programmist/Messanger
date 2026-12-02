@@ -23,7 +23,7 @@ const SecureLayer = () => {
 
   const background = useMemo(() => {
     const text = stamp.replace(/&/g, '&amp;').replace(/</g, '&lt;')
-    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='340' height='200'><text x='20' y='120' transform='rotate(-24 170 100)' font-family='Manrope,sans-serif' font-size='14' font-weight='600' fill='rgb(128,128,128)' fill-opacity='0.11'>${text}</text></svg>`
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='420' height='260'><text x='20' y='120' transform='rotate(-24 210 130)' font-family='Golos Text,sans-serif' font-size='13' font-weight='600' fill='rgb(128,128,128)' fill-opacity='0.065'>${text}</text></svg>`
     return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`
   }, [stamp])
 

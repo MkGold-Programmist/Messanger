@@ -7,10 +7,12 @@ import { useChats } from '../../context/ChatsContext'
 import { Avatar, Badge, Empty, Spinner } from '../ui/kit'
 import Icon from '../ui/Icon'
 import NewGroupModal from './NewGroupModal'
+import DealsPanel from './DealsPanel'
 
 const FOLDERS = [
   { id: 'all', label: 'Все' },
   { id: 'unread', label: 'Непрочитанные' },
+  { id: 'visas', label: 'Дела' },
   { id: 'direct', label: 'Личные' },
   { id: 'group', label: 'Группы' },
   { id: 'archive', label: 'Архив' },
@@ -33,7 +35,7 @@ const ChatRow = ({ chat, active, onOpen, meId }) => {
   const last = chat.last_message
   const typing = chat.typing?.length > 0
   const mine = last && last.sender_id === meId
-  let preview = last?.text || (chat.type === 'group' ? 'Группа создана' : 'Нет сообщений')
+  let preview = (last?.text || (chat.type !== 'direct' ? 'Чат создан' : 'Нет сообщений')).replace(/\*\*|~~|```|`/g, '')
   if (last && chat.type === 'group' && last.kind !== 'system' && last.sender_name) preview = `${mine ? 'Вы' : last.sender_name.split(' ')[0]}: ${preview}`
 
   return (
@@ -42,20 +44,20 @@ const ChatRow = ({ chat, active, onOpen, meId }) => {
       onClick={onOpen}
       className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-xl text-left transition cursor-pointer ${active ? 'bg-accent text-accent-fg' : 'hover:bg-hover'}`}
     >
-      <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={52} online={chat.peer?.online} saved={chat.is_saved} group={chat.type === 'group'} />
+      <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={52} online={chat.peer?.online} saved={chat.is_saved} group={chat.type !== 'direct'} />
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-1.5">
-          {chat.type === 'group' && <Icon name="users" className={`w-4 h-4 shrink-0 ${active ? '' : 'text-muted'}`} />}
+          {chat.type !== 'direct' && <Icon name={chat.type === 'channel' ? 'megaphone' : 'users'} className={`w-4 h-4 shrink-0 ${active ? '' : 'text-muted'}`} />}
           <span className="font-bold truncate">{chat.title}</span>
           {chat.ttl_seconds > 0 && <Icon name="timer" className={`w-3.5 h-3.5 shrink-0 ${active ? '' : 'text-seal'}`} />}
           {chat.is_muted && <Icon name="bellOff" className={`w-3.5 h-3.5 shrink-0 ${active ? '' : 'text-faint'}`} />}
           <span className={`ml-auto flex items-center gap-1 text-xs shrink-0 ${active ? 'opacity-85' : 'text-muted'}`}>
-            {mine && last.kind !== 'system' && <Icon name={last.is_read ? 'checks' : 'check'} className={`w-4 h-4 ${active ? '' : 'text-accent'}`} strokeWidth={2.2} />}
+            {mine && last.kind !== 'system' && <Icon name={last.is_read ? 'checks' : 'check'} className={`w-4 h-4 ${active ? '' : 'text-accent-ink'}`} strokeWidth={2.2} />}
             {listTime(last?.created_at || chat.last_activity_at)}
           </span>
         </span>
         <span className="flex items-center gap-2 mt-0.5">
-          <span className={`flex-1 truncate text-[14px] ${active ? 'opacity-90' : typing ? 'text-accent' : 'text-muted'}`}>
+          <span className={`flex-1 truncate text-[14px] ${active ? 'opacity-90' : typing ? 'text-accent-ink' : 'text-muted'}`}>
             {typing ? (chat.type === 'group' ? `${chat.typing[0].split(' ')[0]} печатает…` : 'печатает…') : preview}
           </span>
           {chat.is_pinned && !chat.unread_count && <Icon name="pin" className={`w-3.5 h-3.5 shrink-0 rotate-45 ${active ? '' : 'text-faint'}`} />}
@@ -68,14 +70,14 @@ const ChatRow = ({ chat, active, onOpen, meId }) => {
 
 const ChatList = ({ activeId, onOpenMessage }) => {
   const { user, workspace } = useApp()
-  const { chats, loading, upsertChat } = useChats()
+  const { chats, loading, upsertChat, pending } = useChats()
   const navigate = useNavigate()
   const [folder, setFolder] = useState('all')
   const [query, setQuery] = useState('')
   const [results, setResults] = useState(null)
   const [searching, setSearching] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [groupOpen, setGroupOpen] = useState(false)
+  const [groupOpen, setGroupOpen] = useState(null)
   const term = query.trim()
 
   useEffect(() => {
@@ -132,7 +134,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
     <div className="h-full flex flex-col bg-panel">
       <header className="px-3 pt-3 pb-2 safe-top">
         <div className="flex items-center gap-2 mb-3 md:hidden px-1">
-          <p className="font-extrabold text-xl flex-1 truncate">{workspace?.name || 'Чаты'}</p>
+          <p className="font-display font-bold text-xl flex-1 truncate">{workspace?.name || 'Чаты'}</p>
         </div>
         <div className="relative">
           <Icon name="search" className="w-[18px] h-[18px] absolute left-3.5 top-1/2 -translate-y-1/2 text-faint" />
@@ -140,7 +142,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
-            placeholder="Поиск по чатам, людям и сообщениям"
+            placeholder="Поиск"
             className="w-full h-10 pl-10 pr-9 rounded-full bg-raised border border-transparent focus:border-accent focus:bg-panel outline-none text-[15px] placeholder:text-faint transition"
             aria-label="Поиск"
           />
@@ -153,7 +155,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
         {!term && (
           <div className="flex gap-1 mt-2.5 overflow-x-auto no-scrollbar -mx-1 px-1" role="tablist">
             {FOLDERS.map((f) => {
-              const count = f.id === 'unread' ? counts.unread : f.id === 'archive' ? counts.archive : 0
+              const count = f.id === 'unread' ? counts.unread : f.id === 'archive' ? counts.archive : f.id === 'visas' ? pending.length : 0
               if (f.id === 'archive' && !chats.some((c) => c.is_archived)) return null
               return (
                 <button
@@ -162,11 +164,14 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                   aria-selected={folder === f.id}
                   onClick={() => setFolder(f.id)}
                   className={`shrink-0 flex items-center gap-1.5 h-8 px-3 rounded-full text-[13px] font-semibold transition cursor-pointer ${
-                    folder === f.id ? 'bg-accent/12 text-accent' : 'text-muted hover:bg-hover'
+                    folder === f.id ? 'bg-accent text-accent-fg' : 'text-muted hover:bg-hover'
                   }`}
                 >
+                  {f.id === 'visas' && <Icon name="stamp" className="w-3.5 h-3.5" />}
                   {f.label}
-                  {count > 0 && <span className="text-[11px] opacity-80">{count}</span>}
+                  {count > 0 && (
+                    <span className={`min-w-[18px] h-[18px] px-1 rounded-full text-[11px] grid place-items-center ${folder === f.id ? 'bg-white/25' : f.id === 'visas' ? 'bg-accent text-accent-fg' : 'bg-hover'}`}>{count}</span>
+                  )}
                 </button>
               )
             })}
@@ -229,6 +234,8 @@ const ChatList = ({ activeId, onOpenMessage }) => {
           ) : null
         ) : loading ? (
           <div className="py-10 grid place-items-center"><Spinner /></div>
+        ) : folder === 'visas' ? (
+          <DealsPanel pending={pending} onOpen={onOpenMessage} />
         ) : visible.length === 0 ? (
           <Empty
             icon={folder === 'unread' ? 'checks' : 'chat'}
@@ -246,8 +253,11 @@ const ChatList = ({ activeId, onOpenMessage }) => {
           <>
             <div className="fixed inset-0" onClick={() => setMenuOpen(false)} />
             <div className="absolute bottom-16 right-0 w-56 py-1.5 rounded-2xl bg-panel border border-line shadow-[var(--shadow)] animate-pop">
-              <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen(true) }}>
+              <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen('group') }}>
                 <Icon name="users" className="text-muted" /> Новая группа
+              </button>
+              <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen('channel') }}>
+                <Icon name="megaphone" className="text-muted" /> Новый канал
               </button>
               <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); navigate('/people') }}>
                 <Icon name="user" className="text-muted" /> Написать сотруднику
@@ -266,10 +276,11 @@ const ChatList = ({ activeId, onOpenMessage }) => {
       </div>
 
       <NewGroupModal
-        open={groupOpen}
-        onClose={() => setGroupOpen(false)}
+        open={!!groupOpen}
+        kind={groupOpen || 'group'}
+        onClose={() => setGroupOpen(null)}
         onCreated={(chat) => {
-          setGroupOpen(false)
+          setGroupOpen(null)
           upsertChat(chat)
           navigate(`/c/${chat.id}`)
         }}

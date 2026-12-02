@@ -1,24 +1,12 @@
 import { useRef, useState } from 'react'
 import { api } from '../lib/api'
-import { imageToDataUrl } from '../lib/format'
+import { imageToDataUrl, imageToWallpaper } from '../lib/format'
+import { WALLPAPERS, findWallpaper } from '../lib/wallpapers'
+import ChatBackdrop from '../components/chat/ChatBackdrop'
 import { useApp } from '../context/AppContext'
 import { Avatar, Button, Field, inputClass, Toggle } from '../components/ui/kit'
 import Icon from '../components/ui/Icon'
 
-const ACCENTS = [
-  { id: 'teal', label: 'Бирюзовый', color: '#0e8e7e' },
-  { id: 'blue', label: 'Синий', color: '#2f6fdb' },
-  { id: 'violet', label: 'Фиолетовый', color: '#7656d6' },
-  { id: 'amber', label: 'Янтарный', color: '#c2770c' },
-  { id: 'rose', label: 'Розовый', color: '#d1405f' },
-  { id: 'graphite', label: 'Графит', color: '#4b5b6e' },
-]
-const WALLPAPERS = [
-  { id: 'grid', label: 'Сетка' },
-  { id: 'dots', label: 'Точки' },
-  { id: 'blueprint', label: 'Чертёж' },
-  { id: 'plain', label: 'Без узора' },
-]
 const THEMES = [
   { id: 'light', label: 'Светлая', icon: 'sun' },
   { id: 'dark', label: 'Тёмная', icon: 'moon' },
@@ -56,6 +44,7 @@ const Settings = () => {
   const [pwdSaving, setPwdSaving] = useState(false)
   const [notif, setNotif] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'))
   const fileRef = useRef(null)
+  const wallRef = useRef(null)
 
   const set = (k) => (e) => setProfile((p) => ({ ...p, [k]: e.target.value }))
   const dirty = Object.entries(profile).some(([k, v]) => (user[k] || '') !== v)
@@ -110,7 +99,7 @@ const Settings = () => {
   return (
     <div className="flex-1 overflow-y-auto bg-bg">
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-5 sm:py-8 safe-top">
-        <h1 className="text-2xl font-extrabold mb-6">Настройки</h1>
+        <h1 className="font-display font-bold text-2xl mb-6">Настройки</h1>
 
         {/* Карточка профиля */}
         <div className="flex items-center gap-4 mb-6">
@@ -185,45 +174,66 @@ const Settings = () => {
                 key={t.id}
                 type="button"
                 onClick={() => save({ theme: t.id }, null)}
-                className={`flex flex-col items-center gap-1.5 py-3 rounded-xl border-2 text-sm font-semibold transition cursor-pointer ${user.theme === t.id ? 'border-accent text-accent bg-accent/8' : 'border-line hover:bg-hover'}`}
+                className={`flex flex-col items-center gap-1.5 py-3 rounded-xl border-2 text-sm font-semibold transition cursor-pointer ${user.theme === t.id ? 'border-accent text-accent-ink bg-accent/8' : 'border-line hover:bg-hover'}`}
               >
                 <Icon name={t.icon} />
                 {t.label}
               </button>
             ))}
           </div>
-          <p className="text-sm font-semibold mb-2">Акцентный цвет</p>
-          <div className="flex flex-wrap gap-3 mb-5">
-            {ACCENTS.map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                title={a.label}
-                aria-label={a.label}
-                onClick={() => save({ accent: a.id }, null)}
-                className={`w-10 h-10 rounded-full grid place-items-center text-white cursor-pointer transition ${user.accent === a.id ? 'ring-3 ring-offset-2 ring-offset-panel' : 'hover:scale-110'}`}
-                style={{ background: a.color, '--tw-ring-color': a.color }}
-              >
-                {user.accent === a.id && <Icon name="check" className="w-5 h-5" strokeWidth={3} />}
-              </button>
-            ))}
-          </div>
           <p className="text-sm font-semibold mb-2">Фон чата</p>
-          <div className="grid grid-cols-4 gap-2">
-            {WALLPAPERS.map((w) => (
-              <button
-                key={w.id}
-                type="button"
-                onClick={() => save({ wallpaper: w.id }, null)}
-                className={`rounded-xl border-2 overflow-hidden cursor-pointer transition ${user.wallpaper === w.id ? 'border-accent' : 'border-line'}`}
-              >
-                <div className={`h-16 wallpaper-${w.id} flex items-end justify-end p-1.5`}>
-                  <span className="h-3 w-10 rounded-md bg-bubble-out" />
-                </div>
-                <span className="block text-xs font-semibold py-1.5">{w.label}</span>
-              </button>
-            ))}
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+            {WALLPAPERS.map((w) => {
+              const active = user.wallpaper !== 'custom' && findWallpaper(user.wallpaper).id === w.id
+              return (
+                <button
+                  key={w.id}
+                  type="button"
+                  onClick={() => save({ wallpaper: w.id }, null)}
+                  className={`rounded-xl border-2 overflow-hidden cursor-pointer transition text-left ${active ? 'border-accent' : 'border-line hover:border-faint'}`}
+                >
+                  <div className="h-24 relative isolate flex flex-col justify-end gap-1 p-2">
+                    <ChatBackdrop wallpaper={w.id} className="-z-10" preview />
+                    <span className="h-3 w-12 rounded-md bg-bubble-in shadow-[var(--bubble-shadow)]" />
+                    <span className="h-3 w-14 rounded-md bg-bubble-out self-end" />
+                  </div>
+                  <span className="block text-xs font-semibold px-2 py-1.5">{w.label}</span>
+                </button>
+              )
+            })}
+            <button
+              type="button"
+              onClick={() => wallRef.current?.click()}
+              className={`rounded-xl border-2 overflow-hidden cursor-pointer transition text-left ${user.wallpaper === 'custom' ? 'border-accent' : 'border-dashed border-line hover:border-faint'}`}
+            >
+              <div className="h-24 relative isolate grid place-items-center text-muted">
+                {user.wallpaper_image ? <ChatBackdrop wallpaper="custom" image={user.wallpaper_image} className="-z-10" /> : null}
+                <span className="w-9 h-9 rounded-full bg-panel/90 grid place-items-center shadow-[var(--bubble-shadow)]"><Icon name="image" className="w-[18px] h-[18px]" /></span>
+              </div>
+              <span className="block text-xs font-semibold px-2 py-1.5">{user.wallpaper_image ? 'Своё фото' : 'Загрузить фото'}</span>
+            </button>
+            <input
+              ref={wallRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={async (e) => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                if (!f) return
+                try {
+                  save({ wallpaper: 'custom', wallpaper_image: await imageToWallpaper(f) }, 'Фон обновлён')
+                } catch (err) {
+                  toast(err.message, 'error')
+                }
+              }}
+            />
           </div>
+          {user.wallpaper === 'custom' && (
+            <button type="button" onClick={() => save({ wallpaper: 'doodles', wallpaper_image: '' }, 'Своё фото удалено')} className="mt-3 text-sm font-semibold text-danger hover:underline cursor-pointer">
+              Удалить своё фото
+            </button>
+          )}
         </Section>
 
         <Section title="Приватность и уведомления">

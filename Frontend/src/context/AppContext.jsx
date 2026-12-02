@@ -4,16 +4,14 @@ import { api, tokenStore } from '../lib/api'
 
 const AppContext = createContext(null)
 
-const applyAppearance = (theme = 'system', accent = 'teal') => {
+const applyAppearance = (theme = 'system') => {
   const root = document.documentElement
   const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
   root.classList.toggle('dark', dark)
-  root.dataset.accent = accent
   try {
     localStorage.setItem('bastion.theme', theme)
-    localStorage.setItem('bastion.accent', accent)
   } catch { /* ignore */ }
-  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#111b25' : '#ffffff'))
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#0f0f10' : '#ffffff'))
 }
 
 export const AppProvider = ({ children }) => {
@@ -67,14 +65,13 @@ export const AppProvider = ({ children }) => {
   // Тема «как в системе» реагирует на смену системной темы на лету.
   useEffect(() => {
     const theme = user?.theme || localStorage.getItem('bastion.theme') || 'system'
-    const accent = user?.accent || localStorage.getItem('bastion.accent') || 'teal'
-    applyAppearance(theme, accent)
+    applyAppearance(theme)
     if (theme !== 'system') return
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const onChange = () => applyAppearance('system', accent)
+    const onChange = () => applyAppearance('system')
     mq.addEventListener('change', onChange)
     return () => mq.removeEventListener('change', onChange)
-  }, [user?.theme, user?.accent])
+  }, [user?.theme])
 
   const updateProfile = useCallback(async (patch) => {
     const updated = await api.patch('/api/users/me', patch)

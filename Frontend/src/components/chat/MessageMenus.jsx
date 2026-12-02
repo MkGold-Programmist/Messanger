@@ -74,7 +74,7 @@ export const ViewsModal = ({ messageId, onClose }) => {
           </span>
         )}
       </span>
-      <Icon name={read ? 'checks' : 'check'} className={`w-4 h-4 ${read ? 'text-accent' : 'text-faint'}`} />
+      <Icon name={read ? 'checks' : 'check'} className={`w-4 h-4 ${read ? 'text-accent-ink' : 'text-faint'}`} />
     </li>
   )
 

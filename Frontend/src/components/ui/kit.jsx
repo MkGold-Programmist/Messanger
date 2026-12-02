@@ -54,7 +54,7 @@ export const IconButton = ({ icon, label, className = '', active = false, size =
     aria-label={label}
     title={label}
     {...props}
-    className={`grid place-items-center w-10 h-10 rounded-full transition cursor-pointer shrink-0 disabled:opacity-40 ${active ? 'text-accent bg-accent/10' : 'text-muted hover:text-fg hover:bg-hover'} ${className}`}
+    className={`grid place-items-center w-10 h-10 rounded-full transition cursor-pointer shrink-0 disabled:opacity-40 ${active ? 'text-accent-ink bg-accent-soft' : 'text-muted hover:text-fg hover:bg-hover'} ${className}`}
   >
     <Icon name={icon} className={size} />
   </button>
@@ -115,7 +115,7 @@ export const Spinner = ({ className = 'w-6 h-6' }) => <span className={`inline-b
 export const Empty = ({ icon, title, text, action }) => (
   <div className="flex flex-col items-center justify-center text-center px-8 py-12 gap-2">
     {icon && (
-      <div className="w-14 h-14 rounded-2xl bg-accent/10 text-accent grid place-items-center mb-2">
+      <div className="w-14 h-14 rounded-2xl bg-accent-soft text-accent-ink grid place-items-center mb-2">
         <Icon name={icon} className="w-7 h-7" />
       </div>
     )}
@@ -133,6 +133,20 @@ export const Badge = ({ children, muted = false }) => (
 
 export const RoleTag = ({ role }) => {
   if (role === 'owner') return <span className="text-[11px] font-semibold text-seal">владелец</span>
-  if (role === 'admin') return <span className="text-[11px] font-semibold text-accent">админ</span>
+  if (role === 'admin') return <span className="text-[11px] font-semibold text-accent-ink">админ</span>
   return null
 }
+
+// Знак Bastion: «облачко» сообщения с зубцами крепостной стены.
+const MARK_PATH = 'M4 4h3v3h3.5V4h3v3H17V4h3v11a2 2 0 0 1-2 2h-8l-4.5 3.5V17H6a2 2 0 0 1-2-2Z'
+
+export const Logo = ({ size = 40, inverted = false, className = '' }) => (
+  <span
+    className={`grid place-items-center shrink-0 ${inverted ? 'bg-white text-accent-ink' : 'bg-accent text-white'} ${className}`}
+    style={{ width: size, height: size, borderRadius: size * 0.3 }}
+  >
+    <svg viewBox="0 0 24 24" width={size * 0.62} height={size * 0.62} aria-hidden="true">
+      <path d={MARK_PATH} fill="currentColor" />
+    </svg>
+  </span>
+)

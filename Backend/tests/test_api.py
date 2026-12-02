@@ -68,7 +68,13 @@ def test_login_and_lockout():
 
 def test_saved_messages_and_direct_chat():
     chats = client.get("/api/chats", headers=auth("alice")).json()
-    assert len(chats) == 1 and chats[0]["is_saved"]
+    assert {c["title"] for c in chats} == {"Избранное", "Новости компании"}
+    news = next(c for c in chats if c["type"] == "channel")
+    assert news["auto_join"] and news["members_count"] == 3  # alice + bob + carol вступили автоматически
+    STATE["news"] = news["id"]
+    bob_news = next(c for c in client.get("/api/chats", headers=auth("bob")).json() if c["id"] == news["id"])
+    assert bob_news["can_post"] is False
+    assert client.post(f"/api/chats/{news['id']}/messages", json={"text": "hi"}, headers=auth("bob")).status_code == 403
 
     r = client.post("/api/chats/direct", json={"user_id": STATE["bob"]["id"]}, headers=auth("alice"))
     assert r.status_code == 201
@@ -103,7 +109,7 @@ def test_messages_flow_and_encryption():
     upd = client.get(f"/api/chats/{cid}/updates", params={"since": "2000-01-01T00:00:00Z"}, headers=auth("alice")).json()
     assert upd["read_state"][STATE["bob"]["id"]] == msg["id"]
     assert upd["messages"][-1]["read_count"] == 1
-    assert client.get("/api/chats", headers=auth("bob")).json()[0]["unread_count"] == 0
+    assert next(c for c in client.get("/api/chats", headers=auth("bob")).json() if c["id"] == cid)["unread_count"] == 0
 
     reply = client.post(f"/api/chats/{cid}/messages", json={"text": "Спасибо!", "reply_to_id": msg["id"]}, headers=auth("bob")).json()
     assert reply["reply_to"]["text"] == "Квартальный отчёт готов"
@@ -179,6 +185,96 @@ def test_confidential_and_self_destruct():
     assert "исчезну" not in texts
     with SessionLocal() as db:
         assert db.get(Message, m["id"]) is None
+
+
+def test_visa_requests():
+    gid = STATE["group"]
+    deadline = (utcnow() + timedelta(days=1)).isoformat()
+    req = client.post(
+        f"/api/chats/{gid}/messages",
+        json={"text": "Согласуйте бюджет на Q1", "request_kind": "approve", "request_deadline": deadline},
+        headers=auth("alice"),
+    ).json()
+    assert req["request"]["status"] == "pending" and req["request"]["required"] == 1  # в группе alice и bob
+
+    pending = client.get("/api/requests/pending", headers=auth("bob")).json()
+    assert [p["id"] for p in pending] == [req["id"]] and pending[0]["chat_title"] == "Отдел продаж"
+    assert client.post(f"/api/messages/{req['id']}/decision", json={"decision": "approved"}, headers=auth("alice")).status_code == 400
+    assert client.post(f"/api/messages/{req['id']}/decision", json={"decision": "ack"}, headers=auth("bob")).status_code == 400
+    assert client.post(f"/api/messages/{req['id']}/decision", json={"decision": "rejected"}, headers=auth("bob")).status_code == 400
+
+    done = client.post(f"/api/messages/{req['id']}/decision", json={"decision": "approved", "comment": "ок"}, headers=auth("bob")).json()
+    assert done["request"]["status"] == "approved" and done["request"]["decisions"][0]["comment"] == "ок"
+    assert client.post(f"/api/messages/{req['id']}/decision", json={"decision": "approved"}, headers=auth("bob")).status_code == 409
+    assert client.get("/api/requests/pending", headers=auth("bob")).json() == []
+
+    ack = client.post(f"/api/chats/{STATE['direct']}/messages", json={"text": "Новый регламент", "request_kind": "ack"}, headers=auth("bob")).json()
+    seen = client.post(f"/api/messages/{ack['id']}/decision", json={"decision": "ack"}, headers=auth("alice")).json()
+    assert seen["request"]["status"] == "done"
+    upd = client.get(f"/api/chats/{STATE['direct']}/updates", params={"since": "2000-01-01T00:00:00Z"}, headers=auth("bob")).json()
+    assert next(m for m in upd["messages"] if m["id"] == ack["id"])["request"]["status"] == "done"
+
+
+def test_polls():
+    gid = STATE["group"]
+    m = client.post(
+        f"/api/chats/{gid}/messages",
+        json={"text": "Куда идём на корпоратив?", "poll": {"options": ["Боулинг", "Ресторан", "Картинг"], "multiple": False}},
+        headers=auth("alice"),
+    ).json()
+    assert m["kind"] == "poll" and len(m["poll"]["options"]) == 3 and m["poll"]["can_close"]
+    assert client.post(f"/api/messages/{m['id']}/vote", json={"options": [0, 1]}, headers=auth("bob")).status_code == 400
+    voted = client.post(f"/api/messages/{m['id']}/vote", json={"options": [2]}, headers=auth("bob")).json()
+    assert voted["poll"]["options"][2]["count"] == 1 and voted["poll"]["my_votes"] == [2]
+    assert voted["poll"]["options"][2]["voters"][0]["display_name"] == "Bob"
+    voted = client.post(f"/api/messages/{m['id']}/vote", json={"options": [0]}, headers=auth("bob")).json()
+    assert voted["poll"]["options"][2]["count"] == 0 and voted["poll"]["total_voters"] == 1
+    closed = client.post(f"/api/messages/{m['id']}/poll/close", headers=auth("alice")).json()
+    assert closed["poll"]["closed"]
+    assert client.post(f"/api/messages/{m['id']}/vote", json={"options": [1]}, headers=auth("bob")).status_code == 400
+    bad = client.post(f"/api/chats/{gid}/messages", json={"text": "?", "poll": {"options": ["Да", "да"]}}, headers=auth("alice"))
+    assert bad.status_code == 422
+
+
+def test_tasks():
+    cid = STATE["direct"]
+    t = client.post(f"/api/chats/{cid}/messages", json={"text": "Подготовить договор", "request_kind": "task"}, headers=auth("alice")).json()
+    assert t["request"]["assignee"]["display_name"] == "Bob" and t["request"]["required"] == 1
+    assert client.post(f"/api/messages/{t['id']}/decision", json={"decision": "approved"}, headers=auth("bob")).status_code == 400
+    out = client.get("/api/requests/outgoing", headers=auth("alice")).json()
+    assert any(x["id"] == t["id"] and x["request"]["status"] == "pending" for x in out)
+    done = client.post(f"/api/messages/{t['id']}/decision", json={"decision": "done"}, headers=auth("bob")).json()
+    assert done["request"]["status"] == "done"
+    gid = STATE["group"]
+    assert client.post(f"/api/chats/{gid}/messages", json={"text": "x", "request_kind": "task", "request_assignee_id": STATE["carol"]["id"]}, headers=auth("alice")).status_code == 400
+
+
+def test_scheduled_and_chat_search():
+    cid = STATE["direct"]
+    when = (utcnow() + timedelta(hours=2)).isoformat()
+    s = client.post(f"/api/chats/{cid}/messages", json={"text": "Напоминание о созвоне", "scheduled_at": when}, headers=auth("alice")).json()
+    assert s["scheduled_at"]
+    bob_view = [m["text"] for m in client.get(f"/api/chats/{cid}/messages", headers=auth("bob")).json()["messages"]]
+    assert "Напоминание о созвоне" not in bob_view
+    assert [m["id"] for m in client.get(f"/api/chats/{cid}/scheduled", headers=auth("alice")).json()] == [s["id"]]
+    assert client.get(f"/api/chats/{cid}/scheduled", headers=auth("bob")).json() == []
+    # «Отправить сейчас» — сообщение появляется у собеседника последним.
+    sent_between = client.post(f"/api/chats/{cid}/messages", json={"text": "между"}, headers=auth("bob")).json()
+    assert client.post(f"/api/messages/{s['id']}/send-now", headers=auth("alice")).status_code == 200
+    msgs = client.get(f"/api/chats/{cid}/messages", headers=auth("bob")).json()["messages"]
+    assert msgs[-1]["text"] == "Напоминание о созвоне" and msgs[-1]["id"] > sent_between["id"]
+    assert client.get(f"/api/chats/{cid}/scheduled", headers=auth("alice")).json() == []
+
+    found = client.get("/api/search", params={"q": "созвон", "chat_id": cid}, headers=auth("bob")).json()
+    assert [m["text"] for m in found["messages"]] == ["Напоминание о созвоне"] and found["users"] == []
+    assert client.get("/api/search", params={"q": "x", "chat_id": "nope"}, headers=auth("bob")).status_code == 404
+
+
+def test_wallpaper_image():
+    img = "data:image/jpeg;base64," + "A" * 1000
+    me = client.patch("/api/users/me", json={"wallpaper": "custom", "wallpaper_image": img}, headers=auth("alice")).json()
+    assert me["wallpaper_image"] == img and me["wallpaper"] == "custom"
+    assert client.patch("/api/users/me", json={"wallpaper_image": "javascript:alert(1)"}, headers=auth("alice")).status_code == 422
 
 
 def test_files():

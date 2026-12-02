@@ -1,57 +1,52 @@
-import Icon from '../components/ui/Icon'
+import { Logo } from '../components/ui/kit'
 
 const FACTS = [
-  { icon: 'lock', title: 'Сообщения зашифрованы в базе', text: 'В базе данных лежит только шифротекст — утечка дампа ничего не раскроет.' },
-  { icon: 'door', title: 'Вход только по приглашению', text: 'Посторонний не зарегистрируется без кода компании.' },
-  { icon: 'eye', title: 'Каждый снимок подписан', text: 'Водяной знак с именем зрителя показывает источник утечки.' },
+  ['Шифрование в базе', 'В базе данных лежит только шифротекст — утечка дампа ничего не раскроет.'],
+  ['Вход по приглашению', 'Без кода компании посторонний не зарегистрируется.'],
+  ['Подпись на каждом экране', 'Водяной знак с именем зрителя показывает, откуда утёк скриншот.'],
+  ['Визы на сообщениях', 'Согласование и «ознакомлен» — прямо в переписке, со сроком и штампом.'],
 ]
 
-// Общая рамка для входа и регистрации.
+// Общая рамка входа/регистрации: красное полотно слева, форма справа.
 const AuthFrame = ({ workspaceName, title, subtitle, children }) => (
-  <div className="min-h-dvh flex bg-bg">
-    <aside className="hidden lg:flex w-[44%] max-w-[560px] flex-col justify-between p-12 bg-panel border-r border-line relative overflow-hidden">
-      <div className="absolute inset-0 wallpaper-blueprint opacity-70" aria-hidden="true" />
+  <div className="min-h-dvh flex bg-panel">
+    <aside className="hidden lg:flex w-[46%] max-w-[600px] flex-col justify-between p-12 bg-accent text-white relative overflow-hidden">
+      {/* Крупный знак уходит за край — как водяной знак на бланке */}
+      <svg viewBox="0 0 24 24" className="absolute -right-24 -bottom-28 w-[520px] h-[520px] text-white/[0.09]" aria-hidden="true">
+        <path d="M4 4h3v3h3.5V4h3v3H17V4h3v11a2 2 0 0 1-2 2h-8l-4.5 3.5V17H6a2 2 0 0 1-2-2Z" fill="currentColor" />
+      </svg>
       <div className="relative flex items-center gap-3">
-        <div className="w-11 h-11 rounded-2xl bg-accent text-accent-fg grid place-items-center">
-          <Icon name="shield" className="w-6 h-6" />
-        </div>
+        <Logo size={44} inverted />
         <div>
-          <p className="font-extrabold text-lg leading-tight">Bastion</p>
-          <p className="text-sm text-muted">{workspaceName || 'Корпоративный мессенджер'}</p>
+          <p className="font-display font-bold text-lg leading-tight">Bastion</p>
+          <p className="text-sm text-white/75">{workspaceName || 'корпоративный мессенджер'}</p>
         </div>
       </div>
       <div className="relative">
-        <h1 className="text-[40px] leading-[1.08] font-extrabold tracking-tight max-w-md">Переписка компании остаётся внутри компании.</h1>
-        <ul className="mt-10 space-y-6 max-w-sm">
-          {FACTS.map((f) => (
-            <li key={f.title} className="flex gap-4">
-              <span className="w-10 h-10 shrink-0 rounded-xl bg-accent/12 text-accent grid place-items-center">
-                <Icon name={f.icon} />
-              </span>
-              <span>
-                <span className="block font-bold">{f.title}</span>
-                <span className="block text-sm text-muted mt-0.5">{f.text}</span>
-              </span>
-            </li>
+        <h1 className="font-display font-bold text-[44px] leading-[1.05] max-w-[12ch]">Свои разговоры — за своими стенами.</h1>
+        <dl className="mt-10 grid grid-cols-2 gap-x-8 gap-y-6 max-w-md">
+          {FACTS.map(([t, d]) => (
+            <div key={t} className="border-t border-white/35 pt-3">
+              <dt className="font-semibold">{t}</dt>
+              <dd className="text-sm text-white/75 mt-1 leading-snug">{d}</dd>
+            </div>
           ))}
-        </ul>
+        </dl>
       </div>
-      <p className="relative text-xs text-faint">Ваш сервер. Ваша база. Ваши ключи шифрования.</p>
+      <p className="relative text-xs text-white/60">Ваш сервер. Ваша база. Ваши ключи шифрования.</p>
     </aside>
 
-    <section className="flex-1 flex items-center justify-center p-5 sm:p-10">
+    <section className="flex-1 flex items-center justify-center p-5 sm:p-10 bg-bg lg:bg-panel">
       <div className="w-full max-w-[400px] animate-pop">
-        <div className="lg:hidden flex items-center gap-3 mb-8">
-          <div className="w-11 h-11 rounded-2xl bg-accent text-accent-fg grid place-items-center">
-            <Icon name="shield" className="w-6 h-6" />
-          </div>
+        <div className="lg:hidden flex items-center gap-3 mb-10">
+          <Logo size={44} />
           <div>
-            <p className="font-extrabold text-lg leading-tight">Bastion</p>
-            <p className="text-sm text-muted">{workspaceName || 'Корпоративный мессенджер'}</p>
+            <p className="font-display font-bold text-lg leading-tight">Bastion</p>
+            <p className="text-sm text-muted">{workspaceName || 'корпоративный мессенджер'}</p>
           </div>
         </div>
-        <h2 className="text-[28px] font-extrabold tracking-tight">{title}</h2>
-        {subtitle && <p className="text-muted mt-1.5 mb-7">{subtitle}</p>}
+        <h2 className="font-display font-bold text-[28px]">{title}</h2>
+        {subtitle && <p className="text-muted mt-2 mb-8">{subtitle}</p>}
         {children}
       </div>
     </section>

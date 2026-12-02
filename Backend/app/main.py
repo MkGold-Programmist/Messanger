@@ -52,7 +52,19 @@ async def validation_handler(_: Request, exc: RequestValidationError):
 @app.get("/api")
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "service": "bastion-messenger", "version": app.version}
+    """Проверка живости + доступности базы (без раскрытия адреса и пароля)."""
+    from sqlalchemy import text
+
+    from .database import engine, init_db
+
+    db_status = "ok"
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        init_db()
+    except Exception as exc:  # noqa: BLE001 — нужен понятный ответ, а не 500
+        db_status = f"error: {type(exc).__name__}"
+    return {"status": "ok" if db_status == "ok" else "degraded", "database": db_status, "dialect": engine.dialect.name, "service": "bastion-messenger", "version": app.version}
 
 
 for module in (auth, users, chats, messages, files, admin):

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime
 
 from typing import Annotated
 
@@ -83,6 +84,18 @@ class ProfileUpdate(BaseModel):
     accent: str | None = Field(default=None, max_length=16)
     wallpaper: str | None = Field(default=None, max_length=32)
     show_last_seen: bool | None = None
+    wallpaper_image: str | None = None
+
+    @field_validator("wallpaper_image")
+    @classmethod
+    def _wallpaper(cls, v: str | None) -> str | None:
+        if v in (None, ""):
+            return v
+        if not v.startswith("data:image/"):
+            raise ValueError("Фон должен быть изображением")
+        if len(v) > 900_000:
+            raise ValueError("Картинка фона слишком большая (максимум ~650 КБ)")
+        return v
 
     @field_validator("username")
     @classmethod
@@ -110,6 +123,8 @@ class DirectChatIn(BaseModel):
 
 
 class GroupChatIn(BaseModel):
+    kind: str = Field(default="group", pattern="^(group|channel)$")
+    auto_join: bool = False
     title: str = Field(min_length=1, max_length=80)
     description: str | None = Field(default=None, max_length=300)
     avatar: Avatar = None
@@ -122,6 +137,7 @@ class ChatUpdate(BaseModel):
     avatar: Avatar = None
     ttl_seconds: int | None = Field(default=None, ge=0, le=60 * 60 * 24 * 30)
     only_admins_post: bool | None = None
+    auto_join: bool | None = None
 
 
 class ChatPrefs(BaseModel):
@@ -152,6 +168,11 @@ class MessageIn(BaseModel):
     reply_to_id: int | None = None
     forward_message_id: int | None = None
     is_confidential: bool = False
+    request_kind: str | None = Field(default=None, pattern="^(ack|approve|task)$")
+    request_deadline: datetime | None = None
+    request_assignee_id: str | None = None
+    scheduled_at: datetime | None = None
+    poll: "PollIn | None" = None
 
 
 class MessageEdit(BaseModel):
@@ -175,3 +196,31 @@ class WorkspaceUpdate(BaseModel):
     secure_mode: bool | None = None
     allow_copy: bool | None = None
     allowed_email_domain: str | None = Field(default=None, max_length=120)
+
+
+class DecisionIn(BaseModel):
+    decision: str = Field(pattern="^(ack|approved|rejected|done)$")
+    comment: str | None = Field(default=None, max_length=300)
+
+
+class PollIn(BaseModel):
+    options: list[str] = Field(min_length=2, max_length=10)
+    multiple: bool = False
+    anonymous: bool = False
+
+    @field_validator("options")
+    @classmethod
+    def _options(cls, v: list[str]) -> list[str]:
+        clean = [o.strip()[:100] for o in v if o and o.strip()]
+        if len(clean) < 2:
+            raise ValueError("Нужно минимум два варианта ответа")
+        if len(set(o.lower() for o in clean)) != len(clean):
+            raise ValueError("Варианты ответа не должны повторяться")
+        return clean
+
+
+class VoteIn(BaseModel):
+    options: list[int] = Field(default_factory=list, max_length=10)
+
+
+MessageIn.model_rebuild()

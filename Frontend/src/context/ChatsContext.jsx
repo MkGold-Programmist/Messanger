@@ -11,6 +11,7 @@ export const ChatsProvider = ({ children }) => {
   const { user } = useApp()
   const [chats, setChats] = useState([])
   const [loading, setLoading] = useState(true)
+  const [pending, setPending] = useState([])
   const lastSeenIds = useRef(new Map())
   const firstLoad = useRef(true)
   const activeChatRef = useRef(null)
@@ -45,7 +46,16 @@ export const ChatsProvider = ({ children }) => {
     firstLoad.current = false
   }, [user?.id])
 
+  const refreshPending = useCallback(async () => {
+    try {
+      setPending(await api.get('/api/requests/pending'))
+    } catch {
+      /* повторим позже */
+    }
+  }, [])
+
   const refresh = useCallback(async () => {
+    refreshPending()
     try {
       const list = await api.get('/api/chats')
       setChats(list)
@@ -55,7 +65,7 @@ export const ChatsProvider = ({ children }) => {
     } finally {
       setLoading(false)
     }
-  }, [notify])
+  }, [notify, refreshPending])
 
   useEffect(() => {
     refresh()
@@ -91,8 +101,8 @@ export const ChatsProvider = ({ children }) => {
   }, [unreadTotal])
 
   const value = useMemo(
-    () => ({ chats, loading, refresh, patchChat, upsertChat, removeChat, unreadTotal, setActiveChatId }),
-    [chats, loading, refresh, patchChat, upsertChat, removeChat, unreadTotal, setActiveChatId],
+    () => ({ chats, loading, refresh, patchChat, upsertChat, removeChat, unreadTotal, setActiveChatId, pending, refreshPending }),
+    [chats, loading, refresh, patchChat, upsertChat, removeChat, unreadTotal, setActiveChatId, pending, refreshPending],
   )
   return <ChatsContext.Provider value={value}>{children}</ChatsContext.Provider>
 }

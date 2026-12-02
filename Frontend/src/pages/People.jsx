@@ -53,7 +53,7 @@ const People = () => {
   return (
     <div className="flex-1 overflow-y-auto bg-bg">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-5 sm:py-8 safe-top">
-        <h1 className="text-2xl font-extrabold">Сотрудники</h1>
+        <h1 className="font-display font-bold text-2xl">Сотрудники</h1>
         <p className="text-sm text-muted mt-1">
           {users ? `${users.length} коллег, ${onlineCount} сейчас в сети` : 'Загрузка…'}
         </p>
@@ -70,7 +70,7 @@ const People = () => {
           <button
             type="button"
             onClick={() => setOnlyOnline((v) => !v)}
-            className={`h-11 px-4 rounded-xl text-sm font-semibold border cursor-pointer transition ${onlyOnline ? 'bg-accent/12 text-accent border-accent/40' : 'bg-panel border-line text-muted hover:text-fg'}`}
+            className={`h-11 px-4 rounded-xl text-sm font-semibold border cursor-pointer transition ${onlyOnline ? 'bg-accent-soft text-accent-ink border-accent/40' : 'bg-panel border-line text-muted hover:text-fg'}`}
           >
             В сети
           </button>
@@ -95,13 +95,13 @@ const People = () => {
                       </p>
                       <p className="text-[13px] text-muted truncate">
                         {u.position ? `${u.position} · ` : ''}
-                        <span className={u.online ? 'text-accent' : ''}>{u.status_text ? `${u.status_emoji || ''} ${u.status_text}` : lastSeen(u)}</span>
+                        <span className={u.online ? 'text-ok' : ''}>{u.status_text ? `${u.status_emoji || ''} ${u.status_text}` : lastSeen(u)}</span>
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => write(u)}
-                      className="h-9 px-3.5 rounded-full bg-accent/12 text-accent text-sm font-bold hover:bg-accent hover:text-accent-fg transition cursor-pointer flex items-center gap-1.5"
+                      className="h-9 px-3.5 rounded-full bg-accent-soft text-accent-ink text-sm font-bold hover:bg-accent hover:text-accent-fg transition cursor-pointer flex items-center gap-1.5"
                     >
                       <Icon name="chat" className="w-4 h-4" />
                       <span className="hidden sm:inline">Написать</span>

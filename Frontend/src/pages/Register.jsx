@@ -51,7 +51,7 @@ const Register = () => {
   if (ws && !setup && !ws.registration_open) {
     return (
       <AuthFrame workspaceName={ws.name} title="Регистрация закрыта" subtitle="Новые учётные записи сейчас создаёт только администратор компании.">
-        <Link to="/login" className="font-semibold text-accent hover:underline">Перейти ко входу</Link>
+        <Link to="/login" className="font-semibold text-accent-ink hover:underline">Перейти ко входу</Link>
       </AuthFrame>
     )
   }
@@ -101,7 +101,7 @@ const Register = () => {
       {!setup && (
         <p className="text-sm text-muted mt-6">
           Уже есть учётная запись?{' '}
-          <Link to="/login" className="font-semibold text-accent hover:underline">Войти</Link>
+          <Link to="/login" className="font-semibold text-accent-ink hover:underline">Войти</Link>
         </p>
       )}
     </AuthFrame>

@@ -71,7 +71,7 @@ const Login = () => {
       {ws?.registration_open !== false && (
         <p className="text-sm text-muted mt-6">
           Есть код приглашения?{' '}
-          <Link to="/register" className="font-semibold text-accent hover:underline">
+          <Link to="/register" className="font-semibold text-accent-ink hover:underline">
             Создать учётную запись
           </Link>
         </p>

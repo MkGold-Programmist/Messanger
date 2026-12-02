@@ -26,8 +26,11 @@ const ACTIONS = {
   'message.deleted_by_moderator': ['Модератор удалил сообщение', 'trash'],
   'message.confidential_opened': ['Открыто конфиденциальное сообщение', 'eye'],
   'file.uploaded': ['Загружен файл', 'file'],
+  'visa.approved': ['Виза: согласовано', 'stamp'],
+  'visa.rejected': ['Виза: отклонено', 'stamp'],
+  'visa.ack': ['Виза: ознакомлен(а)', 'stamp'],
 }
-const RISKY = new Set(['auth.failed', 'auth.locked', 'admin.sessions_revoked', 'message.deleted_by_moderator', 'chat.deleted'])
+const RISKY = new Set(['visa.rejected', 'auth.failed', 'auth.locked', 'admin.sessions_revoked', 'message.deleted_by_moderator', 'chat.deleted'])
 
 const Setting = ({ title, text, checked, onChange }) => (
   <div className="flex items-start gap-4 py-3.5">
@@ -116,9 +119,9 @@ const Admin = () => {
     <div className="flex-1 overflow-y-auto bg-bg">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8 safe-top">
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-11 h-11 rounded-2xl bg-accent/12 text-accent grid place-items-center"><Icon name="shield" className="w-6 h-6" /></div>
+          <div className="w-11 h-11 rounded-2xl bg-accent-soft text-accent-ink grid place-items-center"><Icon name="shield" className="w-6 h-6" /></div>
           <div>
-            <h1 className="text-2xl font-extrabold leading-tight">Центр безопасности</h1>
+            <h1 className="font-display font-bold text-2xl leading-tight">Центр безопасности</h1>
             <p className="text-sm text-muted">{workspace?.name}</p>
           </div>
         </div>
@@ -245,6 +248,7 @@ const Admin = () => {
                   <option value="message">Сообщения</option>
                   <option value="chat">Чаты</option>
                   <option value="file">Файлы</option>
+                  <option value="visa">Визы</option>
                   <option value="workspace">Настройки компании</option>
                 </select>
               </div>

@@ -88,6 +88,8 @@ class User(Base):
     theme: Mapped[str] = mapped_column(String(16), default="system")
     accent: Mapped[str] = mapped_column(String(16), default="teal")
     wallpaper: Mapped[str] = mapped_column(String(32), default="grid")
+    # Собственная картинка фона чата (data:image/jpeg;base64, сжата на клиенте).
+    wallpaper_image: Mapped[str | None] = mapped_column(Text, nullable=True)
     show_last_seen: Mapped[bool] = mapped_column(Boolean, default=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     token_version: Mapped[int] = mapped_column(Integer, default=0)
@@ -101,7 +103,7 @@ class Chat(Base):
     __tablename__ = "chats"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    type: Mapped[str] = mapped_column(String(16), default="direct")  # direct | group
+    type: Mapped[str] = mapped_column(String(16), default="direct")  # direct | group | channel
     title: Mapped[str | None] = mapped_column(String(80), nullable=True)
     description: Mapped[str | None] = mapped_column(String(300), nullable=True)
     avatar: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -113,6 +115,8 @@ class Chat(Base):
     # Только админы группы могут писать (режим объявлений).
     only_admins_post: Mapped[bool] = mapped_column(Boolean, default=False)
     pinned_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Каждый новый сотрудник автоматически попадает в этот чат (например, «Новости компании»).
+    auto_join: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
     last_activity_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow, index=True)
 
@@ -163,6 +167,14 @@ class Message(Base):
     reply_to_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     forwarded_from: Mapped[str | None] = mapped_column(String(64), nullable=True)
     is_confidential: Mapped[bool] = mapped_column(Boolean, default=False)
+    # «Виза»: сообщение требует ознакомления (ack) или согласования (approve) от участников чата.
+    request_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    request_deadline: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
+    request_closed: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    # Поручение: исполнитель (request_kind == "task").
+    request_assignee_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # Отложенная отправка: пока время не наступило, сообщение видит только автор.
+    scheduled_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow, index=True)
     edited_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
@@ -210,3 +222,41 @@ class MessageView(Base):
     message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     viewed_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+
+
+class MessageDecision(Base):
+    """Виза участника на сообщении: ознакомлен / согласовано / отклонено."""
+
+    __tablename__ = "message_decisions"
+    __table_args__ = (UniqueConstraint("message_id", "user_id", name="uq_message_decision"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    decision: Mapped[str] = mapped_column(String(16))  # ack | approved | rejected
+    comment: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    decided_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+
+
+class Poll(Base):
+    """Опрос, привязанный к сообщению (kind == "poll"). Вопрос — в тексте сообщения."""
+
+    __tablename__ = "polls"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), unique=True, index=True)
+    options_enc: Mapped[str] = mapped_column(Text)  # зашифрованный JSON-список вариантов
+    multiple: Mapped[bool] = mapped_column(Boolean, default=False)
+    anonymous: Mapped[bool] = mapped_column(Boolean, default=False)
+    closed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class PollVote(Base):
+    __tablename__ = "poll_votes"
+    __table_args__ = (UniqueConstraint("poll_id", "user_id", "option", name="uq_poll_vote"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    poll_id: Mapped[int] = mapped_column(ForeignKey("polls.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    option: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)

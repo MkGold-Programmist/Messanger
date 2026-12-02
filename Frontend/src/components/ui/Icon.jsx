@@ -41,6 +41,13 @@ const PATHS = {
   image: <><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-5-5L5 21" /></>,
   door: <><path d="M13 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5" /><path d="M13 4 5 6v13l8 1Z" /><path d="M10 12h.01" /></>,
   crown: <path d="m3 8 4 4 5-7 5 7 4-4-2 11H5Z" />,
+  stamp: <><path d="M12 3a3 3 0 0 0-3 3c0 1.6 1 2.4 1 4v2H6a2 2 0 0 0-2 2v2h16v-2a2 2 0 0 0-2-2h-4v-2c0-1.6 1-2.4 1-4a3 3 0 0 0-3-3Z" /><path d="M5 20h14" /></>,
+  calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>,
+  mic: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></>,
+  megaphone: <><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1Z" /><path d="M15 8.5a5 5 0 0 1 0 7M18 6a9 9 0 0 1 0 12" /></>,
+  play: <path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.4-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5Z" fill="currentColor" />,
+  pause: <><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor" /><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor" /></>,
+  chart: <path d="M4 20V10M10 20V4M16 20v-7M2 20h20" />,
   palette: <><circle cx="12" cy="12" r="9" /><circle cx="7.5" cy="10.5" r="1" /><circle cx="12" cy="7.5" r="1" /><circle cx="16.5" cy="10.5" r="1" /><path d="M12 21a2 2 0 0 1 0-4h1.5a2 2 0 0 0 0-4" /></>,
 }
 

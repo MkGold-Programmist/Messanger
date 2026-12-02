@@ -1,20 +1,204 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { fileSize } from '../../lib/format'
-import { IconButton } from '../ui/kit'
+import { deadlineLabel, deadlinePresets, fileSize, schedulePresets } from '../../lib/format'
+import { Avatar, IconButton } from '../ui/kit'
 import Icon from '../ui/Icon'
 
-const EMOJI = ['👍', '😂', '❤️', '🔥', '🙏', '👀', '✅', '🎉', '🤝', '😉', '🤔', '😅', '👏', '💯', '🚀', '📌']
+const EMOJI = ['👍', '😂', '❤️', '🔥', '🙏', '👀', '✅', '🎉', '🤝', '😉', '🤔', '😅', '👏', '💯', '🚀', '📌', '☕', '📎', '📊', '⏰', '💼', '🎯', '⚡', '🙌']
 
-const Composer = ({ chatId, replyTo, editing, onCancel, onSend, onEdit, onTyping, attachFile, setAttachFile, disabledReason }) => {
+const KIND_LABEL = { approve: 'Запрос согласования', ack: 'Запрос ознакомления', task: 'Поручение' }
+
+// Выбор визы или поручения: тип, исполнитель (для поручения в группе) и срок.
+const VisaPicker = ({ initialKind, members, isGroup, meId, onPick, onClose }) => {
+  const [kind, setKind] = useState(initialKind || 'approve')
+  const [assignee, setAssignee] = useState(null)
+  const people = members.filter((m) => m.id !== meId)
+  const needAssignee = kind === 'task' && isGroup
+  return (
+    <div className="px-3 pt-3 pb-1 border-b border-line animate-fade">
+      <div className="flex items-center justify-between mb-2">
+        <p className="text-[13px] font-bold">{kind === 'task' ? 'Поручение' : 'Виза на сообщение'}</p>
+        <button type="button" onClick={onClose} className="text-[13px] text-muted hover:text-fg cursor-pointer">Закрыть</button>
+      </div>
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-raised mb-2.5" role="radiogroup">
+        {[['approve', 'Согласовать'], ['ack', 'Ознакомиться'], ['task', 'Поручить']].map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            role="radio"
+            aria-checked={kind === k}
+            onClick={() => setKind(k)}
+            className={`h-8 rounded-lg text-[13px] font-semibold cursor-pointer transition ${kind === k ? 'bg-panel shadow-[var(--bubble-shadow)] text-fg' : 'text-muted'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {needAssignee && (
+        <>
+          <p className="text-[12px] text-muted mb-1.5">Исполнитель</p>
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-2 -mx-1 px-1">
+            {people.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setAssignee(p)}
+                className={`shrink-0 flex items-center gap-1.5 h-8 pl-1 pr-3 rounded-full border text-[13px] font-semibold cursor-pointer transition ${assignee?.id === p.id ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line hover:bg-hover'}`}
+              >
+                <Avatar src={p.avatar} name={p.display_name} id={p.id} size={24} />
+                {p.display_name.split(' ')[0]}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <p className="text-[12px] text-muted mb-1.5">{needAssignee && !assignee ? 'Сначала выберите исполнителя' : 'Срок'}</p>
+      <div className="flex flex-wrap gap-1.5 mb-2">
+        {deadlinePresets().map((p) => (
+          <button
+            key={p.label}
+            type="button"
+            disabled={needAssignee && !assignee}
+            onClick={() => onPick({ kind, deadline: p.value, assignee: kind === 'task' ? assignee : null })}
+            className="h-8 px-3 rounded-full border border-line text-[13px] font-semibold hover:border-accent hover:text-accent-ink cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// «Отправить позже»: быстрые варианты и точная дата.
+const SchedulePicker = ({ onPick, onClose }) => {
+  const [custom, setCustom] = useState('')
+  return (
+    <div className="px-3 pt-3 pb-2 border-b border-line animate-fade">
+      <div className="flex items-center justify-between mb-2">
+        <p className="text-[13px] font-bold flex items-center gap-1.5"><Icon name="timer" className="w-4 h-4 text-accent-ink" /> Отправить позже</p>
+        <button type="button" onClick={onClose} className="text-[13px] text-muted hover:text-fg cursor-pointer">Закрыть</button>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {schedulePresets().map((p) => (
+          <button key={p.label} type="button" onClick={() => onPick(p.value)} className="h-8 px-3 rounded-full border border-line text-[13px] font-semibold hover:border-accent hover:text-accent-ink cursor-pointer">
+            {p.label}
+          </button>
+        ))}
+      </div>
+      <div className="flex gap-2 mt-2">
+        <input
+          type="datetime-local"
+          value={custom}
+          onChange={(e) => setCustom(e.target.value)}
+          className="flex-1 h-9 px-2.5 rounded-lg bg-raised border border-line text-[13px] outline-none focus:border-accent"
+          aria-label="Дата и время отправки"
+        />
+        <button
+          type="button"
+          disabled={!custom || new Date(custom) <= new Date()}
+          onClick={() => onPick(new Date(custom))}
+          className="h-9 px-3 rounded-lg bg-accent text-accent-fg text-[13px] font-semibold disabled:opacity-40 cursor-pointer"
+        >
+          Запланировать
+        </button>
+      </div>
+    </div>
+  )
+}
+
+const fmtSec = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+
+// Запись голосового сообщения через MediaRecorder.
+const useRecorder = (onDone, onError) => {
+  const [state, setState] = useState({ recording: false, seconds: 0, level: 0 })
+  const rec = useRef(null)
+
+  const stop = (send) => {
+    const r = rec.current
+    if (!r) return
+    r.send = send
+    if (r.recorder.state !== 'inactive') r.recorder.stop()
+  }
+
+  const start = async () => {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      onError('Браузер не поддерживает запись звука')
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find((m) => MediaRecorder.isTypeSupported(m)) || ''
+      const recorder = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : undefined)
+      const chunks = []
+      const ctx = new (window.AudioContext || window.webkitAudioContext)()
+      const analyser = ctx.createAnalyser()
+      analyser.fftSize = 256
+      ctx.createMediaStreamSource(stream).connect(analyser)
+      const buf = new Uint8Array(analyser.frequencyBinCount)
+      const startedAt = Date.now()
+      const tick = setInterval(() => {
+        analyser.getByteFrequencyData(buf)
+        const level = buf.reduce((a, b) => a + b, 0) / buf.length / 255
+        const seconds = Math.floor((Date.now() - startedAt) / 1000)
+        setState({ recording: true, seconds, level })
+        if (seconds >= 180) stop(true) // лимит 3 минуты (~1 МБ)
+      }, 120)
+      recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data)
+      recorder.onstop = () => {
+        clearInterval(tick)
+        stream.getTracks().forEach((t) => t.stop())
+        ctx.close()
+        const send = rec.current?.send
+        rec.current = null
+        setState({ recording: false, seconds: 0, level: 0 })
+        if (send && chunks.length) {
+          const type = recorder.mimeType || 'audio/webm'
+          const ext = type.includes('mp4') ? 'm4a' : 'webm'
+          onDone(new File(chunks, `voice-${Date.now()}.${ext}`, { type: type.split(';')[0] }))
+        }
+      }
+      rec.current = { recorder }
+      recorder.start(250)
+      setState({ recording: true, seconds: 0, level: 0 })
+    } catch {
+      onError('Нет доступа к микрофону. Разрешите его в настройках браузера.')
+    }
+  }
+
+  return { ...state, start, stop }
+}
+
+const Composer = ({
+  chatId,
+  replyTo,
+  editing,
+  onCancel,
+  onSend,
+  onEdit,
+  onTyping,
+  onPoll,
+  attachFile,
+  setAttachFile,
+  disabledReason,
+  allowVisa,
+  isGroup,
+  members = [],
+  meId,
+  onError,
+}) => {
   const [text, setText] = useState('')
   const [confidential, setConfidential] = useState(false)
-  const [emojiOpen, setEmojiOpen] = useState(false)
+  const [panel, setPanel] = useState(null) // emoji | visa | task | schedule | menu
+  const [visa, setVisa] = useState(null)
   const areaRef = useRef(null)
   const fileRef = useRef(null)
   const lastTyping = useRef(0)
+  const pressTimer = useRef(null)
   const draftKey = `bastion.draft.${chatId}`
   const preview = useMemo(() => (attachFile?.type.startsWith('image/') ? URL.createObjectURL(attachFile) : null), [attachFile])
   useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview])
+
+  const recorder = useRecorder((file) => onSend({ text: '', file, confidential: false }), onError)
 
   // Черновики для каждого чата — как в Telegram.
   useEffect(() => {
@@ -22,6 +206,8 @@ const Composer = ({ chatId, replyTo, editing, onCancel, onSend, onEdit, onTyping
       setText(localStorage.getItem(draftKey) || '')
     } catch { setText('') }
     setConfidential(false)
+    setVisa(null)
+    setPanel(null)
   }, [draftKey])
 
   useEffect(() => {
@@ -34,6 +220,13 @@ const Composer = ({ chatId, replyTo, editing, onCancel, onSend, onEdit, onTyping
   useEffect(() => {
     if (replyTo) areaRef.current?.focus()
   }, [replyTo])
+
+  useEffect(() => {
+    if (!panel) return
+    const onKey = (e) => e.key === 'Escape' && setPanel(null)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [panel])
 
   useEffect(() => {
     const el = areaRef.current
@@ -58,7 +251,7 @@ const Composer = ({ chatId, replyTo, editing, onCancel, onSend, onEdit, onTyping
     }
   }
 
-  const submit = () => {
+  const submit = (scheduledAt) => {
     const clean = text.trim()
     if (editing) {
       if (clean && clean !== editing.text) onEdit(editing, clean)
@@ -67,11 +260,13 @@ const Composer = ({ chatId, replyTo, editing, onCancel, onSend, onEdit, onTyping
       return
     }
     if (!clean && !attachFile) return
-    onSend({ text: clean, file: attachFile, confidential })
+    onSend({ text: clean, file: attachFile, confidential, visa, scheduledAt })
     setText('')
     saveDraft('')
     setAttachFile(null)
     setConfidential(false)
+    setVisa(null)
+    setPanel(null)
     lastTyping.current = 0
   }
 
@@ -80,7 +275,10 @@ const Composer = ({ chatId, replyTo, editing, onCancel, onSend, onEdit, onTyping
       e.preventDefault()
       submit()
     }
-    if (e.key === 'Escape' && (editing || replyTo)) onCancel()
+    if (e.key === 'Escape') {
+      if (panel) setPanel(null)
+      else if (editing || replyTo) onCancel()
+    }
   }
 
   const onPaste = (e) => {
@@ -91,22 +289,80 @@ const Composer = ({ chatId, replyTo, editing, onCancel, onSend, onEdit, onTyping
     }
   }
 
+  const insertFormat = (wrap) => {
+    const el = areaRef.current
+    if (!el) return
+    const { selectionStart: a, selectionEnd: b } = el
+    const next = text.slice(0, a) + wrap + text.slice(a, b) + wrap + text.slice(b)
+    setText(next)
+    saveDraft(next)
+    requestAnimationFrame(() => {
+      el.focus()
+      el.setSelectionRange(a + wrap.length, b + wrap.length)
+    })
+  }
+
   if (disabledReason) {
-    return <div className="shrink-0 px-4 py-4 text-center text-sm text-muted bg-panel border-t border-line safe-bottom">{disabledReason}</div>
+    return (
+      <div className="shrink-0 px-4 py-4 text-center text-sm text-muted bg-panel/95 backdrop-blur border-t border-line safe-bottom flex items-center justify-center gap-2">
+        <Icon name="lock" className="w-4 h-4" /> {disabledReason}
+      </div>
+    )
   }
 
   const banner = editing || replyTo
-  const canSend = text.trim() || attachFile
+  const hasContent = text.trim() || attachFile
+  const menuItems = [
+    { icon: 'file', label: 'Файл или фото', run: 'file' },
+    { icon: 'chart', label: 'Опрос', run: onPoll },
+    allowVisa && { icon: 'stamp', label: 'Виза: согласовать / ознакомиться', run: () => setPanel('visa') },
+    allowVisa && { icon: 'check', label: 'Поручение с исполнителем', run: () => setPanel('task') },
+    { icon: 'lock', label: confidential ? 'Обычное сообщение' : 'Конфиденциально («только для глаз»)', run: () => setConfidential((v) => !v) },
+    { icon: 'timer', label: 'Отправить позже', run: () => setPanel('schedule') },
+  ].filter(Boolean)
+
+  // Долгое нажатие / правый клик по кнопке отправки — «Отправить позже».
+  const sendPressStart = () => {
+    pressTimer.current = setTimeout(() => {
+      pressTimer.current = null
+      if (hasContent) setPanel('schedule')
+    }, 500)
+  }
+  const sendPressEnd = () => {
+    if (pressTimer.current) {
+      clearTimeout(pressTimer.current)
+      pressTimer.current = null
+      submit()
+    }
+  }
 
   return (
-    <div className="shrink-0 px-2 sm:px-4 pt-2 pb-2 safe-bottom">
+    <div className="relative shrink-0 px-2 sm:px-4 pt-2 pb-2 safe-bottom">
       <div className="max-w-3xl mx-auto">
-        <div className="bg-panel rounded-2xl shadow-[var(--shadow)] border border-line overflow-hidden">
+        {panel === 'menu' && (
+          <>
+            <div className="fixed inset-0 z-10" onClick={() => setPanel(null)} />
+            <div className="absolute bottom-full left-2 sm:left-4 mb-2 z-20 w-72 py-1.5 rounded-2xl bg-panel border border-line shadow-[var(--shadow)] animate-pop">
+              {menuItems.map((m) => (
+                <button
+                  key={m.label}
+                  type="button"
+                  onClick={() => { setPanel(null); if (m.run === 'file') fileRef.current?.click(); else m.run() }}
+                  className="w-full flex items-center gap-3 px-4 py-2.5 text-left text-[14px] font-semibold hover:bg-hover cursor-pointer"
+                >
+                  <span className="w-8 h-8 rounded-full bg-accent-soft text-accent-ink grid place-items-center"><Icon name={m.icon} className="w-[17px] h-[17px]" /></span>
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <div className="bg-panel rounded-[22px] shadow-[var(--shadow)] border border-line overflow-hidden">
           {banner && (
             <div className="flex items-center gap-3 px-3 pt-2.5">
-              <Icon name={editing ? 'edit' : 'reply'} className="w-5 h-5 text-accent shrink-0" />
+              <Icon name={editing ? 'edit' : 'reply'} className="w-5 h-5 text-accent-ink shrink-0" />
               <div className="flex-1 min-w-0 border-l-2 border-accent pl-2.5">
-                <p className="text-[13px] font-bold text-accent">{editing ? 'Редактирование' : `Ответ ${banner.sender?.display_name || ''}`}</p>
+                <p className="text-[13px] font-bold text-accent-ink">{editing ? 'Редактирование' : `Ответ ${banner.sender?.display_name || ''}`}</p>
                 <p className="text-[13px] text-muted truncate">{banner.text || banner.file?.name || 'Вложение'}</p>
               </div>
               <IconButton icon="x" label="Отменить" onClick={() => { onCancel(); if (editing) setText('') }} className="w-8 h-8" size="w-4 h-4" />
@@ -117,7 +373,7 @@ const Composer = ({ chatId, replyTo, editing, onCancel, onSend, onEdit, onTyping
               {preview ? (
                 <img src={preview} alt="" className="w-11 h-11 rounded-lg object-cover" />
               ) : (
-                <span className="w-11 h-11 rounded-lg bg-accent/12 text-accent grid place-items-center"><Icon name="file" /></span>
+                <span className="w-11 h-11 rounded-lg bg-accent-soft text-accent-ink grid place-items-center"><Icon name="file" /></span>
               )}
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold truncate">{attachFile.name}</p>
@@ -126,59 +382,130 @@ const Composer = ({ chatId, replyTo, editing, onCancel, onSend, onEdit, onTyping
               <IconButton icon="x" label="Убрать файл" onClick={() => setAttachFile(null)} className="w-8 h-8" size="w-4 h-4" />
             </div>
           )}
-          {emojiOpen && (
+          {(visa || confidential) && (
+            <div className="flex flex-wrap gap-1.5 px-3 pt-2.5">
+              {visa && (
+                <span className="inline-flex items-center gap-1.5 h-7 pl-2 pr-1 rounded-full bg-accent-soft text-accent-ink text-[12.5px] font-semibold">
+                  <Icon name={visa.kind === 'task' ? 'check' : 'stamp'} className="w-3.5 h-3.5" />
+                  {KIND_LABEL[visa.kind]}
+                  {visa.assignee ? ` → ${visa.assignee.display_name.split(' ')[0]}` : ''}
+                  {visa.deadline ? `, ${deadlineLabel(visa.deadline.toISOString())}` : ''}
+                  <button type="button" onClick={() => setVisa(null)} className="w-5 h-5 grid place-items-center rounded-full hover:bg-accent/15 cursor-pointer" aria-label="Убрать">
+                    <Icon name="x" className="w-3 h-3" />
+                  </button>
+                </span>
+              )}
+              {confidential && (
+                <span className="inline-flex items-center gap-1.5 h-7 pl-2 pr-1 rounded-full bg-fg text-panel text-[12.5px] font-semibold">
+                  <Icon name="lock" className="w-3.5 h-3.5" /> Только для глаз
+                  <button type="button" onClick={() => setConfidential(false)} className="w-5 h-5 grid place-items-center rounded-full hover:bg-white/15 cursor-pointer" aria-label="Убрать">
+                    <Icon name="x" className="w-3 h-3" />
+                  </button>
+                </span>
+              )}
+            </div>
+          )}
+          {(panel === 'visa' || panel === 'task') && (
+            <VisaPicker
+              initialKind={panel === 'task' ? 'task' : 'approve'}
+              members={members}
+              isGroup={isGroup}
+              meId={meId}
+              onPick={(v) => { setVisa(v); setPanel(null); areaRef.current?.focus() }}
+              onClose={() => setPanel(null)}
+            />
+          )}
+          {panel === 'schedule' && (
+            <SchedulePicker
+              onPick={(when) => submit(when)}
+              onClose={() => setPanel(null)}
+            />
+          )}
+          {panel === 'emoji' && (
             <div className="grid grid-cols-8 gap-1 px-2 pt-2">
               {EMOJI.map((e) => (
                 <button key={e} type="button" className="h-9 rounded-lg hover:bg-hover text-xl cursor-pointer" onClick={() => { setText((t) => t + e); areaRef.current?.focus() }}>
                   {e}
                 </button>
               ))}
+              <div className="col-span-8 flex gap-1 py-1.5 border-t border-line mt-1">
+                {[['**', 'Ж', 'font-bold'], ['_', 'К', 'italic'], ['~~', 'З', 'line-through'], ['`', '</>', 'font-mono text-[12px]']].map(([w, l, cls]) => (
+                  <button key={w} type="button" onClick={() => insertFormat(w)} className={`h-8 min-w-9 px-2 rounded-lg hover:bg-hover cursor-pointer ${cls}`} title="Форматирование выделенного текста">
+                    {l}
+                  </button>
+                ))}
+                <span className="ml-auto self-center text-[11px] text-faint pr-1">выделите текст и нажмите</span>
+              </div>
             </div>
           )}
-          <div className="flex items-end gap-0.5 px-1 py-1">
-            <IconButton icon="smile" label="Эмодзи" active={emojiOpen} onClick={() => setEmojiOpen((v) => !v)} />
-            <textarea
-              ref={areaRef}
-              rows={1}
-              value={text}
-              onChange={change}
-              onKeyDown={onKeyDown}
-              onPaste={onPaste}
-              placeholder={confidential ? 'Конфиденциальное сообщение…' : 'Сообщение'}
-              className="flex-1 resize-none bg-transparent outline-none py-2.5 px-1 text-[15px] leading-[1.38] placeholder:text-faint max-h-[180px]"
-              aria-label="Текст сообщения"
-            />
-            {!editing && (
-              <>
-                <IconButton
-                  icon="lock"
-                  label={confidential ? 'Конфиденциально: включено' : 'Отправить как конфиденциальное'}
-                  onClick={() => setConfidential((v) => !v)}
-                  className={confidential ? '!text-seal !bg-seal/12' : ''}
-                />
-                <IconButton icon="clip" label="Прикрепить файл" onClick={() => fileRef.current?.click()} />
-                <input
-                  ref={fileRef}
-                  type="file"
-                  hidden
-                  onChange={(e) => {
-                    const f = e.target.files?.[0]
-                    if (f) setAttachFile(f)
-                    e.target.value = ''
-                  }}
-                />
-              </>
-            )}
-            <button
-              type="button"
-              onClick={submit}
-              disabled={!canSend && !editing}
-              className="w-10 h-10 rounded-full grid place-items-center bg-accent text-accent-fg shrink-0 transition disabled:opacity-35 hover:brightness-110 cursor-pointer"
-              aria-label={editing ? 'Сохранить' : 'Отправить'}
-            >
-              <Icon name={editing ? 'check' : 'send'} className="w-5 h-5" strokeWidth={2.1} />
-            </button>
-          </div>
+
+          {recorder.recording ? (
+            <div className="flex items-center gap-3 px-3 py-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-accent animate-pulse" />
+              <span className="font-semibold tabular-nums">{fmtSec(recorder.seconds)}</span>
+              <div className="flex-1 flex items-center gap-[3px] h-8 overflow-hidden" aria-hidden="true">
+                {Array.from({ length: 28 }).map((_, i) => (
+                  <span key={i} className="w-[3px] rounded-full bg-accent/70" style={{ height: `${Math.max(12, Math.min(100, recorder.level * 260 * (0.5 + Math.abs(Math.sin(i * 1.7 + recorder.seconds)))))}%` }} />
+                ))}
+              </div>
+              <button type="button" onClick={() => recorder.stop(false)} className="text-[13px] font-semibold text-muted hover:text-danger cursor-pointer">Отмена</button>
+              <button type="button" onClick={() => recorder.stop(true)} className="w-10 h-10 rounded-full grid place-items-center bg-accent text-accent-fg cursor-pointer" aria-label="Отправить голосовое">
+                <Icon name="send" className="w-5 h-5" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-end gap-0.5 px-1 py-1">
+              {!editing && (
+                <IconButton icon="plus" label="Прикрепить" active={panel === 'menu'} onClick={() => setPanel(panel === 'menu' ? null : 'menu')} />
+              )}
+              <textarea
+                ref={areaRef}
+                rows={1}
+                value={text}
+                onChange={change}
+                onKeyDown={onKeyDown}
+                onPaste={onPaste}
+                placeholder={visa?.kind === 'task' ? 'Что нужно сделать?' : visa ? 'Что нужно согласовать или прочитать?' : confidential ? 'Конфиденциальное сообщение…' : 'Сообщение'}
+                className="flex-1 resize-none bg-transparent outline-none focus-visible:outline-none py-2.5 px-1 text-[15px] leading-[1.38] placeholder:text-faint max-h-[180px]"
+                aria-label="Текст сообщения"
+              />
+              <IconButton icon="smile" label="Эмодзи и форматирование" active={panel === 'emoji'} onClick={() => setPanel(panel === 'emoji' ? null : 'emoji')} />
+              <input
+                ref={fileRef}
+                type="file"
+                hidden
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (f) setAttachFile(f)
+                  e.target.value = ''
+                }}
+              />
+              {hasContent || editing ? (
+                <button
+                  type="button"
+                  onPointerDown={editing ? undefined : sendPressStart}
+                  onPointerUp={editing ? () => submit() : sendPressEnd}
+                  onPointerLeave={() => pressTimer.current && clearTimeout(pressTimer.current)}
+                  onContextMenu={(e) => { e.preventDefault(); if (!editing) setPanel('schedule') }}
+                  className="w-10 h-10 rounded-full grid place-items-center bg-accent text-accent-fg shrink-0 transition hover:brightness-110 active:scale-95 cursor-pointer"
+                  aria-label={editing ? 'Сохранить' : 'Отправить (удерживайте, чтобы отложить)'}
+                  title={editing ? 'Сохранить' : 'Отправить · правый клик — отправить позже'}
+                >
+                  <Icon name={editing ? 'check' : 'send'} className="w-5 h-5" strokeWidth={2.1} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={recorder.start}
+                  className="w-10 h-10 rounded-full grid place-items-center text-muted hover:text-accent-ink hover:bg-accent-soft shrink-0 transition cursor-pointer"
+                  aria-label="Записать голосовое сообщение"
+                  title="Голосовое сообщение"
+                >
+                  <Icon name="mic" className="w-[22px] h-[22px]" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

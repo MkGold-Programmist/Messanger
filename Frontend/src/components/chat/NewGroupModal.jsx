@@ -2,12 +2,14 @@ import { useRef, useState } from 'react'
 import { api } from '../../lib/api'
 import { imageToDataUrl } from '../../lib/format'
 import { useApp } from '../../context/AppContext'
-import { Avatar, Button, Field, inputClass, Modal } from '../ui/kit'
+import { Avatar, Button, Field, inputClass, Modal, Toggle } from '../ui/kit'
 import Icon from '../ui/Icon'
 import UserPicker from './UserPicker'
 
-const NewGroupModal = ({ open, onClose, onCreated }) => {
-  const { toast } = useApp()
+const NewGroupModal = ({ open, kind = 'group', onClose, onCreated }) => {
+  const { toast, isAdmin } = useApp()
+  const [everyone, setEveryone] = useState(false)
+  const isChannel = kind === 'channel'
   const [step, setStep] = useState(1)
   const [members, setMembers] = useState([])
   const [title, setTitle] = useState('')
@@ -22,6 +24,7 @@ const NewGroupModal = ({ open, onClose, onCreated }) => {
     setTitle('')
     setDescription('')
     setAvatar(null)
+    setEveryone(false)
   }
 
   const close = () => {
@@ -34,7 +37,7 @@ const NewGroupModal = ({ open, onClose, onCreated }) => {
   const create = async () => {
     setLoading(true)
     try {
-      const chat = await api.post('/api/chats/group', { title, description, avatar, member_ids: members.map((m) => m.id) })
+      const chat = await api.post('/api/chats/group', { kind, auto_join: everyone, title, description, avatar, member_ids: members.map((m) => m.id) })
       reset()
       onCreated(chat)
     } catch (e) {
@@ -48,7 +51,7 @@ const NewGroupModal = ({ open, onClose, onCreated }) => {
     <Modal
       open={open}
       onClose={close}
-      title={step === 1 ? 'Участники группы' : 'Новая группа'}
+      title={step === 1 ? (isChannel ? 'Подписчики канала' : 'Участники группы') : isChannel ? 'Новый канал' : 'Новая группа'}
       footer={
         step === 1 ? (
           <>
@@ -58,7 +61,7 @@ const NewGroupModal = ({ open, onClose, onCreated }) => {
         ) : (
           <>
             <Button variant="ghost" onClick={() => setStep(1)}>Назад</Button>
-            <Button onClick={create} loading={loading} disabled={!title.trim()}>Создать группу</Button>
+            <Button onClick={create} loading={loading} disabled={!title.trim()}>{isChannel ? 'Создать канал' : 'Создать группу'}</Button>
           </>
         )
       }
@@ -68,7 +71,7 @@ const NewGroupModal = ({ open, onClose, onCreated }) => {
           {members.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mb-3">
               {members.map((m) => (
-                <button key={m.id} type="button" onClick={() => toggle(m)} className="flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full bg-accent/12 text-sm font-semibold cursor-pointer">
+                <button key={m.id} type="button" onClick={() => toggle(m)} className="flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full bg-accent-soft text-sm font-semibold cursor-pointer">
                   <Avatar src={m.avatar} name={m.display_name} id={m.id} size={22} />
                   {m.display_name.split(' ')[0]}
                   <Icon name="x" className="w-3.5 h-3.5 text-muted" />
@@ -85,7 +88,7 @@ const NewGroupModal = ({ open, onClose, onCreated }) => {
               {avatar ? (
                 <Avatar src={avatar} size={72} />
               ) : (
-                <span className="w-[72px] h-[72px] rounded-full bg-accent/12 text-accent grid place-items-center">
+                <span className="w-[72px] h-[72px] rounded-full bg-accent-soft text-accent-ink grid place-items-center">
                   <Icon name="image" className="w-7 h-7" />
                 </span>
               )}
@@ -102,14 +105,26 @@ const NewGroupModal = ({ open, onClose, onCreated }) => {
             />
             <div className="flex-1">
               <Field label="Название">
-                <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Отдел продаж" autoFocus maxLength={80} />
+                <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={isChannel ? 'Объявления HR' : 'Отдел продаж'} autoFocus maxLength={80} />
               </Field>
             </div>
           </div>
           <Field label="Описание" hint="Необязательно">
             <textarea className={`${inputClass} h-20 py-2.5 resize-none`} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300} />
           </Field>
-          <p className="text-sm text-muted">Участников: {members.length + 1}, включая вас.</p>
+          {isAdmin && (
+            <label className="flex items-center gap-3 py-3 border-y border-line cursor-pointer">
+              <span className="flex-1">
+                <span className="block font-semibold text-[15px]">Для всей компании</span>
+                <span className="block text-[13px] text-muted">Добавить всех сотрудников сейчас и каждого нового автоматически</span>
+              </span>
+              <Toggle checked={everyone} onChange={setEveryone} />
+            </label>
+          )}
+          <p className="text-sm text-muted">
+            {everyone ? 'В чат попадут все сотрудники компании.' : `${isChannel ? 'Подписчиков' : 'Участников'}: ${members.length + 1}, включая вас.`}
+            {isChannel ? ' Публикуют только администраторы канала.' : ''}
+          </p>
         </div>
       )}
     </Modal>

@@ -8,8 +8,10 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..deps import audit, get_current_user, get_membership
-from ..models import Chat, ChatMember, Message, MessageView, Reaction, StoredFile, User, utcnow
-from ..schemas import MessageEdit, MessageIn, ReactionIn
+import json
+
+from ..models import Chat, ChatMember, Message, MessageDecision, MessageView, Poll, PollVote, Reaction, StoredFile, User, utcnow
+from ..schemas import DecisionIn, MessageEdit, MessageIn, ReactionIn, VoteIn
 from ..security import decrypt_text, encrypt_text
 from ..services import (
     alive_filter,
@@ -18,6 +20,7 @@ from ..services import (
     load_messages_query,
     public_user,
     purge_expired,
+    release_scheduled,
     serialize_messages,
     summarize_chats,
 )
@@ -50,6 +53,7 @@ def list_messages(
 ):
     get_membership(db, chat_id, user)
     purge_expired(db)
+    release_scheduled(db)
     q = load_messages_query().where(Message.chat_id == chat_id, alive_filter())
     if around_id is not None:
         before_id = around_id + limit // 2
@@ -73,6 +77,7 @@ def chat_updates(
 ):
     """Опрос изменений (Vercel serverless не держит WebSocket). Новые/изменённые сообщения, прочтения, «печатает…»."""
     chat, _ = get_membership(db, chat_id, user)
+    release_scheduled(db)
     try:
         since_dt = datetime.fromisoformat(since.replace("Z", "+00:00"))
     except ValueError:
@@ -102,8 +107,10 @@ def chat_updates(
 @router.post("/chats/{chat_id}/messages", status_code=201)
 def send_message(chat_id: str, data: MessageIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     chat, member = get_membership(db, chat_id, user)
-    if chat.type == "group" and chat.only_admins_post and member.role not in ("owner", "admin"):
+    if chat.type != "direct" and chat.only_admins_post and member.role not in ("owner", "admin"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "В этой группе пишут только администраторы")
+    if chat.type == "channel" and member.role not in ("owner", "admin"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "В канале публикуют только администраторы")
 
     text = (data.text or "").strip() or None
     file_id = data.file_id
@@ -128,6 +135,30 @@ def send_message(chat_id: str, data: MessageIn, request: Request, user: User = D
 
     if not text and not file_id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Пустое сообщение")
+    is_saved = chat.direct_key == f"{user.id}:{user.id}"
+    if data.request_kind and is_saved:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "В «Избранном» запрашивать визу не у кого")
+    if data.poll and (not text or data.forward_message_id is not None):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "У опроса должен быть вопрос")
+    if data.poll and data.request_kind:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Опрос нельзя совместить с визой")
+
+    assignee_id = None
+    if data.request_kind == "task":
+        assignee_id = data.request_assignee_id
+        if not assignee_id and chat.type == "direct":
+            assignee_id = next((cm.user_id for cm in chat.members if cm.user_id != user.id), None)
+        if not assignee_id or assignee_id == user.id or not any(cm.user_id == assignee_id for cm in chat.members):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Исполнитель должен быть участником чата")
+
+    now = utcnow()
+    scheduled_at = None
+    if data.scheduled_at is not None:
+        scheduled_at = data.scheduled_at if data.scheduled_at.tzinfo else data.scheduled_at.replace(tzinfo=timezone.utc)
+        if scheduled_at <= now + timedelta(seconds=20):
+            scheduled_at = None  # время уже наступило — отправляем сразу
+        elif scheduled_at > now + timedelta(days=365):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Отложить можно не больше чем на год")
 
     reply_to_id = None
     if data.reply_to_id:
@@ -135,24 +166,37 @@ def send_message(chat_id: str, data: MessageIn, request: Request, user: User = D
         if parent and parent.chat_id == chat.id:
             reply_to_id = parent.id
 
-    now = utcnow()
     msg = Message(
         chat_id=chat.id,
         sender_id=user.id,
-        kind="text",
+        kind="poll" if data.poll else "text",
+        request_assignee_id=assignee_id,
+        scheduled_at=scheduled_at,
         text_enc=encrypt_text(text),
         file_id=file_id,
         reply_to_id=reply_to_id,
         forwarded_from=forwarded_from,
         is_confidential=is_confidential,
+        request_kind=data.request_kind if data.forward_message_id is None else None,
+        request_deadline=(
+            (data.request_deadline if data.request_deadline.tzinfo else data.request_deadline.replace(tzinfo=timezone.utc))
+            if data.request_kind and data.request_deadline
+            else None
+        ),
         created_at=now,
         updated_at=now,
-        expires_at=now + timedelta(seconds=chat.ttl_seconds) if chat.ttl_seconds else None,
+        expires_at=now + timedelta(seconds=chat.ttl_seconds) if chat.ttl_seconds and not scheduled_at else None,
     )
     db.add(msg)
-    chat.last_activity_at = now
     member.typing_until = None
     db.flush()
+    if data.poll:
+        db.add(Poll(message_id=msg.id, options_enc=encrypt_text(json.dumps(data.poll.options, ensure_ascii=False)), multiple=data.poll.multiple, anonymous=data.poll.anonymous))
+    if scheduled_at:
+        db.commit()
+        msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
+        return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
+    chat.last_activity_at = now
     member.last_read_id = max(member.last_read_id, msg.id)
     # Отправка чата из архива возвращает его в список.
     for cm in chat.members:
@@ -184,7 +228,7 @@ def edit_message(message_id: int, data: MessageEdit, user: User = Depends(get_cu
 @router.delete("/messages/{message_id}")
 def delete_message(message_id: int, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     msg, chat, member = _own_message(db, message_id, user)
-    is_moderator = chat.type == "group" and member.role in ("owner", "admin")
+    is_moderator = chat.type != "direct" and member.role in ("owner", "admin")
     if msg.sender_id != user.id and not is_moderator and user.role not in ("owner", "admin"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Нельзя удалить чужое сообщение")
     now = utcnow()
@@ -213,6 +257,156 @@ def toggle_reaction(message_id: int, data: ReactionIn, user: User = Depends(get_
         db.delete(existing)
     else:
         db.add(Reaction(message_id=msg.id, user_id=user.id, emoji=data.emoji))
+    msg.updated_at = utcnow()
+    db.commit()
+    msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
+    return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
+
+
+@router.post("/messages/{message_id}/decision")
+def decide(message_id: int, data: DecisionIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Поставить визу: «Ознакомлен» на запросе ознакомления, «Согласовано»/«Отклонено» на запросе согласования."""
+    msg, chat, _ = _own_message(db, message_id, user)
+    if not msg.request_kind:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Это сообщение не требует визы")
+    if msg.sender_id == user.id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Нельзя визировать собственный запрос")
+    allowed = {"ack": {"ack"}, "approve": {"approved", "rejected"}, "task": {"done"}}[msg.request_kind]
+    if msg.request_kind == "task" and msg.request_assignee_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Отметить поручение может только исполнитель")
+    if data.decision not in allowed:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Недопустимое решение для этого запроса")
+    if data.decision == "rejected" and not (data.comment or "").strip():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Укажите причину отказа")
+    exists = db.execute(select(MessageDecision).where(MessageDecision.message_id == msg.id, MessageDecision.user_id == user.id)).scalar_one_or_none()
+    if exists:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Вы уже поставили визу")
+    db.add(MessageDecision(message_id=msg.id, user_id=user.id, decision=data.decision, comment=(data.comment or "").strip() or None))
+    msg.updated_at = utcnow()
+    labels = {"ack": "ознакомлен(а)", "approved": "согласовал(а)", "rejected": "отклонил(а)", "done": "выполнил(а) поручение"}
+    audit(db, request, user, f"visa.{data.decision}", f"{labels[data.decision]} · чат {chat.title or chat.id} · msg {msg.id}")
+    db.commit()
+    msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
+    return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
+
+
+@router.get("/requests/pending")
+def pending_requests(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Входящие «визы»: запросы во всех моих чатах, на которых я ещё не отметился."""
+    release_scheduled(db)
+    my_chats = select(ChatMember.chat_id).where(ChatMember.user_id == user.id)
+    decided = select(MessageDecision.message_id).where(MessageDecision.user_id == user.id)
+    rows = list(
+        db.execute(
+            load_messages_query()
+            .where(
+                Message.chat_id.in_(my_chats),
+                Message.request_kind.is_not(None),
+                Message.deleted_at.is_(None),
+                or_(Message.sender_id.is_(None), Message.sender_id != user.id),
+                Message.id.not_in(decided),
+                alive_filter(),
+            )
+            .order_by(Message.id.desc())
+            .limit(100)
+        ).scalars()
+    )
+    titles = {c["id"]: c for c in summarize_chats(db, user, list({m.chat_id for m in rows}))} if rows else {}
+    out = []
+    for m in rows:
+        chat = titles.get(m.chat_id)
+        if not chat:
+            continue
+        item = serialize_messages(db, [m], user, _members(db, m.chat_id))[0]
+        if item["request"] and item["request"]["can_decide"]:
+            out.append({**item, "chat_title": chat["title"], "chat_avatar": chat["avatar"], "chat_type": chat["type"]})
+    return out
+
+
+@router.get("/requests/outgoing")
+def outgoing_requests(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Мои запросы виз и поручения — со статусами, чтобы видеть, кто ещё не отметился."""
+    rows = list(
+        db.execute(
+            load_messages_query()
+            .where(Message.sender_id == user.id, Message.request_kind.is_not(None), Message.deleted_at.is_(None), alive_filter())
+            .order_by(Message.id.desc())
+            .limit(100)
+        ).scalars()
+    )
+    if not rows:
+        return []
+    titles = {c["id"]: c for c in summarize_chats(db, user, list({m.chat_id for m in rows}))}
+    out = []
+    for m in rows:
+        chat = titles.get(m.chat_id)
+        if chat:
+            item = serialize_messages(db, [m], user, _members(db, m.chat_id))[0]
+            out.append({**item, "chat_title": chat["title"], "chat_avatar": chat["avatar"], "chat_type": chat["type"]})
+    return out
+
+
+@router.get("/chats/{chat_id}/scheduled")
+def scheduled_messages(chat_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Мои отложенные сообщения в чате."""
+    get_membership(db, chat_id, user)
+    release_scheduled(db)
+    rows = list(
+        db.execute(
+            load_messages_query()
+            .where(Message.chat_id == chat_id, Message.sender_id == user.id, Message.scheduled_at.is_not(None))
+            .order_by(Message.scheduled_at)
+        ).scalars()
+    )
+    return serialize_messages(db, rows, user, _members(db, chat_id))
+
+
+@router.post("/messages/{message_id}/send-now")
+def send_now(message_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    msg = db.get(Message, message_id)
+    if msg is None or msg.sender_id != user.id or msg.scheduled_at is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Отложенное сообщение не найдено")
+    msg.scheduled_at = utcnow() - timedelta(seconds=1)
+    db.commit()
+    release_scheduled(db)
+    return {"ok": True}
+
+
+@router.post("/messages/{message_id}/vote")
+def vote(message_id: int, data: VoteIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Проголосовать в опросе (пустой список — отозвать голос)."""
+    msg, chat, _ = _own_message(db, message_id, user)
+    poll = db.execute(select(Poll).where(Poll.message_id == msg.id)).scalar_one_or_none()
+    if poll is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Это не опрос")
+    if poll.closed:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Опрос завершён")
+    count = len(json.loads(decrypt_text(poll.options_enc) or "[]"))
+    chosen = sorted(set(data.options))
+    if any(i < 0 or i >= count for i in chosen):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Нет такого варианта")
+    if len(chosen) > 1 and not poll.multiple:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "В этом опросе можно выбрать только один вариант")
+    for v in db.execute(select(PollVote).where(PollVote.poll_id == poll.id, PollVote.user_id == user.id)).scalars():
+        db.delete(v)
+    db.flush()
+    for i in chosen:
+        db.add(PollVote(poll_id=poll.id, user_id=user.id, option=i))
+    msg.updated_at = utcnow()
+    db.commit()
+    msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
+    return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
+
+
+@router.post("/messages/{message_id}/poll/close")
+def close_poll(message_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    msg, chat, member = _own_message(db, message_id, user)
+    poll = db.execute(select(Poll).where(Poll.message_id == msg.id)).scalar_one_or_none()
+    if poll is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Это не опрос")
+    if msg.sender_id != user.id and member.role not in ("owner", "admin"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Завершить опрос может только автор")
+    poll.closed = True
     msg.updated_at = utcnow()
     db.commit()
     msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
@@ -253,7 +447,12 @@ def message_views(message_id: int, user: User = Depends(get_current_user), db: S
 
 
 @router.get("/search")
-def search(q: str = Query(..., min_length=1, max_length=100), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def search(
+    q: str = Query(..., min_length=1, max_length=100),
+    chat_id: str | None = Query(None, description="Искать только в этом чате"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Глобальный поиск: чаты, сотрудники и сообщения. Тексты зашифрованы, поэтому ищем после расшифровки."""
     term = q.strip().lower()
     chats = summarize_chats(db, user)
@@ -267,11 +466,17 @@ def search(q: str = Query(..., min_length=1, max_length=100), user: User = Depen
         .limit(10)
     ).scalars()
 
+    if chat_id is not None:
+        if chat_id not in by_id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Чат не найден")
+        by_id = {chat_id: by_id[chat_id]}
+        found_chats = []
+
     found_messages = []
     if by_id:
         rows = db.execute(
             load_messages_query()
-            .where(Message.chat_id.in_(list(by_id)), Message.deleted_at.is_(None), Message.is_confidential.is_(False), Message.kind == "text", alive_filter())
+            .where(Message.chat_id.in_(list(by_id)), Message.deleted_at.is_(None), Message.is_confidential.is_(False), Message.kind.in_(["text", "poll"]), alive_filter())
             .order_by(Message.id.desc())
             .limit(5000)
         ).scalars()
@@ -293,4 +498,5 @@ def search(q: str = Query(..., min_length=1, max_length=100), user: User = Depen
                 if len(found_messages) >= 30:
                     break
 
-    return {"chats": found_chats, "users": [public_user(u) for u in people if u.id != user.id], "messages": found_messages}
+    users = [public_user(u) for u in people if u.id != user.id] if chat_id is None else []
+    return {"chats": found_chats, "users": users, "messages": found_messages}

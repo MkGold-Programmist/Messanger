@@ -51,7 +51,7 @@ def overview(_: User = Depends(require_admin), db: Session = Depends(get_db)):
         "active_users": db.scalar(select(func.count(User.id)).where(User.is_active.is_(True))) or 0,
         "online": db.scalar(select(func.count(User.id)).where(User.last_seen_at > now - timedelta(seconds=60))) or 0,
         "chats": db.scalar(select(func.count(Chat.id))) or 0,
-        "groups": db.scalar(select(func.count(Chat.id)).where(Chat.type == "group")) or 0,
+        "groups": db.scalar(select(func.count(Chat.id)).where(Chat.type != "direct")) or 0,
         "messages": db.scalar(select(func.count(Message.id)).where(Message.deleted_at.is_(None))) or 0,
         "messages_today": db.scalar(select(func.count(Message.id)).where(Message.created_at > now - timedelta(days=1))) or 0,
         "files": db.scalar(select(func.count(StoredFile.id))) or 0,

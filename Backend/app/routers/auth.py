@@ -13,7 +13,7 @@ from ..deps import audit, get_current_user, get_workspace
 from ..models import Chat, ChatMember, User, utcnow
 from ..schemas import ChangePasswordIn, LoginIn, RegisterIn
 from ..security import create_access_token, hash_password, verify_password
-from ..services import me_user, workspace_dict
+from ..services import add_system_message, me_user, workspace_dict
 
 router = APIRouter(prefix="/api", tags=["auth"])
 
@@ -31,6 +31,15 @@ def _ensure_saved_chat(db: Session, user: User) -> None:
     db.add(chat)
     db.flush()
     db.add(ChatMember(chat_id=chat.id, user_id=user.id, role="owner"))
+
+
+def _create_news_channel(db: Session, owner: User, company: str) -> None:
+    """При создании компании сразу появляется канал новостей, куда попадает каждый сотрудник."""
+    chat = Chat(type="channel", title="Новости компании", description=f"Официальные объявления «{company}»", created_by=owner.id, only_admins_post=True, auto_join=True)
+    db.add(chat)
+    db.flush()
+    db.add(ChatMember(chat_id=chat.id, user_id=owner.id, role="owner"))
+    add_system_message(db, chat, "Канал создан. Сюда автоматически попадает каждый новый сотрудник.")
 
 
 @router.get("/workspace/public")
@@ -81,6 +90,12 @@ def register(data: RegisterIn, request: Request, db: Session = Depends(get_db)):
     db.add(user)
     db.flush()
     _ensure_saved_chat(db, user)
+    if is_first:
+        _create_news_channel(db, user, ws.name)
+    else:
+        for chat in db.execute(select(Chat).where(Chat.auto_join.is_(True))).scalars():
+            # Тихо: в большой компании системные «X вступил(а)» засоряли бы ленту.
+            db.add(ChatMember(chat_id=chat.id, user_id=user.id, role="member"))
     audit(db, request, user, "workspace.create" if is_first else "user.register", user.username)
     db.commit()
     return _auth_response(user, ws)

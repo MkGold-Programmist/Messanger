@@ -8,7 +8,9 @@ from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .config import settings
-from .models import Chat, ChatMember, Message, Reaction, StoredFile, User, Workspace, utcnow
+import json
+
+from .models import Chat, ChatMember, Message, MessageDecision, Poll, PollVote, Reaction, StoredFile, User, Workspace, utcnow
 from .security import decrypt_text, encrypt_text, sign_file_link
 
 
@@ -49,6 +51,7 @@ def me_user(user: User) -> dict:
         theme=user.theme,
         accent=user.accent,
         wallpaper=user.wallpaper,
+        wallpaper_image=user.wallpaper_image,
         show_last_seen=user.show_last_seen,
         online=True,
         created_at=iso(user.created_at),
@@ -92,8 +95,52 @@ def purge_expired(db: Session) -> None:
 
 
 def alive_filter(now: datetime | None = None):
+    """Видимые всем сообщения: не истёкшие и не ждущие отложенной отправки."""
     now = now or utcnow()
-    return or_(Message.expires_at.is_(None), Message.expires_at > now)
+    return and_(or_(Message.expires_at.is_(None), Message.expires_at > now), Message.scheduled_at.is_(None))
+
+
+def release_scheduled(db: Session) -> None:
+    """Публикует отложенные сообщения, время которых наступило.
+
+    Сообщение пересоздаётся с новым id, чтобы встать в ленту по времени отправки,
+    а не по времени, когда его запланировали.
+    """
+    now = utcnow()
+    due = list(db.execute(select(Message).where(Message.scheduled_at.is_not(None), Message.scheduled_at <= now).order_by(Message.scheduled_at)).scalars())
+    if not due:
+        return
+    for old in due:
+        chat = db.get(Chat, old.chat_id)
+        fresh = Message(
+            chat_id=old.chat_id,
+            sender_id=old.sender_id,
+            kind=old.kind,
+            text_enc=old.text_enc,
+            file_id=old.file_id,
+            reply_to_id=old.reply_to_id,
+            forwarded_from=old.forwarded_from,
+            is_confidential=old.is_confidential,
+            request_kind=old.request_kind,
+            request_deadline=old.request_deadline,
+            request_assignee_id=old.request_assignee_id,
+            created_at=now,
+            updated_at=now,
+            expires_at=now + timedelta(seconds=chat.ttl_seconds) if chat and chat.ttl_seconds else None,
+        )
+        db.add(fresh)
+        db.flush()
+        poll = db.execute(select(Poll).where(Poll.message_id == old.id)).scalar_one_or_none()
+        if poll:
+            poll.message_id = fresh.id
+            db.flush()
+        db.delete(old)
+        if chat:
+            chat.last_activity_at = now
+            sender = db.execute(select(ChatMember).where(ChatMember.chat_id == chat.id, ChatMember.user_id == old.sender_id)).scalar_one_or_none()
+            if sender:
+                sender.last_read_id = max(sender.last_read_id, fresh.id)
+    db.commit()
 
 
 def preview_text(msg: Message) -> str:
@@ -102,6 +149,11 @@ def preview_text(msg: Message) -> str:
     if msg.is_confidential:
         return "🔒 Конфиденциальное сообщение"
     text = decrypt_text(msg.text_enc) or ""
+    if msg.kind == "poll":
+        return f"Опрос: {text}"
+    if msg.request_kind:
+        label = {"approve": "Согласовать", "ack": "Ознакомиться", "task": "Поручение"}.get(msg.request_kind, "Виза")
+        text = f"{label}: {text}"
     if msg.file is not None:
         icon = "🖼" if msg.file.mime.startswith("image/") else "📎"
         return f"{icon} {text or msg.file.name}"
@@ -120,6 +172,23 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
         bucket["user_ids"].append(r.user_id)
         if r.user_id == viewer.id:
             bucket["mine"] = True
+
+    decisions: dict[int, list[MessageDecision]] = defaultdict(list)
+    request_ids = [m.id for m in messages if m.request_kind]
+    if request_ids:
+        for d in db.execute(select(MessageDecision).where(MessageDecision.message_id.in_(request_ids)).order_by(MessageDecision.decided_at)).scalars():
+            decisions[d.message_id].append(d)
+    names = {cm.user_id: cm.user for cm in members}
+
+    polls: dict[int, Poll] = {}
+    votes: dict[int, list[PollVote]] = defaultdict(list)
+    poll_ids = [m.id for m in messages if m.kind == "poll"]
+    if poll_ids:
+        for p in db.execute(select(Poll).where(Poll.message_id.in_(poll_ids))).scalars():
+            polls[p.message_id] = p
+        if polls:
+            for v in db.execute(select(PollVote).where(PollVote.poll_id.in_([p.id for p in polls.values()])).order_by(PollVote.id)).scalars():
+                votes[v.poll_id].append(v)
 
     reply_ids = {m.reply_to_id for m in messages if m.reply_to_id}
     replies: dict[int, Message] = {}
@@ -165,9 +234,92 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
                 "expires_at": iso(m.expires_at),
                 "reactions": [] if deleted else list(reactions.get(m.id, {}).values()),
                 "read_count": readers,
+                "request": None if deleted or not m.request_kind else request_dict(m, decisions.get(m.id, []), members, names, viewer),
+                "poll": poll_dict(polls[m.id], votes.get(polls[m.id].id, []), names, viewer, m) if m.id in polls and not deleted else None,
+                "scheduled_at": iso(m.scheduled_at),
             }
         )
     return out
+
+
+def poll_dict(p: Poll, votes: list[PollVote], names: dict, viewer: User, m: Message) -> dict:
+    try:
+        options = json.loads(decrypt_text(p.options_enc) or "[]")
+    except ValueError:
+        options = []
+    counts = [0] * len(options)
+    voters: list[list[dict]] = [[] for _ in options]
+    people = set()
+    mine = []
+    for v in votes:
+        if 0 <= v.option < len(options):
+            counts[v.option] += 1
+            people.add(v.user_id)
+            if v.user_id == viewer.id:
+                mine.append(v.option)
+            if not p.anonymous and v.user_id in names:
+                u = names[v.user_id]
+                voters[v.option].append({"id": u.id, "display_name": u.display_name, "avatar": u.avatar})
+    return {
+        "options": [{"text": t, "count": c, "voters": voters[i]} for i, (t, c) in enumerate(zip(options, counts))],
+        "total_voters": len(people),
+        "my_votes": mine,
+        "multiple": p.multiple,
+        "anonymous": p.anonymous,
+        "closed": p.closed,
+        "can_close": viewer.id == m.sender_id and not p.closed,
+    }
+
+
+def request_dict(m: Message, decisions: list[MessageDecision], members: list[ChatMember], names: dict, viewer: User) -> dict:
+    """Состояние «визы»: кто должен отметиться, кто уже отметился, итоговый статус."""
+    if m.request_kind == "task":
+        required = [m.request_assignee_id] if m.request_assignee_id else []
+    else:
+        required = [cm.user_id for cm in members if cm.user_id != m.sender_id]
+    by_user = {d.user_id: d for d in decisions}
+    items = []
+    for d in decisions:
+        u = names.get(d.user_id)
+        items.append(
+            {
+                "user_id": d.user_id,
+                "display_name": u.display_name if u else "Бывший участник",
+                "avatar": u.avatar if u else None,
+                "decision": d.decision,
+                "comment": d.comment,
+                "decided_at": iso(d.decided_at),
+            }
+        )
+    waiting = [
+        {"user_id": uid, "display_name": names[uid].display_name, "avatar": names[uid].avatar}
+        for uid in required
+        if uid not in by_user and uid in names
+    ]
+    rejected = any(d.decision == "rejected" for d in decisions)
+    done = not waiting
+    if m.request_kind == "approve":
+        status = "rejected" if rejected else ("approved" if done else "pending")
+    else:
+        status = "done" if done and required else "pending"
+    overdue = bool(status == "pending" and m.request_deadline and m.request_deadline < utcnow())
+    mine = by_user.get(viewer.id)
+    return {
+        "kind": m.request_kind,
+        "deadline": iso(m.request_deadline),
+        "status": status,
+        "overdue": overdue,
+        "required": len(required),
+        "decisions": items,
+        "waiting": waiting,
+        "my_decision": mine.decision if mine else None,
+        "assignee": (
+            {"id": m.request_assignee_id, "display_name": names[m.request_assignee_id].display_name, "avatar": names[m.request_assignee_id].avatar}
+            if m.request_kind == "task" and m.request_assignee_id in names
+            else None
+        ),
+        "can_decide": viewer.id in required and mine is None and status == "pending",
+    }
 
 
 def load_messages_query():
@@ -279,7 +431,8 @@ def summarize_chats(db: Session, user: User, chat_ids: list[str] | None = None) 
                 "my_role": me.role,
                 "ttl_seconds": chat.ttl_seconds,
                 "only_admins_post": chat.only_admins_post,
-                "can_post": chat.type == "direct" or not chat.only_admins_post or me.role in ("owner", "admin"),
+                "can_post": chat.type == "direct" or (not chat.only_admins_post and chat.type != "channel") or me.role in ("owner", "admin"),
+                "auto_join": bool(chat.auto_join),
                 "typing": typing,
                 "pinned_message_id": chat.pinned_message_id,
                 "last_activity_at": iso(chat.last_activity_at),
