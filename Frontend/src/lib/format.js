@@ -1,0 +1,122 @@
+const pad = (n) => String(n).padStart(2, '0')
+
+export const toDate = (value) => (value ? new Date(value) : null)
+
+export const timeHM = (value) => {
+  const d = toDate(value)
+  return d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : ''
+}
+
+const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
+
+const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
+const WEEKDAYS = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
+
+// Время в списке чатов: сегодня — часы, на неделе — день недели, иначе дата.
+export const listTime = (value) => {
+  const d = toDate(value)
+  if (!d) return ''
+  const now = new Date()
+  if (sameDay(d, now)) return timeHM(d)
+  const diff = (now - d) / 86400000
+  if (diff < 6) return WEEKDAYS[d.getDay()]
+  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}${d.getFullYear() !== now.getFullYear() ? `.${String(d.getFullYear()).slice(2)}` : ''}`
+}
+
+export const dayLabel = (value) => {
+  const d = toDate(value)
+  const now = new Date()
+  if (sameDay(d, now)) return 'Сегодня'
+  const y = new Date(now)
+  y.setDate(now.getDate() - 1)
+  if (sameDay(d, y)) return 'Вчера'
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''}`
+}
+
+export const isSameDay = (a, b) => sameDay(toDate(a), toDate(b))
+
+export const lastSeen = (user) => {
+  if (!user) return ''
+  if (user.online) return 'в сети'
+  if (user.last_seen_hidden || !user.last_seen_at) return 'был(а) недавно'
+  const d = toDate(user.last_seen_at)
+  const mins = Math.floor((Date.now() - d) / 60000)
+  if (mins < 1) return 'был(а) только что'
+  if (mins < 60) return `был(а) ${mins} мин. назад`
+  if (sameDay(d, new Date())) return `был(а) в ${timeHM(d)}`
+  return `был(а) ${dayLabel(d).toLowerCase()} в ${timeHM(d)}`
+}
+
+export const fileSize = (bytes) => {
+  if (!bytes && bytes !== 0) return ''
+  if (bytes < 1024) return `${bytes} Б`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} КБ`
+  return `${(bytes / 1024 / 1024).toFixed(1)} МБ`
+}
+
+export const initials = (name = '') =>
+  name
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase() || '?'
+
+// Стабильный цвет аватара по id — как в Telegram.
+const AVATAR_COLORS = ['#e17076', '#7bc862', '#e5a64e', '#65aadd', '#a695e7', '#ee7aae', '#6ec9cb', '#faa774']
+export const avatarColor = (id = '') => {
+  // FNV-1a: равномерно распределяет даже похожие UUID.
+  let h = 2166136261
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619) >>> 0
+  return AVATAR_COLORS[h % AVATAR_COLORS.length]
+}
+
+export const ttlOptions = [
+  { value: 0, label: 'Выключено' },
+  { value: 30, label: '30 секунд' },
+  { value: 300, label: '5 минут' },
+  { value: 3600, label: '1 час' },
+  { value: 86400, label: '1 день' },
+  { value: 604800, label: '1 неделя' },
+]
+
+export const ttlShort = (s) => {
+  if (!s) return ''
+  if (s < 60) return `${s}с`
+  if (s < 3600) return `${Math.round(s / 60)}м`
+  if (s < 86400) return `${Math.round(s / 3600)}ч`
+  return `${Math.round(s / 86400)}д`
+}
+
+export const plural = (n, one, few, many) => {
+  const mod10 = n % 10
+  const mod100 = n % 100
+  if (mod10 === 1 && mod100 !== 11) return one
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return few
+  return many
+}
+
+export const membersLabel = (n) => `${n} ${plural(n, 'участник', 'участника', 'участников')}`
+
+// Сжатие изображения для аватарки → data URL (≤ ~300 КБ).
+export const imageToDataUrl = (file, size = 320) =>
+  new Promise((resolve, reject) => {
+    const img = new Image()
+    const url = URL.createObjectURL(file)
+    img.onload = () => {
+      // Квадратная обрезка по центру и уменьшение до size×size.
+      const side = Math.min(img.width, img.height)
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = Math.min(size, side)
+      canvas.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, canvas.width, canvas.height)
+      URL.revokeObjectURL(url)
+      resolve(canvas.toDataURL('image/jpeg', 0.85))
+    }
+    img.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error('Не удалось прочитать изображение'))
+    }
+    img.src = url
+  })

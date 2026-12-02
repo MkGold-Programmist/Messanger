@@ -1,0 +1,177 @@
+"""Входные модели запросов (валидация)."""
+from __future__ import annotations
+
+import re
+
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, Field, field_validator
+
+USERNAME_RE = re.compile(r"^[a-zA-Z0-9_.]{3,32}$")
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+MAX_AVATAR_CHARS = 400_000  # ≈ 300 КБ картинки в base64
+
+
+def _check_avatar(value: str | None) -> str | None:
+    if value in (None, ""):
+        return value
+    if not value.startswith("data:image/"):
+        raise ValueError("Аватар должен быть изображением")
+    if len(value) > MAX_AVATAR_CHARS:
+        raise ValueError("Аватар слишком большой (максимум ~300 КБ)")
+    return value
+
+
+Avatar = Annotated[str | None, AfterValidator(_check_avatar)]
+
+
+class RegisterIn(BaseModel):
+    username: str
+    email: str
+    password: str = Field(min_length=8, max_length=128)
+    display_name: str = Field(min_length=1, max_length=64)
+    invite_code: str | None = None
+    workspace_name: str | None = Field(default=None, max_length=120)
+    setup_code: str | None = None
+
+    @field_validator("username")
+    @classmethod
+    def _username(cls, v: str) -> str:
+        v = v.strip().lstrip("@")
+        if not USERNAME_RE.match(v):
+            raise ValueError("Имя пользователя: 3–32 символа, латиница, цифры, «_» и «.»")
+        return v.lower()
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        v = v.strip().lower()
+        if not EMAIL_RE.match(v):
+            raise ValueError("Некорректный email")
+        return v
+
+    @field_validator("display_name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Укажите имя")
+        return v
+
+
+class LoginIn(BaseModel):
+    login: str = Field(min_length=1, max_length=255)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class ProfileUpdate(BaseModel):
+    display_name: str | None = Field(default=None, min_length=1, max_length=64)
+    username: str | None = None
+    email: str | None = None
+    position: str | None = Field(default=None, max_length=80)
+    department: str | None = Field(default=None, max_length=80)
+    bio: str | None = Field(default=None, max_length=300)
+    status_text: str | None = Field(default=None, max_length=80)
+    status_emoji: str | None = Field(default=None, max_length=16)
+    avatar: Avatar = None
+    theme: str | None = Field(default=None, pattern="^(light|dark|system)$")
+    accent: str | None = Field(default=None, max_length=16)
+    wallpaper: str | None = Field(default=None, max_length=32)
+    show_last_seen: bool | None = None
+
+    @field_validator("username")
+    @classmethod
+    def _username(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        v = v.strip().lstrip("@")
+        if not USERNAME_RE.match(v):
+            raise ValueError("Имя пользователя: 3–32 символа, латиница, цифры, «_» и «.»")
+        return v.lower()
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        v = v.strip().lower()
+        if not EMAIL_RE.match(v):
+            raise ValueError("Некорректный email")
+        return v
+
+
+class DirectChatIn(BaseModel):
+    user_id: str
+
+
+class GroupChatIn(BaseModel):
+    title: str = Field(min_length=1, max_length=80)
+    description: str | None = Field(default=None, max_length=300)
+    avatar: Avatar = None
+    member_ids: list[str] = Field(default_factory=list, max_length=500)
+
+
+class ChatUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=80)
+    description: str | None = Field(default=None, max_length=300)
+    avatar: Avatar = None
+    ttl_seconds: int | None = Field(default=None, ge=0, le=60 * 60 * 24 * 30)
+    only_admins_post: bool | None = None
+
+
+class ChatPrefs(BaseModel):
+    is_pinned: bool | None = None
+    is_muted: bool | None = None
+    is_archived: bool | None = None
+
+
+class MembersIn(BaseModel):
+    user_ids: list[str] = Field(min_length=1, max_length=500)
+
+
+class MemberRoleIn(BaseModel):
+    role: str = Field(pattern="^(admin|member)$")
+
+
+class ReadIn(BaseModel):
+    message_id: int = Field(ge=0)
+
+
+class PinIn(BaseModel):
+    message_id: int | None = None
+
+
+class MessageIn(BaseModel):
+    text: str | None = Field(default=None, max_length=8000)
+    file_id: str | None = None
+    reply_to_id: int | None = None
+    forward_message_id: int | None = None
+    is_confidential: bool = False
+
+
+class MessageEdit(BaseModel):
+    text: str = Field(min_length=1, max_length=8000)
+
+
+class ReactionIn(BaseModel):
+    emoji: str = Field(min_length=1, max_length=16)
+
+
+class AdminUserUpdate(BaseModel):
+    role: str | None = Field(default=None, pattern="^(admin|member)$")
+    is_active: bool | None = None
+    position: str | None = Field(default=None, max_length=80)
+    department: str | None = Field(default=None, max_length=80)
+
+
+class WorkspaceUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    registration_open: bool | None = None
+    secure_mode: bool | None = None
+    allow_copy: bool | None = None
+    allowed_email_domain: str | None = Field(default=None, max_length=120)

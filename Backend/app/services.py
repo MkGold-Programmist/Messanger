@@ -1,0 +1,318 @@
+"""Сериализация моделей в JSON и общая бизнес-логика."""
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import datetime, timedelta
+
+from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy.orm import Session, selectinload
+
+from .config import settings
+from .models import Chat, ChatMember, Message, Reaction, StoredFile, User, Workspace, utcnow
+from .security import decrypt_text, encrypt_text, sign_file_link
+
+
+def iso(dt: datetime | None) -> str | None:
+    return dt.isoformat() if dt else None
+
+
+def is_online(user: User) -> bool:
+    return bool(user.last_seen_at and utcnow() - user.last_seen_at < timedelta(seconds=settings.online_window_seconds))
+
+
+def public_user(user: User | None) -> dict | None:
+    if user is None:
+        return None
+    online = is_online(user)
+    return {
+        "id": user.id,
+        "username": user.username,
+        "display_name": user.display_name,
+        "avatar": user.avatar,
+        "role": user.role,
+        "position": user.position,
+        "department": user.department,
+        "bio": user.bio,
+        "status_text": user.status_text,
+        "status_emoji": user.status_emoji,
+        "is_active": user.is_active,
+        "online": online if user.show_last_seen else None,
+        "last_seen_at": iso(user.last_seen_at) if user.show_last_seen else None,
+        "last_seen_hidden": not user.show_last_seen,
+    }
+
+
+def me_user(user: User) -> dict:
+    data = public_user(user) or {}
+    data.update(
+        email=user.email,
+        theme=user.theme,
+        accent=user.accent,
+        wallpaper=user.wallpaper,
+        show_last_seen=user.show_last_seen,
+        online=True,
+        created_at=iso(user.created_at),
+    )
+    return data
+
+
+def workspace_dict(ws: Workspace, user: User | None = None) -> dict:
+    data = {
+        "name": ws.name,
+        "secure_mode": ws.secure_mode,
+        "allow_copy": ws.allow_copy,
+        "registration_open": ws.registration_open,
+        "allowed_email_domain": ws.allowed_email_domain,
+    }
+    if user is not None and user.role in ("owner", "admin"):
+        data["invite_code"] = ws.invite_code
+    return data
+
+
+def file_dict(f: StoredFile | None, viewer_id: str) -> dict | None:
+    if f is None:
+        return None
+    return {"id": f.id, "name": f.name, "mime": f.mime, "size": f.size, "url": sign_file_link(f.id, viewer_id)}
+
+
+# ---------- сообщения ----------
+
+def purge_expired(db: Session) -> None:
+    """Самоуничтожение: окончательно удаляем истёкшие сообщения и их файлы."""
+    now = utcnow()
+    expired = db.execute(select(Message.id, Message.file_id).where(Message.expires_at.is_not(None), Message.expires_at <= now)).all()
+    if not expired:
+        return
+    ids = [row[0] for row in expired]
+    file_ids = [row[1] for row in expired if row[1]]
+    db.execute(delete(Message).where(Message.id.in_(ids)))
+    if file_ids:
+        db.execute(delete(StoredFile).where(StoredFile.id.in_(file_ids)))
+    db.commit()
+
+
+def alive_filter(now: datetime | None = None):
+    now = now or utcnow()
+    return or_(Message.expires_at.is_(None), Message.expires_at > now)
+
+
+def preview_text(msg: Message) -> str:
+    if msg.deleted_at:
+        return "Сообщение удалено"
+    if msg.is_confidential:
+        return "🔒 Конфиденциальное сообщение"
+    text = decrypt_text(msg.text_enc) or ""
+    if msg.file is not None:
+        icon = "🖼" if msg.file.mime.startswith("image/") else "📎"
+        return f"{icon} {text or msg.file.name}"
+    return text
+
+
+def serialize_messages(db: Session, messages: list[Message], viewer: User, members: list[ChatMember]) -> list[dict]:
+    if not messages:
+        return []
+    ids = [m.id for m in messages]
+
+    reactions: dict[int, dict[str, dict]] = defaultdict(dict)
+    for r in db.execute(select(Reaction).where(Reaction.message_id.in_(ids)).order_by(Reaction.id)).scalars():
+        bucket = reactions[r.message_id].setdefault(r.emoji, {"emoji": r.emoji, "count": 0, "mine": False, "user_ids": []})
+        bucket["count"] += 1
+        bucket["user_ids"].append(r.user_id)
+        if r.user_id == viewer.id:
+            bucket["mine"] = True
+
+    reply_ids = {m.reply_to_id for m in messages if m.reply_to_id}
+    replies: dict[int, Message] = {}
+    if reply_ids:
+        for r in db.execute(
+            select(Message).options(selectinload(Message.sender), selectinload(Message.file)).where(Message.id.in_(reply_ids))
+        ).scalars():
+            replies[r.id] = r
+
+    out = []
+    for m in messages:
+        deleted = m.deleted_at is not None
+        readers = 0
+        if m.sender_id:
+            readers = sum(1 for cm in members if cm.user_id != m.sender_id and cm.last_read_id >= m.id)
+        reply = None
+        if m.reply_to_id:
+            r = replies.get(m.reply_to_id)
+            reply = {
+                "id": m.reply_to_id,
+                "sender_name": (r.sender.display_name if r and r.sender else "Сообщение"),
+                "text": preview_text(r) if r else "Сообщение удалено",
+            }
+        out.append(
+            {
+                "id": m.id,
+                "chat_id": m.chat_id,
+                "kind": m.kind,
+                "sender": (
+                    {"id": m.sender.id, "display_name": m.sender.display_name, "avatar": m.sender.avatar, "username": m.sender.username}
+                    if m.sender
+                    else None
+                ),
+                "text": None if deleted else decrypt_text(m.text_enc),
+                "file": None if deleted else file_dict(m.file, viewer.id),
+                "reply_to": reply,
+                "forwarded_from": m.forwarded_from,
+                "is_confidential": m.is_confidential,
+                "created_at": iso(m.created_at),
+                "updated_at": iso(m.updated_at),
+                "edited_at": iso(m.edited_at),
+                "deleted": deleted,
+                "expires_at": iso(m.expires_at),
+                "reactions": [] if deleted else list(reactions.get(m.id, {}).values()),
+                "read_count": readers,
+            }
+        )
+    return out
+
+
+def load_messages_query():
+    return select(Message).options(selectinload(Message.sender), selectinload(Message.file))
+
+
+def add_system_message(db: Session, chat: Chat, text: str) -> Message:
+    now = utcnow()
+    msg = Message(chat_id=chat.id, sender_id=None, kind="system", text_enc=encrypt_text(text), created_at=now, updated_at=now)
+    chat.last_activity_at = now
+    db.add(msg)
+    return msg
+
+
+# ---------- чаты ----------
+
+def chat_members(db: Session, chat_ids: list[str]) -> dict[str, list[ChatMember]]:
+    result: dict[str, list[ChatMember]] = defaultdict(list)
+    if not chat_ids:
+        return result
+    rows = db.execute(
+        select(ChatMember).options(selectinload(ChatMember.user)).where(ChatMember.chat_id.in_(chat_ids))
+    ).scalars()
+    for cm in rows:
+        result[cm.chat_id].append(cm)
+    return result
+
+
+def summarize_chats(db: Session, user: User, chat_ids: list[str] | None = None) -> list[dict]:
+    now = utcnow()
+    q = select(Chat, ChatMember).join(ChatMember, ChatMember.chat_id == Chat.id).where(ChatMember.user_id == user.id)
+    if chat_ids is not None:
+        q = q.where(Chat.id.in_(chat_ids))
+    rows = db.execute(q).all()
+    if not rows:
+        return []
+    ids = [c.id for c, _ in rows]
+    members = chat_members(db, ids)
+
+    last_ids = dict(
+        db.execute(
+            select(Message.chat_id, func.max(Message.id)).where(Message.chat_id.in_(ids), alive_filter(now)).group_by(Message.chat_id)
+        ).all()
+    )
+    last_msgs: dict[str, Message] = {}
+    if last_ids:
+        for m in db.execute(load_messages_query().where(Message.id.in_(list(last_ids.values())))).scalars():
+            last_msgs[m.chat_id] = m
+
+    unread = dict(
+        db.execute(
+            select(Message.chat_id, func.count(Message.id))
+            .join(ChatMember, and_(ChatMember.chat_id == Message.chat_id, ChatMember.user_id == user.id))
+            .where(
+                Message.chat_id.in_(ids),
+                Message.id > ChatMember.last_read_id,
+                or_(Message.sender_id.is_(None), Message.sender_id != user.id),
+                Message.kind != "system",
+                Message.deleted_at.is_(None),
+                alive_filter(now),
+            )
+            .group_by(Message.chat_id)
+        ).all()
+    )
+
+    result = []
+    for chat, me in rows:
+        mems = members.get(chat.id, [])
+        peer = None
+        if chat.type == "direct":
+            others = [cm.user for cm in mems if cm.user_id != user.id]
+            peer = others[0] if others else user  # «Избранное» — чат с самим собой
+        typing = [
+            cm.user.display_name
+            for cm in mems
+            if cm.user_id != user.id and cm.typing_until and cm.typing_until > now
+        ]
+        last = last_msgs.get(chat.id)
+        last_dict = None
+        if last is not None:
+            others_read = [cm.last_read_id for cm in mems if cm.user_id != last.sender_id]
+            last_dict = {
+                "id": last.id,
+                "text": preview_text(last),
+                "kind": last.kind,
+                "sender_id": last.sender_id,
+                "sender_name": last.sender.display_name if last.sender else None,
+                "created_at": iso(last.created_at),
+                "is_read": bool(others_read) and max(others_read) >= last.id,
+            }
+        is_saved = chat.type == "direct" and peer is not None and peer.id == user.id
+        result.append(
+            {
+                "id": chat.id,
+                "type": chat.type,
+                "is_saved": is_saved,
+                "title": ("Избранное" if is_saved else peer.display_name) if chat.type == "direct" else chat.title,
+                "description": chat.description,
+                "avatar": (peer.avatar if peer and not is_saved else None) if chat.type == "direct" else chat.avatar,
+                "peer": public_user(peer) if peer and not is_saved else None,
+                "members_count": len(mems),
+                "online_count": sum(1 for cm in mems if is_online(cm.user) and cm.user.show_last_seen),
+                "last_message": last_dict,
+                "unread_count": int(unread.get(chat.id, 0)),
+                "last_read_id": me.last_read_id,
+                "is_pinned": me.is_pinned,
+                "is_muted": me.is_muted,
+                "is_archived": me.is_archived,
+                "my_role": me.role,
+                "ttl_seconds": chat.ttl_seconds,
+                "only_admins_post": chat.only_admins_post,
+                "can_post": chat.type == "direct" or not chat.only_admins_post or me.role in ("owner", "admin"),
+                "typing": typing,
+                "pinned_message_id": chat.pinned_message_id,
+                "last_activity_at": iso(chat.last_activity_at),
+                "created_at": iso(chat.created_at),
+            }
+        )
+    result.sort(key=lambda c: (not c["is_pinned"], -(datetime.fromisoformat(c["last_activity_at"]).timestamp())))
+    return result
+
+
+def chat_details(db: Session, chat: Chat, viewer: User) -> dict:
+    summary = summarize_chats(db, viewer, [chat.id])[0]
+    members = chat_members(db, [chat.id]).get(chat.id, [])
+    role_order = {"owner": 0, "admin": 1, "member": 2}
+    summary["members"] = sorted(
+        (
+            {**public_user(cm.user), "chat_role": cm.role, "last_read_id": cm.last_read_id}
+            for cm in members
+        ),
+        key=lambda u: (role_order.get(u["chat_role"], 3), not u["online"], u["display_name"].lower()),
+    )
+    pinned = None
+    if chat.pinned_message_id:
+        msg = db.execute(load_messages_query().where(Message.id == chat.pinned_message_id, Message.chat_id == chat.id, alive_filter())).scalar_one_or_none()
+        if msg and not msg.deleted_at:
+            pinned = {"id": msg.id, "text": preview_text(msg), "sender_name": msg.sender.display_name if msg.sender else None}
+    summary["pinned"] = pinned
+    # Медиа и файлы чата — для вкладки «Файлы» в профиле чата.
+    files = db.execute(
+        load_messages_query()
+        .where(Message.chat_id == chat.id, Message.file_id.is_not(None), Message.deleted_at.is_(None), Message.is_confidential.is_(False), alive_filter())
+        .order_by(Message.id.desc())
+        .limit(60)
+    ).scalars()
+    summary["files"] = [{**file_dict(m.file, viewer.id), "message_id": m.id, "created_at": iso(m.created_at)} for m in files if m.file]
+    return summary

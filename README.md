@@ -1,17 +1,45 @@
-# React + Vite
+# Bastion — закрытый мессенджер для компаний
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Мессенджер в духе Telegram для компаний, которым нельзя допустить утечку: переписка хранится на сервере компании в зашифрованном виде, доступ — только по приглашению.
 
-Currently, two official plugins are available:
+```
+Messanger/
+├── Backend/    FastAPI + SQLAlchemy (Postgres/SQLite) — деплоится на Vercel отдельно
+└── Frontend/   React 19 + Vite + Tailwind 4 — деплоится на Vercel отдельно
+```
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Возможности
 
-## React Compiler
+- **Личные чаты, группы и «Избранное»** — как в Telegram: ответы, редактирование, удаление, пересылка, реакции, закрепление, папки чатов (все / непрочитанные / личные / группы / архив), черновики, свайп для ответа на телефоне, перетаскивание файлов.
+- **Статусы и прочтения** — «в сети» / «был(а) …», «печатает…», ✓ отправлено / ✓✓ прочитано, список «кто прочитал» в группах, рабочие статусы («На встрече», «В командировке»…).
+- **Светлая, тёмная и системная тема**, 6 акцентных цветов, 4 фона чата, мобильная раскладка с нижней панелью.
+- **Справочник сотрудников** с группировкой по отделам.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+### Защита данных
 
-## Expanding the ESLint configuration
+1. **Шифрование в базе.** Тексты сообщений и файлы хранятся зашифрованными (Fernet/AES). Дамп базы без ключа бесполезен.
+2. **Вход только по приглашению.** Без кода компании не зарегистрироваться; можно ограничить корпоративным доменом почты и совсем закрыть регистрацию.
+3. **След утечки (защитный режим).** На каждом экране — едва заметный водяной знак с именем, логином и датой зрителя. Утёк скриншот — сразу видно, с чьего экрана. При потере фокуса окна (запись экрана, переключение) переписка размывается, PrintScreen очищает буфер, копирование чужих сообщений запрещено.
+4. **Сообщения «Только для глаз».** Приходят запечатанными, открываются по нажатию и через 20 секунд закрываются снова, их нельзя переслать или скопировать. Отправитель видит, **кто и когда их открыл**, а событие попадает в журнал аудита.
+5. **Автоудаление.** Таймер на чат (30 с … 1 неделя): сообщения и их файлы окончательно удаляются из базы.
+6. **Центр безопасности для админов.** Статистика, блокировка сотрудников (сеансы завершаются мгновенно), принудительный выход, смена кода приглашения и журнал событий (входы, неудачные попытки, открытие конфиденциального, пересылка, удаления модераторами) с IP-адресами.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
-# Messanger
+## Быстрый старт (локально)
+
+```bash
+# терминал 1 — API
+cd Backend && pip install -r requirements-dev.txt && uvicorn app.main:app --reload --port 8000
+```
+
+```bash
+# терминал 2 — интерфейс (проксирует /api на localhost:8000)
+cd Frontend && npm install && npm run dev
+```
+
+Откройте http://localhost:5173. Первый зарегистрировавшийся создаёт компанию и становится владельцем; остальные входят по коду приглашения из раздела «Защита».
+
+## Деплой на Vercel (два проекта из одного репозитория)
+
+1. **Backend**: новый проект Vercel → Root Directory `Backend` → переменные `DATABASE_URL`, `SECRET_KEY`, `ENCRYPTION_KEY`, `CORS_ORIGINS`, `SETUP_CODE`. Подробности — в [Backend/README.md](Backend/README.md).
+2. **Frontend**: новый проект Vercel → Root Directory `Frontend`, Framework Vite → переменная `VITE_API_URL=https://<ваш-backend>.vercel.app`.
+3. В `CORS_ORIGINS` бэкенда укажите адрес фронтенда и передеплойте бэкенд.

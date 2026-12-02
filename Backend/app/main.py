@@ -1,0 +1,59 @@
+"""Bastion — корпоративный мессенджер. FastAPI-бэкенд."""
+from __future__ import annotations
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from .config import settings
+from .routers import admin, auth, chats, files, messages, users
+
+app = FastAPI(
+    title="Bastion Messenger API",
+    version="2.0.0",
+    description="Закрытый мессенджер для компаний: личные чаты, группы, шифрование данных в базе, журнал аудита.",
+    docs_url="/api/docs",
+    redoc_url=None,
+    openapi_url="/api/openapi.json",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=False,  # авторизация через Bearer-токен, cookies не используются
+    allow_methods=["*"],
+    allow_headers=["*"],
+    max_age=600,
+)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    if request.url.path.startswith("/api/") and not request.url.path.startswith("/api/files/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_handler(_: Request, exc: RequestValidationError):
+    # Отдаём понятное сообщение для интерфейса вместо сырого списка ошибок.
+    first = exc.errors()[0] if exc.errors() else {}
+    msg = str(first.get("msg", "Некорректные данные")).removeprefix("Value error, ")
+    field = ".".join(str(p) for p in first.get("loc", [])[1:])
+    return JSONResponse(status_code=422, content={"detail": msg, "field": field})
+
+
+@app.get("/")
+@app.get("/api")
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "service": "bastion-messenger", "version": app.version}
+
+
+for module in (auth, users, chats, messages, files, admin):
+    app.include_router(module.router)

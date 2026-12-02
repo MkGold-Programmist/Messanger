@@ -1,0 +1,526 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { api } from '../../lib/api'
+import { dayLabel, isSameDay, lastSeen, membersLabel, ttlShort } from '../../lib/format'
+import { useApp } from '../../context/AppContext'
+import { useChats } from '../../context/ChatsContext'
+import { Avatar, IconButton, Spinner } from '../ui/kit'
+import Icon from '../ui/Icon'
+import MessageBubble from './MessageBubble'
+import Composer from './Composer'
+import ChatInfo from './ChatInfo'
+import { ContextMenu, ForwardModal, ViewsModal } from './MessageMenus'
+
+const SYNC_MS = 2000
+
+const mergeMessages = (list, incoming) => {
+  if (!incoming.length) return list
+  const map = new Map(list.map((m) => [m.id, m]))
+  for (const m of incoming) map.set(m.id, { ...map.get(m.id), ...m })
+  return [...map.values()].sort((a, b) => (typeof a.id === 'string' ? Infinity : a.id) - (typeof b.id === 'string' ? Infinity : b.id))
+}
+
+const TypingDots = () => (
+  <span className="inline-flex gap-0.5 mr-1 align-middle">
+    <span className="typing-dot w-1 h-1 rounded-full bg-current" />
+    <span className="typing-dot w-1 h-1 rounded-full bg-current" />
+    <span className="typing-dot w-1 h-1 rounded-full bg-current" />
+  </span>
+)
+
+const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
+  const { user, workspace, toast } = useApp()
+  const { chats, patchChat, refresh: refreshChats, setActiveChatId } = useChats()
+  const navigate = useNavigate()
+  const summary = chats.find((c) => c.id === chatId)
+
+  const [details, setDetails] = useState(null)
+  const [messages, setMessages] = useState([])
+  const [hasMore, setHasMore] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [loadingOlder, setLoadingOlder] = useState(false)
+  const [readState, setReadState] = useState({})
+  const [typing, setTyping] = useState([])
+  const [replyTo, setReplyTo] = useState(null)
+  const [editing, setEditing] = useState(null)
+  const [menu, setMenu] = useState(null)
+  const [viewsFor, setViewsFor] = useState(null)
+  const [forwarding, setForwarding] = useState(null)
+  const [infoOpen, setInfoOpen] = useState(false)
+  const [attachFile, setAttachFile] = useState(null)
+  const [dragOver, setDragOver] = useState(false)
+  const [highlight, setHighlight] = useState(null)
+  const [atBottom, setAtBottom] = useState(true)
+  const [now, setNow] = useState(() => Date.now())
+  const [unreadFrom, setUnreadFrom] = useState(null)
+
+  const scrollRef = useRef(null)
+  const syncRef = useRef(null)
+  const stickRef = useRef(true)
+  const prevHeight = useRef(null)
+  const readRef = useRef(0)
+
+  const chat = details ? { ...details, ...summary } : summary
+  const isGroup = chat?.type === 'group'
+  const secure = !!workspace?.secure_mode && !workspace?.allow_copy
+
+  const membersById = useMemo(() => Object.fromEntries((details?.members || []).map((m) => [m.id, m])), [details?.members])
+
+  const loadDetails = useCallback(() => api.get(`/api/chats/${chatId}`).then(setDetails).catch(() => {}), [chatId, setDetails])
+
+  const markRead = useCallback(
+    (list) => {
+      const lastId = [...list].reverse().find((m) => typeof m.id === 'number')?.id
+      if (!lastId || lastId <= readRef.current || document.hidden) return
+      readRef.current = lastId
+      api.post(`/api/chats/${chatId}/read`, { message_id: lastId }).catch(() => {})
+      patchChat(chatId, { unread_count: 0, last_read_id: lastId })
+    },
+    [chatId, patchChat],
+  )
+
+  // Первичная загрузка чата.
+  useEffect(() => {
+    let alive = true
+    setActiveChatId(chatId)
+    setLoading(true)
+    setMessages([])
+    setDetails(null)
+    setReplyTo(null)
+    setEditing(null)
+    setInfoOpen(false)
+    setAttachFile(null)
+    readRef.current = 0
+    stickRef.current = true
+    const query = jumpTo ? { around_id: jumpTo, limit: 80 } : { limit: 50 }
+    Promise.all([api.get(`/api/chats/${chatId}/messages`, query), api.get(`/api/chats/${chatId}`)])
+      .then(([page, info]) => {
+        if (!alive) return
+        setMessages(page.messages)
+        setHasMore(page.has_more)
+        setDetails(info)
+        setReadState(Object.fromEntries(info.members.map((m) => [m.id, m.last_read_id])))
+        syncRef.current = page.server_time
+        const myRead = info.members.find((m) => m.id === user.id)?.last_read_id ?? 0
+        setUnreadFrom(page.messages.find((m) => m.id > myRead && m.sender && m.sender.id !== user.id)?.id ?? null)
+        if (jumpTo) {
+          stickRef.current = false
+          setHighlight(jumpTo)
+          onJumpDone?.()
+        }
+        markRead(page.messages)
+      })
+      .catch((e) => {
+        if (!alive) return
+        toast(e.message, 'error')
+        navigate('/', { replace: true })
+      })
+      .finally(() => alive && setLoading(false))
+    return () => {
+      alive = false
+      setActiveChatId(null)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatId])
+
+  // Опрос изменений.
+  useEffect(() => {
+    if (loading) return
+    let alive = true
+    let timer
+    const tick = async () => {
+      try {
+        const upd = await api.get(`/api/chats/${chatId}/updates`, { since: syncRef.current })
+        if (!alive) return
+        syncRef.current = upd.server_time
+        setReadState(upd.read_state)
+        setTyping(upd.typing)
+        if (upd.messages.length) {
+          setMessages((list) => mergeMessages(list, upd.messages))
+          if (stickRef.current) markRead(upd.messages)
+        }
+        if (upd.pinned_message_id !== details?.pinned_message_id) loadDetails()
+      } catch {
+        /* сеть — повторим */
+      }
+      if (alive) timer = setTimeout(tick, document.hidden ? SYNC_MS * 3 : SYNC_MS)
+    }
+    timer = setTimeout(tick, SYNC_MS)
+    return () => {
+      alive = false
+      clearTimeout(timer)
+    }
+  }, [chatId, loading, markRead, loadDetails, details?.pinned_message_id])
+
+  // Часы для самоуничтожающихся сообщений.
+  const hasExpiring = messages.some((m) => m.expires_at)
+  useEffect(() => {
+    if (!hasExpiring) return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [hasExpiring])
+
+  const visible = useMemo(() => messages.filter((m) => !m.expires_at || new Date(m.expires_at).getTime() > now), [messages, now])
+
+  // Прокрутка: держимся низа, при подгрузке истории сохраняем позицию.
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    if (prevHeight.current !== null) {
+      el.scrollTop = el.scrollHeight - prevHeight.current
+      prevHeight.current = null
+    } else if (stickRef.current) {
+      el.scrollTop = el.scrollHeight
+    }
+  }, [visible])
+
+  useEffect(() => {
+    if (!highlight) return
+    const el = document.getElementById(`m-${highlight}`)
+    el?.scrollIntoView({ block: 'center' })
+    const t = setTimeout(() => setHighlight(null), 1700)
+    return () => clearTimeout(t)
+  }, [highlight, loading])
+
+  const loadOlder = async () => {
+    if (loadingOlder || !hasMore) return
+    const first = messages.find((m) => typeof m.id === 'number')
+    if (!first) return
+    setLoadingOlder(true)
+    try {
+      const page = await api.get(`/api/chats/${chatId}/messages`, { before_id: first.id, limit: 50 })
+      prevHeight.current = scrollRef.current.scrollHeight - scrollRef.current.scrollTop
+      setMessages((list) => mergeMessages(list, page.messages))
+      setHasMore(page.has_more)
+    } finally {
+      setLoadingOlder(false)
+    }
+  }
+
+  const onScroll = () => {
+    const el = scrollRef.current
+    const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+    stickRef.current = bottom
+    setAtBottom(bottom)
+    if (bottom) markRead(messages)
+    if (el.scrollTop < 300) loadOlder()
+  }
+
+  const scrollToBottom = () => {
+    stickRef.current = true
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
+    markRead(messages)
+  }
+
+  const jumpToMessage = async (id) => {
+    if (messages.some((m) => m.id === id)) {
+      stickRef.current = false
+      setHighlight(id)
+      return
+    }
+    const page = await api.get(`/api/chats/${chatId}/messages`, { around_id: id, limit: 80 })
+    stickRef.current = false
+    setMessages(page.messages)
+    setHasMore(page.has_more)
+    setHighlight(id)
+  }
+
+  // Переход к сообщению из поиска, когда чат уже открыт.
+  useEffect(() => {
+    if (loading || !jumpTo) return
+    jumpToMessage(jumpTo)
+    onJumpDone?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpTo, loading])
+
+  // ----- действия -----
+  const send = async ({ text, file, confidential }) => {
+    const tempId = `tmp-${Date.now()}`
+    const optimistic = {
+      id: tempId,
+      chat_id: chatId,
+      kind: 'text',
+      pending: true,
+      sender: { id: user.id, display_name: user.display_name, avatar: user.avatar },
+      text: text || null,
+      file: file ? { name: file.name, size: file.size, mime: 'application/x-uploading', url: '' } : null,
+      reply_to: replyTo ? { id: replyTo.id, sender_name: replyTo.sender?.display_name, text: replyTo.text || replyTo.file?.name } : null,
+      is_confidential: confidential,
+      created_at: new Date().toISOString(),
+      reactions: [],
+    }
+    stickRef.current = true
+    setMessages((list) => [...list, optimistic])
+    const reply = replyTo
+    setReplyTo(null)
+    try {
+      let fileId = null
+      if (file) fileId = (await api.upload(file)).id
+      const saved = await api.post(`/api/chats/${chatId}/messages`, { text, file_id: fileId, reply_to_id: reply?.id, is_confidential: confidential })
+      setMessages((list) => mergeMessages(list.filter((m) => m.id !== tempId), [saved]))
+      readRef.current = Math.max(readRef.current, saved.id)
+      patchChat(chatId, {
+        last_message: { id: saved.id, text: confidential ? '🔒 Конфиденциальное сообщение' : text || file?.name, sender_id: user.id, created_at: saved.created_at, is_read: false, kind: 'text' },
+        last_activity_at: saved.created_at,
+      })
+    } catch (e) {
+      setMessages((list) => list.map((m) => (m.id === tempId ? { ...m, pending: false, failed: true } : m)))
+      toast(e.message, 'error')
+    }
+  }
+
+  const saveEdit = async (msg, text) => {
+    setEditing(null)
+    try {
+      const updated = await api.patch(`/api/messages/${msg.id}`, { text })
+      setMessages((list) => mergeMessages(list, [updated]))
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+
+  const react = useCallback(async (msg, emoji) => {
+    if (typeof msg.id !== 'number') return
+    try {
+      const updated = await api.post(`/api/messages/${msg.id}/reactions`, { emoji })
+      setMessages((list) => mergeMessages(list, [updated]))
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }, [toast])
+
+  const remove = async (msg) => {
+    if (!window.confirm('Удалить сообщение у всех участников?')) return
+    try {
+      await api.del(`/api/messages/${msg.id}`)
+      setMessages((list) => list.map((m) => (m.id === msg.id ? { ...m, deleted: true, text: null, file: null, reactions: [] } : m)))
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+
+  const pin = async (msg) => {
+    try {
+      setDetails(await api.post(`/api/chats/${chatId}/pin`, { message_id: msg ? msg.id : null }))
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+
+  const openContext = useCallback((msg, point) => {
+    if (msg.deleted || typeof msg.id !== 'number') return
+    setMenu({ msg, ...point })
+  }, [setMenu])
+
+  const menuActions = (msg) => {
+    const mine = msg.sender?.id === user.id
+    const isModerator = !isGroup || ['owner', 'admin'].includes(chat?.my_role)
+    const list = []
+    if (chat?.can_post) list.push({ label: 'Ответить', icon: 'reply', run: () => { setEditing(null); setReplyTo(msg) } })
+    if (msg.text && (!secure || mine) && !(msg.is_confidential && !mine))
+      list.push({ label: 'Копировать текст', icon: 'copy', run: () => navigator.clipboard?.writeText(msg.text).then(() => toast('Текст скопирован')) })
+    if (mine && msg.text && !msg.forwarded_from) list.push({ label: 'Изменить', icon: 'edit', run: () => { setReplyTo(null); setEditing(msg) } })
+    if (!msg.is_confidential) list.push({ label: 'Переслать', icon: 'forward', run: () => setForwarding(msg) })
+    if (isModerator)
+      list.push(
+        details?.pinned?.id === msg.id
+          ? { label: 'Открепить', icon: 'pin', run: () => pin(null) }
+          : { label: 'Закрепить', icon: 'pin', run: () => pin(msg) },
+      )
+    if (mine && (isGroup || msg.is_confidential)) list.push({ label: 'Кто прочитал', icon: 'eye', run: () => setViewsFor(msg.id) })
+    if (mine || (isGroup && ['owner', 'admin'].includes(chat?.my_role)) || ['owner', 'admin'].includes(user.role))
+      list.push({ label: 'Удалить', icon: 'trash', danger: true, run: () => remove(msg) })
+    return list
+  }
+
+  const readCountFor = (m) => {
+    if (!m.sender) return 0
+    return Object.entries(readState).filter(([uid, rid]) => uid !== m.sender.id && rid >= m.id).length
+  }
+
+  const onDrop = (e) => {
+    e.preventDefault()
+    setDragOver(false)
+    const f = e.dataTransfer.files?.[0]
+    if (f && chat?.can_post) setAttachFile(f)
+  }
+
+  if (!chat) {
+    return (
+      <div className="flex-1 grid place-items-center">
+        <Spinner />
+      </div>
+    )
+  }
+
+  const subtitle = typing.length ? (
+    <span className="text-accent">
+      <TypingDots />
+      {isGroup ? `${typing.map((n) => n.split(' ')[0]).join(', ')} ${typing.length > 1 ? 'печатают' : 'печатает'}` : 'печатает'}
+    </span>
+  ) : chat.is_saved ? (
+    'заметки и файлы для себя'
+  ) : isGroup ? (
+    `${membersLabel(chat.members_count)}${chat.online_count > 1 ? `, ${chat.online_count} в сети` : ''}`
+  ) : (
+    <span className={chat.peer?.online ? 'text-accent' : ''}>{chat.peer?.status_emoji ? `${chat.peer.status_emoji} ` : ''}{chat.peer?.status_text || lastSeen(chat.peer)}</span>
+  )
+
+  const wallpaper = `wallpaper-${user.wallpaper || 'grid'}`
+  const unreadBelow = chat.unread_count
+
+  return (
+    <div className="flex-1 flex min-w-0 h-full">
+      <section
+        className={`flex-1 flex flex-col min-w-0 h-full relative ${wallpaper}`}
+        onDragOver={(e) => { e.preventDefault(); if (chat.can_post) setDragOver(true) }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={onDrop}
+      >
+        {/* Шапка */}
+        <header className="shrink-0 h-14 sm:h-16 flex items-center gap-1 sm:gap-2 px-1.5 sm:px-3 bg-panel border-b border-line safe-top z-10">
+          <IconButton icon="back" label="Назад" onClick={() => navigate('/')} className="md:hidden" />
+          <button type="button" onClick={() => setInfoOpen((v) => !v)} className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer rounded-xl px-1.5 py-1 hover:bg-hover/60">
+            <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={42} online={chat.peer?.online} saved={chat.is_saved} group={isGroup} />
+            <span className="min-w-0">
+              <span className="flex items-center gap-1.5 font-bold truncate">
+                {chat.title}
+                {chat.ttl_seconds > 0 && (
+                  <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-seal bg-seal/12 rounded-full px-1.5 py-0.5">
+                    <Icon name="timer" className="w-3 h-3" />{ttlShort(chat.ttl_seconds)}
+                  </span>
+                )}
+              </span>
+              <span className="block text-[13px] text-muted truncate">{subtitle}</span>
+            </span>
+          </button>
+          <IconButton icon="info" label="Информация о чате" active={infoOpen} onClick={() => setInfoOpen((v) => !v)} />
+        </header>
+
+        {/* Закреплённое */}
+        {details?.pinned && (
+          <button type="button" onClick={() => jumpToMessage(details.pinned.id)} className="shrink-0 flex items-center gap-3 px-4 py-2 bg-panel/95 backdrop-blur border-b border-line text-left cursor-pointer z-10">
+            <span className="w-0.5 self-stretch rounded bg-accent" />
+            <span className="flex-1 min-w-0">
+              <span className="block text-[13px] font-bold text-accent">Закреплённое сообщение</span>
+              <span className="block text-[13px] text-muted truncate">{details.pinned.text}</span>
+            </span>
+            <Icon name="pin" className="w-4 h-4 text-muted rotate-45" />
+          </button>
+        )}
+
+        {/* Лента */}
+        <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto overflow-x-hidden py-3" role="log" aria-live="polite">
+          {loading ? (
+            <div className="h-full grid place-items-center"><Spinner /></div>
+          ) : (
+            <div className="max-w-3xl mx-auto">
+              {loadingOlder && <div className="py-3 grid place-items-center"><Spinner className="w-5 h-5" /></div>}
+              {visible.length === 0 && (
+                <div className="mt-[18vh] mx-auto w-fit max-w-xs text-center px-6 py-5 rounded-2xl bg-black/25 dark:bg-white/8 text-white backdrop-blur-sm">
+                  <Icon name={chat.is_saved ? 'bookmark' : 'lock'} className="w-8 h-8 mx-auto mb-2 opacity-90" />
+                  <p className="font-bold">{chat.is_saved ? 'Избранное' : 'Начните переписку'}</p>
+                  <p className="text-sm opacity-85 mt-1">
+                    {chat.is_saved ? 'Пересылайте сюда важное и храните заметки.' : 'Сообщения хранятся в зашифрованном виде на сервере вашей компании.'}
+                  </p>
+                </div>
+              )}
+              {visible.map((m, i) => {
+                const prev = visible[i - 1]
+                const next = visible[i + 1]
+                const newDay = !prev || !isSameDay(prev.created_at, m.created_at)
+                const sameAuthorPrev = prev && !newDay && prev.kind !== 'system' && prev.sender?.id === m.sender?.id
+                const sameAuthorNext = next && next.kind !== 'system' && next.sender?.id === m.sender?.id && isSameDay(next.created_at, m.created_at)
+                const firstUnread = unreadFrom !== null && m.id === unreadFrom
+                return (
+                  <div key={m.id}>
+                    {newDay && (
+                      <div className="sticky top-1 z-[5] flex justify-center my-2 pointer-events-none">
+                        <span className="px-3 py-1 rounded-full text-[13px] font-semibold bg-black/25 dark:bg-white/10 text-white backdrop-blur-sm">{dayLabel(m.created_at)}</span>
+                      </div>
+                    )}
+                    {firstUnread && (
+                      <div className="my-2 py-1 text-center text-[13px] font-semibold text-accent bg-panel/80">Непрочитанные сообщения</div>
+                    )}
+                    <MessageBubble
+                      msg={m}
+                      mine={m.sender?.id === user.id}
+                      isGroup={isGroup}
+                      showAuthor={!sameAuthorPrev}
+                      showAvatar={!sameAuthorNext}
+                      readCount={readCountFor(m)}
+                      members={membersById}
+                      secure={secure}
+                      highlighted={highlight === m.id}
+                      onContext={openContext}
+                      onReact={react}
+                      onJump={jumpToMessage}
+                      onReply={(msg) => chat.can_post && setReplyTo(msg)}
+                    />
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+        {!atBottom && (
+          <button
+            type="button"
+            onClick={scrollToBottom}
+            className="absolute right-4 bottom-24 w-11 h-11 rounded-full bg-panel border border-line shadow-[var(--shadow)] grid place-items-center text-muted hover:text-fg z-10 cursor-pointer"
+            aria-label="Вниз"
+          >
+            <Icon name="back" className="w-5 h-5 -rotate-90" />
+            {unreadBelow > 0 && (
+              <span className="absolute -top-2 left-1/2 -translate-x-1/2 min-w-5 h-5 px-1.5 rounded-full bg-accent text-accent-fg text-[11px] font-bold grid place-items-center">{unreadBelow}</span>
+            )}
+          </button>
+        )}
+
+        <Composer
+          chatId={chatId}
+          replyTo={replyTo}
+          editing={editing}
+          onCancel={() => { setReplyTo(null); setEditing(null) }}
+          onSend={send}
+          onEdit={saveEdit}
+          onTyping={() => api.post(`/api/chats/${chatId}/typing`).catch(() => {})}
+          attachFile={attachFile}
+          setAttachFile={setAttachFile}
+          disabledReason={chat.can_post ? null : 'Писать в этой группе могут только администраторы'}
+        />
+
+        {dragOver && (
+          <div className="absolute inset-3 z-20 rounded-2xl border-2 border-dashed border-accent bg-accent/10 backdrop-blur-sm grid place-items-center pointer-events-none">
+            <p className="font-bold text-accent flex items-center gap-2"><Icon name="clip" /> Отпустите, чтобы прикрепить файл</p>
+          </div>
+        )}
+      </section>
+
+      {infoOpen && details && (
+        <ChatInfo
+          chat={chat}
+          details={details}
+          onClose={() => setInfoOpen(false)}
+          onChanged={(d) => { setDetails(d); refreshChats() }}
+          onJump={(id) => { setInfoOpen(false); jumpToMessage(id) }}
+        />
+      )}
+
+      {menu && <ContextMenu state={menu} actions={menuActions(menu.msg)} onReact={(e) => react(menu.msg, e)} onClose={() => setMenu(null)} />}
+      <ViewsModal messageId={viewsFor} onClose={() => setViewsFor(null)} />
+      <ForwardModal
+        message={forwarding}
+        onClose={() => setForwarding(null)}
+        onDone={(target) => {
+          setForwarding(null)
+          toast(`Переслано: ${target.title}`)
+          refreshChats()
+        }}
+      />
+    </div>
+  )
+}
+
+export default ChatView

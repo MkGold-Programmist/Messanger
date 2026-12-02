@@ -1,0 +1,285 @@
+import { useCallback, useEffect, useState } from 'react'
+import { api } from '../lib/api'
+import { dayLabel, fileSize, lastSeen, timeHM } from '../lib/format'
+import { useApp } from '../context/AppContext'
+import { Avatar, Button, inputClass, RoleTag, Spinner, Toggle } from '../components/ui/kit'
+import Icon from '../components/ui/Icon'
+
+const ACTIONS = {
+  'auth.login': ['Вход в систему', 'key'],
+  'auth.failed': ['Неудачная попытка входа', 'x'],
+  'auth.locked': ['Учётная запись временно заблокирована', 'lock'],
+  'auth.logout_all': ['Выход на всех устройствах', 'logout'],
+  'auth.password_changed': ['Смена пароля', 'key'],
+  'user.register': ['Регистрация сотрудника', 'user'],
+  'user.email_changed': ['Смена email', 'edit'],
+  'workspace.create': ['Создание компании', 'shield'],
+  'workspace.updated': ['Изменены настройки безопасности', 'settings'],
+  'workspace.invite_rotated': ['Выпущен новый код приглашения', 'refresh'],
+  'admin.user_updated': ['Администратор изменил сотрудника', 'user'],
+  'admin.sessions_revoked': ['Принудительный выход сотрудника', 'logout'],
+  'chat.group_created': ['Создана группа', 'users'],
+  'chat.deleted': ['Удалён чат', 'trash'],
+  'chat.members_added': ['Добавлены участники', 'plus'],
+  'chat.member_removed': ['Исключён участник', 'door'],
+  'message.forwarded': ['Пересылка сообщения', 'forward'],
+  'message.deleted_by_moderator': ['Модератор удалил сообщение', 'trash'],
+  'message.confidential_opened': ['Открыто конфиденциальное сообщение', 'eye'],
+  'file.uploaded': ['Загружен файл', 'file'],
+}
+const RISKY = new Set(['auth.failed', 'auth.locked', 'admin.sessions_revoked', 'message.deleted_by_moderator', 'chat.deleted'])
+
+const Setting = ({ title, text, checked, onChange }) => (
+  <div className="flex items-start gap-4 py-3.5">
+    <div className="flex-1">
+      <p className="font-semibold">{title}</p>
+      <p className="text-sm text-muted mt-0.5">{text}</p>
+    </div>
+    <Toggle checked={checked} onChange={onChange} />
+  </div>
+)
+
+const Admin = () => {
+  const { user, workspace, setWorkspace, toast } = useApp()
+  const [stats, setStats] = useState(null)
+  const [users, setUsers] = useState([])
+  const [audit, setAudit] = useState([])
+  const [filter, setFilter] = useState('')
+  const [domain, setDomain] = useState(workspace?.allowed_email_domain || '')
+  const [name, setName] = useState(workspace?.name || '')
+  const isOwner = user.role === 'owner'
+
+  const load = useCallback(async () => {
+    try {
+      const [s, u] = await Promise.all([api.get('/api/admin/overview'), api.get('/api/admin/users')])
+      setStats(s)
+      setUsers(u)
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }, [toast])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  useEffect(() => {
+    api.get('/api/admin/audit', { limit: 150, action: filter || undefined }).then(setAudit).catch(() => {})
+  }, [filter])
+
+  const updateWs = async (patch, msg = 'Настройки сохранены') => {
+    try {
+      setWorkspace(await api.patch('/api/admin/workspace', patch))
+      toast(msg)
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+
+  const rotate = async () => {
+    if (!window.confirm('Старый код перестанет работать. Выпустить новый?')) return
+    setWorkspace(await api.post('/api/admin/workspace/invite/rotate'))
+    toast('Новый код приглашения выпущен')
+  }
+
+  const inviteLink = `${window.location.origin}/register?invite=${workspace?.invite_code}`
+
+  const updateUser = async (u, patch) => {
+    try {
+      const updated = await api.patch(`/api/admin/users/${u.id}`, patch)
+      setUsers((list) => list.map((x) => (x.id === u.id ? { ...x, ...updated } : x)))
+      toast('Сохранено')
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+
+  const revoke = async (u) => {
+    if (!window.confirm(`Завершить все сеансы ${u.display_name}?`)) return
+    try {
+      await api.post(`/api/admin/users/${u.id}/revoke-sessions`)
+      toast('Сеансы завершены')
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+
+  const STAT_ITEMS = stats && [
+    ['Сотрудников', stats.active_users, `${stats.online} в сети`],
+    ['Сообщений за сутки', stats.messages_today, `всего ${stats.messages}`],
+    ['Групп', stats.groups, `${stats.chats} чатов`],
+    ['Файлов', stats.files, fileSize(stats.storage_bytes)],
+    ['Неудачных входов', stats.failed_logins_24h, 'за 24 часа'],
+  ]
+
+  return (
+    <div className="flex-1 overflow-y-auto bg-bg">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8 safe-top">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="w-11 h-11 rounded-2xl bg-accent/12 text-accent grid place-items-center"><Icon name="shield" className="w-6 h-6" /></div>
+          <div>
+            <h1 className="text-2xl font-extrabold leading-tight">Центр безопасности</h1>
+            <p className="text-sm text-muted">{workspace?.name}</p>
+          </div>
+        </div>
+
+        {!stats ? (
+          <div className="py-16 grid place-items-center"><Spinner /></div>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-5 bg-panel border border-line rounded-2xl divide-x divide-y sm:divide-y-0 divide-line overflow-hidden mb-6">
+              {STAT_ITEMS.map(([label, value, sub]) => (
+                <div key={label} className={`p-4 ${label === 'Неудачных входов' && value > 0 ? 'text-danger' : ''}`}>
+                  <p className="text-[13px] text-muted font-semibold">{label}</p>
+                  <p className="text-2xl font-extrabold mt-1 tabular-nums">{value}</p>
+                  <p className="text-xs text-faint">{sub}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid lg:grid-cols-2 gap-6 mb-6">
+              <section className="bg-panel border border-line rounded-2xl p-5">
+                <h2 className="font-bold mb-1">Приглашение сотрудников</h2>
+                <p className="text-sm text-muted mb-4">Без этого кода зарегистрироваться нельзя. Передавайте его только по внутренним каналам.</p>
+                <div className="flex items-center gap-2 mb-3">
+                  <code className="flex-1 h-12 grid place-items-center rounded-xl bg-raised border border-line text-xl font-extrabold tracking-[0.25em]">{workspace?.invite_code}</code>
+                  <Button variant="soft" className="h-12" onClick={() => navigator.clipboard?.writeText(workspace.invite_code).then(() => toast('Код скопирован'))}>
+                    <Icon name="copy" className="w-4 h-4" />
+                  </Button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="soft" onClick={() => navigator.clipboard?.writeText(inviteLink).then(() => toast('Ссылка скопирована'))}>
+                    <Icon name="forward" className="w-4 h-4" /> Ссылка-приглашение
+                  </Button>
+                  <Button variant="soft" onClick={rotate}><Icon name="refresh" className="w-4 h-4" /> Выпустить новый</Button>
+                </div>
+                <div className="mt-5 space-y-3">
+                  <label className="block">
+                    <span className="block text-[13px] font-semibold text-muted mb-1.5">Название компании</span>
+                    <div className="flex gap-2">
+                      <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
+                      <Button variant="soft" className="h-11" disabled={!name.trim() || name === workspace?.name} onClick={() => updateWs({ name })}>Сохранить</Button>
+                    </div>
+                  </label>
+                  <label className="block">
+                    <span className="block text-[13px] font-semibold text-muted mb-1.5">Разрешённый домен почты</span>
+                    <div className="flex gap-2">
+                      <input className={inputClass} value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="company.ru — пусто: любой" />
+                      <Button variant="soft" className="h-11" disabled={domain === (workspace?.allowed_email_domain || '')} onClick={() => updateWs({ allowed_email_domain: domain })}>Сохранить</Button>
+                    </div>
+                  </label>
+                </div>
+              </section>
+
+              <section className="bg-panel border border-line rounded-2xl px-5 py-2 divide-y divide-line">
+                <Setting
+                  title="Защитный режим"
+                  text="Водяной знак с именем зрителя на каждом экране, скрытие переписки при переключении окна."
+                  checked={workspace?.secure_mode}
+                  onChange={(v) => updateWs({ secure_mode: v })}
+                />
+                <Setting
+                  title="Разрешить копирование текста"
+                  text="Если выключено, в защитном режиме текст чужих сообщений нельзя выделить и скопировать."
+                  checked={workspace?.allow_copy}
+                  onChange={(v) => updateWs({ allow_copy: v })}
+                />
+                <Setting
+                  title="Открытая регистрация по коду"
+                  text="Выключите, когда все сотрудники подключены: новые учётные записи создать будет нельзя."
+                  checked={workspace?.registration_open}
+                  onChange={(v) => updateWs({ registration_open: v })}
+                />
+              </section>
+            </div>
+
+            <section className="bg-panel border border-line rounded-2xl mb-6 overflow-hidden">
+              <h2 className="font-bold px-5 pt-5 pb-3">Сотрудники · {users.length}</h2>
+              <ul className="divide-y divide-line">
+                {users.map((u) => {
+                  const editable = u.id !== user.id && u.role !== 'owner' && (isOwner || u.role === 'member')
+                  return (
+                    <li key={u.id} className={`flex flex-wrap items-center gap-3 px-5 py-3 ${u.is_active ? '' : 'opacity-60'}`}>
+                      <Avatar src={u.avatar} name={u.display_name} id={u.id} size={40} online={u.online} />
+                      <div className="flex-1 min-w-[160px]">
+                        <p className="flex items-center gap-2 font-semibold">
+                          {u.display_name} <RoleTag role={u.role} />
+                          {!u.is_active && <span className="text-[11px] font-bold text-danger">заблокирован</span>}
+                        </p>
+                        <p className="text-[13px] text-muted truncate">@{u.username} · {u.email} · {lastSeen({ ...u, online: u.online, last_seen_hidden: false })}</p>
+                      </div>
+                      {editable && (
+                        <div className="flex items-center gap-1.5">
+                          {isOwner && (
+                            <select
+                              value={u.role}
+                              onChange={(e) => updateUser(u, { role: e.target.value })}
+                              className="h-9 px-2 rounded-lg bg-raised border border-line text-sm font-semibold outline-none cursor-pointer"
+                              aria-label="Роль"
+                            >
+                              <option value="member">Сотрудник</option>
+                              <option value="admin">Администратор</option>
+                            </select>
+                          )}
+                          <Button variant="soft" className="h-9 px-3" onClick={() => revoke(u)} title="Завершить сеансы">
+                            <Icon name="logout" className="w-4 h-4" />
+                          </Button>
+                          <Button variant={u.is_active ? 'danger' : 'soft'} className="h-9 px-3" onClick={() => updateUser(u, { is_active: !u.is_active })}>
+                            {u.is_active ? 'Заблокировать' : 'Разблокировать'}
+                          </Button>
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+
+            <section className="bg-panel border border-line rounded-2xl overflow-hidden mb-10">
+              <div className="flex flex-wrap items-center gap-3 px-5 pt-5 pb-3">
+                <h2 className="font-bold flex-1">Журнал событий</h2>
+                <select value={filter} onChange={(e) => setFilter(e.target.value)} className="h-9 px-2 rounded-lg bg-raised border border-line text-sm font-semibold outline-none cursor-pointer">
+                  <option value="">Все события</option>
+                  <option value="auth">Входы и пароли</option>
+                  <option value="admin">Действия админов</option>
+                  <option value="message">Сообщения</option>
+                  <option value="chat">Чаты</option>
+                  <option value="file">Файлы</option>
+                  <option value="workspace">Настройки компании</option>
+                </select>
+              </div>
+              {audit.length === 0 ? (
+                <p className="px-5 pb-6 text-sm text-muted">Событий нет.</p>
+              ) : (
+                <ul className="divide-y divide-line">
+                  {audit.map((a) => {
+                    const [label, icon] = ACTIONS[a.action] || [a.action, 'activity']
+                    return (
+                      <li key={a.id} className="flex items-start gap-3 px-5 py-3">
+                        <span className={`w-9 h-9 shrink-0 rounded-xl grid place-items-center ${RISKY.has(a.action) ? 'bg-danger/12 text-danger' : 'bg-raised text-muted'}`}>
+                          <Icon name={icon} className="w-[18px] h-[18px]" />
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-semibold">{label}</p>
+                          <p className="text-[13px] text-muted truncate">
+                            {a.actor_name || 'Неизвестный'}{a.target ? ` → ${a.target}` : ''}
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-xs font-semibold tabular-nums">{dayLabel(a.created_at)}, {timeHM(a.created_at)}</p>
+                          {a.ip && <p className="text-xs text-faint tabular-nums">{a.ip}</p>}
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </section>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export default Admin
