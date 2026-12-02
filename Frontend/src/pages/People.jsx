@@ -1,0 +1,120 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { api } from '../lib/api'
+import { lastSeen } from '../lib/format'
+import { useApp } from '../context/AppContext'
+import { useChats } from '../context/ChatsContext'
+import { Avatar, Empty, RoleTag, Spinner } from '../components/ui/kit'
+import Icon from '../components/ui/Icon'
+
+// Справочник сотрудников компании, сгруппированный по отделам.
+const People = () => {
+  const { toast } = useApp()
+  const { upsertChat } = useChats()
+  const navigate = useNavigate()
+  const [q, setQ] = useState('')
+  const [users, setUsers] = useState(null)
+  const [onlyOnline, setOnlyOnline] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    const t = setTimeout(() => {
+      api.get('/api/users', { q, limit: 200 }).then((list) => alive && setUsers(list)).catch((e) => toast(e.message, 'error'))
+    }, 200)
+    return () => {
+      alive = false
+      clearTimeout(t)
+    }
+  }, [q, toast])
+
+  const groups = useMemo(() => {
+    const map = new Map()
+    for (const u of users || []) {
+      if (onlyOnline && !u.online) continue
+      const key = u.department || 'Без отдела'
+      if (!map.has(key)) map.set(key, [])
+      map.get(key).push(u)
+    }
+    return [...map.entries()].sort(([a], [b]) => (a === 'Без отдела') - (b === 'Без отдела') || a.localeCompare(b, 'ru'))
+  }, [users, onlyOnline])
+
+  const write = async (u) => {
+    try {
+      const chat = await api.post('/api/chats/direct', { user_id: u.id })
+      upsertChat(chat)
+      navigate(`/c/${chat.id}`)
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+
+  const onlineCount = (users || []).filter((u) => u.online).length
+
+  return (
+    <div className="flex-1 overflow-y-auto bg-bg">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-5 sm:py-8 safe-top">
+        <h1 className="text-2xl font-extrabold">Сотрудники</h1>
+        <p className="text-sm text-muted mt-1">
+          {users ? `${users.length} коллег, ${onlineCount} сейчас в сети` : 'Загрузка…'}
+        </p>
+        <div className="flex gap-2 mt-5 mb-6">
+          <div className="relative flex-1">
+            <Icon name="search" className="w-[18px] h-[18px] absolute left-3.5 top-1/2 -translate-y-1/2 text-faint" />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Имя, логин, отдел или должность"
+              className="w-full h-11 pl-10 pr-3 rounded-xl bg-panel border border-line outline-none focus:border-accent text-[15px]"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setOnlyOnline((v) => !v)}
+            className={`h-11 px-4 rounded-xl text-sm font-semibold border cursor-pointer transition ${onlyOnline ? 'bg-accent/12 text-accent border-accent/40' : 'bg-panel border-line text-muted hover:text-fg'}`}
+          >
+            В сети
+          </button>
+        </div>
+
+        {!users ? (
+          <div className="py-16 grid place-items-center"><Spinner /></div>
+        ) : groups.length === 0 ? (
+          <Empty icon="users" title="Никого не нашли" text="Пригласите коллег: код приглашения есть в разделе «Защита» у администратора." />
+        ) : (
+          groups.map(([dept, list]) => (
+            <section key={dept} className="mb-6">
+              <h2 className="text-[13px] font-bold text-muted mb-2 px-1">{dept} · {list.length}</h2>
+              <ul className="bg-panel rounded-2xl border border-line divide-y divide-line overflow-hidden">
+                {list.map((u) => (
+                  <li key={u.id} className="flex items-center gap-3 px-3 py-2.5">
+                    <Avatar src={u.avatar} name={u.display_name} id={u.id} size={46} online={u.online} />
+                    <div className="flex-1 min-w-0">
+                      <p className="flex items-center gap-2">
+                        <span className="font-semibold truncate">{u.display_name}</span>
+                        <RoleTag role={u.role} />
+                      </p>
+                      <p className="text-[13px] text-muted truncate">
+                        {u.position ? `${u.position} · ` : ''}
+                        <span className={u.online ? 'text-accent' : ''}>{u.status_text ? `${u.status_emoji || ''} ${u.status_text}` : lastSeen(u)}</span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => write(u)}
+                      className="h-9 px-3.5 rounded-full bg-accent/12 text-accent text-sm font-bold hover:bg-accent hover:text-accent-fg transition cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Icon name="chat" className="w-4 h-4" />
+                      <span className="hidden sm:inline">Написать</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
+        )}
+      </div>
+    </div>
+  )
+}
+
+export default People

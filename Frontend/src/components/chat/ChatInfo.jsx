@@ -1,0 +1,297 @@
+import { useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { absoluteUrl, api } from '../../lib/api'
+import { fileSize, imageToDataUrl, lastSeen, listTime, membersLabel, ttlOptions } from '../../lib/format'
+import { useApp } from '../../context/AppContext'
+import { useChats } from '../../context/ChatsContext'
+import { Avatar, Button, Field, IconButton, inputClass, Modal, RoleTag, Toggle } from '../ui/kit'
+import Icon from '../ui/Icon'
+import UserPicker from './UserPicker'
+
+const Row = ({ icon, label, children, onClick }) => {
+  const Tag = onClick ? 'button' : 'div'
+  return (
+    <Tag type={onClick ? 'button' : undefined} onClick={onClick} className={`w-full flex items-center gap-4 px-4 py-3 text-left ${onClick ? 'hover:bg-hover cursor-pointer' : ''}`}>
+      <Icon name={icon} className="w-[22px] h-[22px] text-muted shrink-0" />
+      <span className="flex-1 min-w-0 text-[15px]">{label}</span>
+      {children}
+    </Tag>
+  )
+}
+
+const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
+  const { user, toast } = useApp()
+  const { patchChat, removeChat } = useChats()
+  const navigate = useNavigate()
+  const [tab, setTab] = useState(chat.type === 'group' ? 'members' : 'files')
+  const [editOpen, setEditOpen] = useState(false)
+  const [addOpen, setAddOpen] = useState(false)
+  const [picked, setPicked] = useState([])
+  const [form, setForm] = useState({ title: details.title || '', description: details.description || '', avatar: details.avatar })
+  const [memberMenu, setMemberMenu] = useState(null)
+  const fileRef = useRef(null)
+
+  const isGroup = chat.type === 'group'
+  const isAdmin = !isGroup || ['owner', 'admin'].includes(details.my_role)
+  const isOwner = details.my_role === 'owner'
+
+  const run = async (fn) => {
+    try {
+      const res = await fn()
+      if (res && res.id) onChanged(res)
+      return res
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+
+  const setPref = async (patch) => {
+    patchChat(chat.id, patch)
+    await run(() => api.patch(`/api/chats/${chat.id}/prefs`, patch))
+  }
+
+  const leave = async () => {
+    const msg = isGroup ? (isOwner && details.members.length === 1 ? 'Группа будет удалена. Продолжить?' : 'Покинуть группу?') : chat.is_saved ? 'Очистить «Избранное»?' : 'Удалить переписку у обоих собеседников?'
+    if (!window.confirm(msg)) return
+    try {
+      if (isGroup) await api.del(`/api/chats/${chat.id}/members/${user.id}`)
+      else await api.del(`/api/chats/${chat.id}`)
+      if (!chat.is_saved) removeChat(chat.id)
+      navigate('/')
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+
+  const deleteGroup = async () => {
+    if (!window.confirm('Удалить группу и всю переписку для всех участников?')) return
+    await run(() => api.del(`/api/chats/${chat.id}`))
+    removeChat(chat.id)
+    navigate('/')
+  }
+
+  const peer = details.peer
+
+  return (
+    <aside className="fixed inset-0 z-40 md:static md:z-auto md:w-[360px] shrink-0 bg-panel md:border-l border-line flex flex-col animate-fade md:animate-none">
+      <header className="h-14 sm:h-16 shrink-0 flex items-center gap-2 px-2 border-b border-line safe-top">
+        <IconButton icon="x" label="Закрыть" onClick={onClose} />
+        <p className="font-bold flex-1">{isGroup ? 'Группа' : chat.is_saved ? 'Избранное' : 'Профиль'}</p>
+        {isGroup && isAdmin && <IconButton icon="edit" label="Изменить" onClick={() => setEditOpen(true)} />}
+      </header>
+
+      <div className="flex-1 overflow-y-auto">
+        <div className="flex flex-col items-center text-center px-6 pt-6 pb-5">
+          <Avatar src={details.avatar} name={details.title} id={details.peer?.id || details.id} size={104} saved={chat.is_saved} group={isGroup} />
+          <h2 className="mt-3 text-xl font-extrabold">{details.title}</h2>
+          <p className={`text-sm ${peer?.online ? 'text-accent' : 'text-muted'}`}>
+            {isGroup ? `${membersLabel(details.members_count)}, ${details.online_count} в сети` : chat.is_saved ? 'Только вы видите этот чат' : lastSeen(peer)}
+          </p>
+        </div>
+
+        <div className="border-t border-line py-1">
+          {peer && (
+            <>
+              {peer.status_text && <Row icon="smile" label={<><span className="block">{peer.status_emoji} {peer.status_text}</span><span className="block text-xs text-muted">статус</span></>} />}
+              <Row icon="user" label={<><span className="block">@{peer.username}</span><span className="block text-xs text-muted">логин</span></>} />
+              {(peer.position || peer.department) && (
+                <Row icon="users" label={<><span className="block">{[peer.position, peer.department].filter(Boolean).join(', ')}</span><span className="block text-xs text-muted">должность</span></>} />
+              )}
+              {peer.bio && <Row icon="info" label={<><span className="block whitespace-pre-wrap">{peer.bio}</span><span className="block text-xs text-muted">о себе</span></>} />}
+            </>
+          )}
+          {isGroup && details.description && <Row icon="info" label={<span className="whitespace-pre-wrap">{details.description}</span>} />}
+        </div>
+
+        <div className="border-t border-line py-1">
+          {!chat.is_saved && (
+            <Row icon={chat.is_muted ? 'bellOff' : 'bell'} label="Уведомления">
+              <Toggle checked={!chat.is_muted} onChange={(v) => setPref({ is_muted: !v })} />
+            </Row>
+          )}
+          <Row icon="pin" label="Закрепить в списке">
+            <Toggle checked={chat.is_pinned} onChange={(v) => setPref({ is_pinned: v })} />
+          </Row>
+          {!chat.is_saved && (
+            <Row icon="archive" label="В архиве">
+              <Toggle checked={chat.is_archived} onChange={(v) => setPref({ is_archived: v })} />
+            </Row>
+          )}
+          {!chat.is_saved && (
+            <Row icon="timer" label={<><span className="block">Автоудаление сообщений</span><span className="block text-xs text-muted">новые сообщения исчезнут у всех</span></>}>
+              <select
+                value={details.ttl_seconds}
+                disabled={!isAdmin}
+                onChange={(e) => run(() => api.patch(`/api/chats/${chat.id}`, { ttl_seconds: Number(e.target.value) }))}
+                className="h-9 px-2 rounded-lg bg-raised border border-line text-sm font-semibold outline-none disabled:opacity-60 cursor-pointer"
+              >
+                {ttlOptions.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </Row>
+          )}
+          {isGroup && isAdmin && (
+            <Row icon="shield" label={<><span className="block">Пишут только админы</span><span className="block text-xs text-muted">режим объявлений</span></>}>
+              <Toggle checked={details.only_admins_post} onChange={(v) => run(() => api.patch(`/api/chats/${chat.id}`, { only_admins_post: v }))} />
+            </Row>
+          )}
+        </div>
+
+        <div className="border-t border-line">
+          <div className="flex px-2 pt-1" role="tablist">
+            {isGroup && (
+              <button type="button" onClick={() => setTab('members')} className={`flex-1 py-3 text-sm font-bold border-b-2 cursor-pointer ${tab === 'members' ? 'border-accent text-accent' : 'border-transparent text-muted'}`}>
+                Участники
+              </button>
+            )}
+            <button type="button" onClick={() => setTab('files')} className={`flex-1 py-3 text-sm font-bold border-b-2 cursor-pointer ${tab === 'files' ? 'border-accent text-accent' : 'border-transparent text-muted'}`}>
+              Файлы · {details.files.length}
+            </button>
+          </div>
+
+          {tab === 'members' && isGroup ? (
+            <ul className="py-1">
+              {isAdmin && (
+                <li>
+                  <button type="button" onClick={() => { setPicked([]); setAddOpen(true) }} className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-accent font-semibold cursor-pointer">
+                    <span className="w-10 h-10 rounded-full bg-accent/12 grid place-items-center"><Icon name="plus" /></span>
+                    Добавить участников
+                  </button>
+                </li>
+              )}
+              {details.members.map((m) => {
+                const canManage = m.id !== user.id && m.chat_role !== 'owner' && (isOwner || (details.my_role === 'admin' && m.chat_role === 'member'))
+                return (
+                  <li key={m.id} className="relative">
+                    <div className="flex items-center gap-3 px-4 py-2 hover:bg-hover">
+                      <Avatar src={m.avatar} name={m.display_name} id={m.id} size={40} online={m.online} />
+                      <span className="flex-1 min-w-0">
+                        <span className="flex items-center gap-2">
+                          <span className="font-semibold truncate">{m.id === user.id ? 'Вы' : m.display_name}</span>
+                          <RoleTag role={m.chat_role} />
+                        </span>
+                        <span className={`block text-[13px] truncate ${m.online ? 'text-accent' : 'text-muted'}`}>{m.position || lastSeen(m)}</span>
+                      </span>
+                      {canManage && <IconButton icon="more" label="Действия" onClick={() => setMemberMenu(memberMenu === m.id ? null : m.id)} className="w-8 h-8" />}
+                    </div>
+                    {memberMenu === m.id && (
+                      <div className="absolute right-4 top-12 z-10 w-56 py-1.5 rounded-xl bg-panel border border-line shadow-[var(--shadow)] animate-pop">
+                        {isOwner && (
+                          <button
+                            type="button"
+                            className="w-full px-4 py-2 text-left text-sm font-semibold hover:bg-hover cursor-pointer"
+                            onClick={() => { setMemberMenu(null); run(() => api.patch(`/api/chats/${chat.id}/members/${m.id}`, { role: m.chat_role === 'admin' ? 'member' : 'admin' })) }}
+                          >
+                            {m.chat_role === 'admin' ? 'Снять права админа' : 'Назначить админом'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="w-full px-4 py-2 text-left text-sm font-semibold text-danger hover:bg-hover cursor-pointer"
+                          onClick={async () => {
+                            setMemberMenu(null)
+                            await run(() => api.del(`/api/chats/${chat.id}/members/${m.id}`))
+                            onChanged(await api.get(`/api/chats/${chat.id}`))
+                          }}
+                        >
+                          Исключить из группы
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          ) : details.files.length === 0 ? (
+            <p className="text-sm text-muted text-center py-8 px-6">Здесь появятся фото и документы из этого чата.</p>
+          ) : (
+            <ul className="py-1">
+              {details.files.map((f) => (
+                <li key={f.id + f.message_id} className="flex items-center gap-3 px-4 py-2 hover:bg-hover">
+                  {f.mime.startsWith('image/') ? (
+                    <img src={absoluteUrl(f.url)} alt="" className="w-11 h-11 rounded-lg object-cover" loading="lazy" />
+                  ) : (
+                    <span className="w-11 h-11 rounded-lg bg-accent/12 text-accent grid place-items-center"><Icon name="file" /></span>
+                  )}
+                  <button type="button" className="flex-1 min-w-0 text-left cursor-pointer" onClick={() => onJump(f.message_id)}>
+                    <span className="block text-sm font-semibold truncate">{f.name}</span>
+                    <span className="block text-xs text-muted">{fileSize(f.size)} · {listTime(f.created_at)}</span>
+                  </button>
+                  <a href={`${absoluteUrl(f.url)}&download=1`} className="w-9 h-9 grid place-items-center rounded-full text-muted hover:text-fg hover:bg-hover" aria-label="Скачать">
+                    <Icon name="download" className="w-[18px] h-[18px]" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="border-t border-line py-2 mb-6">
+          <Row icon={isGroup ? 'door' : 'trash'} label={<span className="text-danger font-semibold">{isGroup ? 'Покинуть группу' : chat.is_saved ? 'Очистить избранное' : 'Удалить чат'}</span>} onClick={leave} />
+          {isGroup && isOwner && <Row icon="trash" label={<span className="text-danger font-semibold">Удалить группу для всех</span>} onClick={deleteGroup} />}
+        </div>
+      </div>
+
+      <Modal
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        title="Изменить группу"
+        footer={
+          <Button
+            onClick={async () => {
+              const res = await run(() => api.patch(`/api/chats/${chat.id}`, form))
+              if (res) setEditOpen(false)
+            }}
+          >
+            Сохранить
+          </Button>
+        }
+      >
+        <div className="space-y-4">
+          <div className="flex items-center gap-4">
+            <button type="button" onClick={() => fileRef.current?.click()} className="cursor-pointer" aria-label="Сменить фото">
+              <Avatar src={form.avatar} name={form.title} id={details.id} size={72} group />
+            </button>
+            <input ref={fileRef} type="file" accept="image/*" hidden onChange={async (e) => {
+                const f = e.target.files?.[0]
+                if (!f) return
+                const url = await imageToDataUrl(f)
+                setForm((s) => ({ ...s, avatar: url }))
+              }} />
+            <div className="flex-1">
+              <Field label="Название">
+                <input className={inputClass} value={form.title} onChange={(e) => setForm((s) => ({ ...s, title: e.target.value }))} maxLength={80} />
+              </Field>
+            </div>
+          </div>
+          <Field label="Описание">
+            <textarea className={`${inputClass} h-24 py-2.5 resize-none`} value={form.description} onChange={(e) => setForm((s) => ({ ...s, description: e.target.value }))} maxLength={300} />
+          </Field>
+          {form.avatar && <Button variant="danger" onClick={() => setForm((s) => ({ ...s, avatar: '' }))}>Удалить фото</Button>}
+        </div>
+      </Modal>
+
+      <Modal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        title="Добавить участников"
+        footer={
+          <Button
+            disabled={!picked.length}
+            onClick={async () => {
+              const res = await run(() => api.post(`/api/chats/${chat.id}/members`, { user_ids: picked }))
+              if (res) setAddOpen(false)
+            }}
+          >
+            Добавить · {picked.length}
+          </Button>
+        }
+      >
+        <UserPicker selected={picked} exclude={details.members.map((m) => m.id)} onToggle={(u) => setPicked((p) => (p.includes(u.id) ? p.filter((x) => x !== u.id) : [...p, u.id]))} />
+      </Modal>
+    </aside>
+  )
+}
+
+export default ChatInfo

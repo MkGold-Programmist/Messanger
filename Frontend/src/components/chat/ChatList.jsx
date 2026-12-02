@@ -1,0 +1,281 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { api } from '../../lib/api'
+import { listTime } from '../../lib/format'
+import { useApp } from '../../context/AppContext'
+import { useChats } from '../../context/ChatsContext'
+import { Avatar, Badge, Empty, Spinner } from '../ui/kit'
+import Icon from '../ui/Icon'
+import NewGroupModal from './NewGroupModal'
+
+const FOLDERS = [
+  { id: 'all', label: 'Все' },
+  { id: 'unread', label: 'Непрочитанные' },
+  { id: 'direct', label: 'Личные' },
+  { id: 'group', label: 'Группы' },
+  { id: 'archive', label: 'Архив' },
+]
+
+const Highlight = ({ text, term }) => {
+  if (!term) return text
+  const i = text.toLowerCase().indexOf(term.toLowerCase())
+  if (i < 0) return text
+  return (
+    <>
+      {text.slice(0, i)}
+      <mark className="bg-accent/25 text-inherit rounded px-0.5">{text.slice(i, i + term.length)}</mark>
+      {text.slice(i + term.length)}
+    </>
+  )
+}
+
+const ChatRow = ({ chat, active, onOpen, meId }) => {
+  const last = chat.last_message
+  const typing = chat.typing?.length > 0
+  const mine = last && last.sender_id === meId
+  let preview = last?.text || (chat.type === 'group' ? 'Группа создана' : 'Нет сообщений')
+  if (last && chat.type === 'group' && last.kind !== 'system' && last.sender_name) preview = `${mine ? 'Вы' : last.sender_name.split(' ')[0]}: ${preview}`
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-xl text-left transition cursor-pointer ${active ? 'bg-accent text-accent-fg' : 'hover:bg-hover'}`}
+    >
+      <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={52} online={chat.peer?.online} saved={chat.is_saved} group={chat.type === 'group'} />
+      <span className="flex-1 min-w-0">
+        <span className="flex items-center gap-1.5">
+          {chat.type === 'group' && <Icon name="users" className={`w-4 h-4 shrink-0 ${active ? '' : 'text-muted'}`} />}
+          <span className="font-bold truncate">{chat.title}</span>
+          {chat.ttl_seconds > 0 && <Icon name="timer" className={`w-3.5 h-3.5 shrink-0 ${active ? '' : 'text-seal'}`} />}
+          {chat.is_muted && <Icon name="bellOff" className={`w-3.5 h-3.5 shrink-0 ${active ? '' : 'text-faint'}`} />}
+          <span className={`ml-auto flex items-center gap-1 text-xs shrink-0 ${active ? 'opacity-85' : 'text-muted'}`}>
+            {mine && last.kind !== 'system' && <Icon name={last.is_read ? 'checks' : 'check'} className={`w-4 h-4 ${active ? '' : 'text-accent'}`} strokeWidth={2.2} />}
+            {listTime(last?.created_at || chat.last_activity_at)}
+          </span>
+        </span>
+        <span className="flex items-center gap-2 mt-0.5">
+          <span className={`flex-1 truncate text-[14px] ${active ? 'opacity-90' : typing ? 'text-accent' : 'text-muted'}`}>
+            {typing ? (chat.type === 'group' ? `${chat.typing[0].split(' ')[0]} печатает…` : 'печатает…') : preview}
+          </span>
+          {chat.is_pinned && !chat.unread_count && <Icon name="pin" className={`w-3.5 h-3.5 shrink-0 rotate-45 ${active ? '' : 'text-faint'}`} />}
+          {chat.unread_count > 0 && <Badge muted={chat.is_muted}>{chat.unread_count}</Badge>}
+        </span>
+      </span>
+    </button>
+  )
+}
+
+const ChatList = ({ activeId, onOpenMessage }) => {
+  const { user, workspace } = useApp()
+  const { chats, loading, upsertChat } = useChats()
+  const navigate = useNavigate()
+  const [folder, setFolder] = useState('all')
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState(null)
+  const [searching, setSearching] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [groupOpen, setGroupOpen] = useState(false)
+  const term = query.trim()
+
+  useEffect(() => {
+    if (!term) {
+      setResults(null)
+      return
+    }
+    let alive = true
+    setSearching(true)
+    const t = setTimeout(() => {
+      api
+        .get('/api/search', { q: term })
+        .then((r) => alive && setResults(r))
+        .catch(() => {})
+        .finally(() => alive && setSearching(false))
+    }, 250)
+    return () => {
+      alive = false
+      clearTimeout(t)
+    }
+  }, [term])
+
+  const counts = useMemo(
+    () => ({
+      unread: chats.filter((c) => !c.is_archived && c.unread_count > 0).length,
+      archive: chats.filter((c) => c.is_archived).reduce((s, c) => s + c.unread_count, 0),
+    }),
+    [chats],
+  )
+
+  const visible = useMemo(() => {
+    return chats.filter((c) => {
+      if (folder === 'archive') return c.is_archived
+      if (c.is_archived) return false
+      if (folder === 'unread') return c.unread_count > 0
+      if (folder === 'direct') return c.type === 'direct'
+      if (folder === 'group') return c.type === 'group'
+      return true
+    })
+  }, [chats, folder])
+
+  const openUser = async (u) => {
+    try {
+      const chat = await api.post('/api/chats/direct', { user_id: u.id })
+      upsertChat(chat)
+      setQuery('')
+      navigate(`/c/${chat.id}`)
+    } catch {
+      /* noop */
+    }
+  }
+
+  return (
+    <div className="h-full flex flex-col bg-panel">
+      <header className="px-3 pt-3 pb-2 safe-top">
+        <div className="flex items-center gap-2 mb-3 md:hidden px-1">
+          <p className="font-extrabold text-xl flex-1 truncate">{workspace?.name || 'Чаты'}</p>
+        </div>
+        <div className="relative">
+          <Icon name="search" className="w-[18px] h-[18px] absolute left-3.5 top-1/2 -translate-y-1/2 text-faint" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
+            placeholder="Поиск по чатам, людям и сообщениям"
+            className="w-full h-10 pl-10 pr-9 rounded-full bg-raised border border-transparent focus:border-accent focus:bg-panel outline-none text-[15px] placeholder:text-faint transition"
+            aria-label="Поиск"
+          />
+          {query && (
+            <button type="button" onClick={() => setQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 grid place-items-center rounded-full text-muted hover:bg-hover cursor-pointer" aria-label="Очистить">
+              <Icon name="x" className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+        {!term && (
+          <div className="flex gap-1 mt-2.5 overflow-x-auto no-scrollbar -mx-1 px-1" role="tablist">
+            {FOLDERS.map((f) => {
+              const count = f.id === 'unread' ? counts.unread : f.id === 'archive' ? counts.archive : 0
+              if (f.id === 'archive' && !chats.some((c) => c.is_archived)) return null
+              return (
+                <button
+                  key={f.id}
+                  role="tab"
+                  aria-selected={folder === f.id}
+                  onClick={() => setFolder(f.id)}
+                  className={`shrink-0 flex items-center gap-1.5 h-8 px-3 rounded-full text-[13px] font-semibold transition cursor-pointer ${
+                    folder === f.id ? 'bg-accent/12 text-accent' : 'text-muted hover:bg-hover'
+                  }`}
+                >
+                  {f.label}
+                  {count > 0 && <span className="text-[11px] opacity-80">{count}</span>}
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </header>
+
+      <div className="flex-1 overflow-y-auto px-1.5 pb-24 md:pb-4">
+        {term ? (
+          searching && !results ? (
+            <div className="py-10 grid place-items-center"><Spinner /></div>
+          ) : results ? (
+            <div className="space-y-4 pt-1">
+              {results.chats.length > 0 && (
+                <section>
+                  <h3 className="px-3 py-1 text-[13px] font-bold text-muted">Чаты</h3>
+                  {results.chats.map((c) => (
+                    <ChatRow key={c.id} chat={c} meId={user.id} active={c.id === activeId} onOpen={() => { setQuery(''); navigate(`/c/${c.id}`) }} />
+                  ))}
+                </section>
+              )}
+              {results.users.length > 0 && (
+                <section>
+                  <h3 className="px-3 py-1 text-[13px] font-bold text-muted">Сотрудники</h3>
+                  {results.users.map((u) => (
+                    <button key={u.id} type="button" onClick={() => openUser(u)} className="w-full flex items-center gap-3 px-2.5 py-2 rounded-xl hover:bg-hover text-left cursor-pointer">
+                      <Avatar src={u.avatar} name={u.display_name} id={u.id} size={44} online={u.online} />
+                      <span className="min-w-0">
+                        <span className="block font-semibold truncate"><Highlight text={u.display_name} term={term} /></span>
+                        <span className="block text-[13px] text-muted truncate">@{u.username}{u.position ? `, ${u.position}` : ''}</span>
+                      </span>
+                    </button>
+                  ))}
+                </section>
+              )}
+              {results.messages.length > 0 && (
+                <section>
+                  <h3 className="px-3 py-1 text-[13px] font-bold text-muted">Сообщения</h3>
+                  {results.messages.map((m) => (
+                    <button key={m.id} type="button" onClick={() => { setQuery(''); onOpenMessage(m.chat_id, m.id) }} className="w-full flex items-center gap-3 px-2.5 py-2 rounded-xl hover:bg-hover text-left cursor-pointer">
+                      <Avatar src={m.chat_avatar} name={m.chat_title} id={m.chat_id} size={44} />
+                      <span className="flex-1 min-w-0">
+                        <span className="flex gap-2">
+                          <span className="font-semibold truncate flex-1">{m.chat_title}</span>
+                          <span className="text-xs text-muted shrink-0">{listTime(m.created_at)}</span>
+                        </span>
+                        <span className="block text-[13px] text-muted truncate">
+                          {m.sender_name ? `${m.sender_name.split(' ')[0]}: ` : ''}
+                          <Highlight text={m.text} term={term} />
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </section>
+              )}
+              {!results.chats.length && !results.users.length && !results.messages.length && (
+                <Empty icon="search" title="Ничего не найдено" text="Попробуйте другое слово или имя сотрудника." />
+              )}
+            </div>
+          ) : null
+        ) : loading ? (
+          <div className="py-10 grid place-items-center"><Spinner /></div>
+        ) : visible.length === 0 ? (
+          <Empty
+            icon={folder === 'unread' ? 'checks' : 'chat'}
+            title={folder === 'unread' ? 'Всё прочитано' : 'Здесь пока пусто'}
+            text={folder === 'unread' ? 'Новые сообщения появятся здесь.' : 'Найдите коллегу через поиск или создайте группу для команды.'}
+          />
+        ) : (
+          visible.map((c) => <ChatRow key={c.id} chat={c} meId={user.id} active={c.id === activeId} onOpen={() => navigate(`/c/${c.id}`)} />)
+        )}
+      </div>
+
+      {/* Кнопка «Новое» */}
+      <div className="absolute bottom-20 md:bottom-5 right-5 z-10">
+        {menuOpen && (
+          <>
+            <div className="fixed inset-0" onClick={() => setMenuOpen(false)} />
+            <div className="absolute bottom-16 right-0 w-56 py-1.5 rounded-2xl bg-panel border border-line shadow-[var(--shadow)] animate-pop">
+              <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen(true) }}>
+                <Icon name="users" className="text-muted" /> Новая группа
+              </button>
+              <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); navigate('/people') }}>
+                <Icon name="user" className="text-muted" /> Написать сотруднику
+              </button>
+            </div>
+          </>
+        )}
+        <button
+          type="button"
+          onClick={() => setMenuOpen((v) => !v)}
+          className="w-14 h-14 rounded-2xl bg-accent text-accent-fg grid place-items-center shadow-[var(--shadow)] hover:brightness-110 transition cursor-pointer"
+          aria-label="Создать"
+        >
+          <Icon name={menuOpen ? 'x' : 'edit'} className="w-6 h-6" />
+        </button>
+      </div>
+
+      <NewGroupModal
+        open={groupOpen}
+        onClose={() => setGroupOpen(false)}
+        onCreated={(chat) => {
+          setGroupOpen(false)
+          upsertChat(chat)
+          navigate(`/c/${chat.id}`)
+        }}
+      />
+    </div>
+  )
+}
+
+export default ChatList

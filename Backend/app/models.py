@@ -1,0 +1,212 @@
+from __future__ import annotations
+
+import secrets
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    UniqueConstraint,
+    Index,
+    TypeDecorator,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .database import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def new_uuid() -> str:
+    return str(uuid.uuid4())
+
+
+def new_invite_code() -> str:
+    return secrets.token_urlsafe(9).replace("-", "").replace("_", "")[:10].upper()
+
+
+class TZDateTime(TypeDecorator):
+    """DateTime, который всегда хранит и возвращает aware-UTC (SQLite теряет таймзону)."""
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if isinstance(value, datetime):
+            if value.tzinfo is None:
+                value = value.replace(tzinfo=timezone.utc)
+            value = value.astimezone(timezone.utc)
+            if dialect.name == "sqlite":
+                value = value.replace(tzinfo=None)
+        return value
+
+    def process_result_value(self, value, dialect):
+        if isinstance(value, datetime):
+            value = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+        return value
+
+
+class Workspace(Base):
+    """Компания. Один деплой = одна компания (данные никогда не смешиваются)."""
+
+    __tablename__ = "workspace"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), default="Моя компания")
+    invite_code: Mapped[str] = mapped_column(String(32), default=new_invite_code)
+    registration_open: Mapped[bool] = mapped_column(Boolean, default=True)
+    # «Защитный режим»: водяной знак с именем зрителя, размытие при потере фокуса, запрет копирования.
+    secure_mode: Mapped[bool] = mapped_column(Boolean, default=True)
+    allow_copy: Mapped[bool] = mapped_column(Boolean, default=False)
+    allowed_email_domain: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    username: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    display_name: Mapped[str] = mapped_column(String(64))
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[str] = mapped_column(String(16), default="member")  # owner | admin | member
+    position: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    department: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    bio: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    status_text: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    status_emoji: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    avatar: Mapped[str | None] = mapped_column(Text, nullable=True)  # data:image/...;base64 (≤ 300 КБ)
+    theme: Mapped[str] = mapped_column(String(16), default="system")
+    accent: Mapped[str] = mapped_column(String(16), default="teal")
+    wallpaper: Mapped[str] = mapped_column(String(32), default="grid")
+    show_last_seen: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    token_version: Mapped[int] = mapped_column(Integer, default=0)
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0)
+    locked_until: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+
+
+class Chat(Base):
+    __tablename__ = "chats"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    type: Mapped[str] = mapped_column(String(16), default="direct")  # direct | group
+    title: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    description: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    avatar: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Для личных чатов: "<min_user_id>:<max_user_id>" — гарантирует один диалог на пару.
+    direct_key: Mapped[str | None] = mapped_column(String(80), unique=True, nullable=True)
+    created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # Таймер самоуничтожения новых сообщений (секунды). 0 — выключен.
+    ttl_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    # Только админы группы могут писать (режим объявлений).
+    only_admins_post: Mapped[bool] = mapped_column(Boolean, default=False)
+    pinned_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+    last_activity_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow, index=True)
+
+    members: Mapped[list["ChatMember"]] = relationship(back_populates="chat", cascade="all, delete-orphan")
+
+
+class ChatMember(Base):
+    __tablename__ = "chat_members"
+    __table_args__ = (UniqueConstraint("chat_id", "user_id", name="uq_chat_member"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    chat_id: Mapped[str] = mapped_column(ForeignKey("chats.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(16), default="member")  # owner | admin | member
+    last_read_id: Mapped[int] = mapped_column(Integer, default=0)
+    typing_until: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
+    is_pinned: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_muted: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    joined_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+
+    chat: Mapped[Chat] = relationship(back_populates="members")
+    user: Mapped[User] = relationship()
+
+
+class StoredFile(Base):
+    __tablename__ = "files"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(255))
+    mime: Mapped[str] = mapped_column(String(120))
+    size: Mapped[int] = mapped_column(Integer)
+    data: Mapped[bytes] = mapped_column(LargeBinary)  # зашифровано Fernet
+    created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+
+
+class Message(Base):
+    __tablename__ = "messages"
+    __table_args__ = (Index("ix_messages_chat_id_id", "chat_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    chat_id: Mapped[str] = mapped_column(ForeignKey("chats.id", ondelete="CASCADE"))
+    sender_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    kind: Mapped[str] = mapped_column(String(16), default="text")  # text | system
+    text_enc: Mapped[str | None] = mapped_column(Text, nullable=True)  # зашифрованный текст
+    file_id: Mapped[str | None] = mapped_column(ForeignKey("files.id", ondelete="SET NULL"), nullable=True)
+    reply_to_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    forwarded_from: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    is_confidential: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow, index=True)
+    edited_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True, index=True)
+
+    file: Mapped[StoredFile | None] = relationship()
+    sender: Mapped[User | None] = relationship()
+    reactions: Mapped[list["Reaction"]] = relationship(cascade="all, delete-orphan")
+
+
+class Reaction(Base):
+    __tablename__ = "reactions"
+    __table_args__ = (UniqueConstraint("message_id", "user_id", "emoji", name="uq_reaction"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    emoji: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+
+
+class AuditLog(Base):
+    """Журнал безопасности: входы, смена ролей, удаления, выдача ссылок на файлы и т.д."""
+
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    actor_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    actor_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    action: Mapped[str] = mapped_column(String(48), index=True)
+    target: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow, index=True)
+
+
+class MessageView(Base):
+    """Кто и когда раскрыл конфиденциальное сообщение («Только для глаз»)."""
+
+    __tablename__ = "message_views"
+    __table_args__ = (UniqueConstraint("message_id", "user_id", name="uq_message_view"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    viewed_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)

@@ -1,0 +1,296 @@
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from ..database import get_db
+from ..deps import audit, get_current_user, get_membership
+from ..models import Chat, ChatMember, Message, MessageView, Reaction, StoredFile, User, utcnow
+from ..schemas import MessageEdit, MessageIn, ReactionIn
+from ..security import decrypt_text, encrypt_text
+from ..services import (
+    alive_filter,
+    chat_members,
+    iso,
+    load_messages_query,
+    public_user,
+    purge_expired,
+    serialize_messages,
+    summarize_chats,
+)
+
+router = APIRouter(prefix="/api", tags=["messages"])
+
+EDIT_WINDOW = timedelta(hours=48)
+
+
+def _members(db: Session, chat_id: str) -> list[ChatMember]:
+    return chat_members(db, [chat_id]).get(chat_id, [])
+
+
+def _own_message(db: Session, message_id: int, user: User) -> tuple[Message, Chat, ChatMember]:
+    msg = db.get(Message, message_id)
+    if msg is None or msg.deleted_at:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Сообщение не найдено")
+    chat, member = get_membership(db, msg.chat_id, user)
+    return msg, chat, member
+
+
+@router.get("/chats/{chat_id}/messages")
+def list_messages(
+    chat_id: str,
+    before_id: int | None = Query(None),
+    around_id: int | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    get_membership(db, chat_id, user)
+    purge_expired(db)
+    q = load_messages_query().where(Message.chat_id == chat_id, alive_filter())
+    if around_id is not None:
+        before_id = around_id + limit // 2
+    if before_id is not None:
+        q = q.where(Message.id < before_id)
+    rows = list(db.execute(q.order_by(Message.id.desc()).limit(limit)).scalars())
+    rows.reverse()
+    return {
+        "messages": serialize_messages(db, rows, user, _members(db, chat_id)),
+        "has_more": len(rows) == limit,
+        "server_time": iso(utcnow()),
+    }
+
+
+@router.get("/chats/{chat_id}/updates")
+def chat_updates(
+    chat_id: str,
+    since: str = Query(..., description="ISO-время последней синхронизации"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Опрос изменений (Vercel serverless не держит WebSocket). Новые/изменённые сообщения, прочтения, «печатает…»."""
+    chat, _ = get_membership(db, chat_id, user)
+    try:
+        since_dt = datetime.fromisoformat(since.replace("Z", "+00:00"))
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Некорректный параметр since")
+    if since_dt.tzinfo is None:
+        since_dt = since_dt.replace(tzinfo=timezone.utc)
+    now = utcnow()
+    # Небольшой запас перекрывает гонки между транзакциями.
+    rows = list(
+        db.execute(
+            load_messages_query()
+            .where(Message.chat_id == chat_id, Message.updated_at > since_dt - timedelta(seconds=2), alive_filter(now))
+            .order_by(Message.id)
+            .limit(300)
+        ).scalars()
+    )
+    members = _members(db, chat_id)
+    return {
+        "messages": serialize_messages(db, rows, user, members),
+        "read_state": {cm.user_id: cm.last_read_id for cm in members},
+        "typing": [cm.user.display_name for cm in members if cm.user_id != user.id and cm.typing_until and cm.typing_until > now],
+        "pinned_message_id": chat.pinned_message_id,
+        "server_time": iso(now),
+    }
+
+
+@router.post("/chats/{chat_id}/messages", status_code=201)
+def send_message(chat_id: str, data: MessageIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    chat, member = get_membership(db, chat_id, user)
+    if chat.type == "group" and chat.only_admins_post and member.role not in ("owner", "admin"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "В этой группе пишут только администраторы")
+
+    text = (data.text or "").strip() or None
+    file_id = data.file_id
+    forwarded_from = None
+    is_confidential = data.is_confidential
+
+    if data.forward_message_id is not None:
+        src = db.get(Message, data.forward_message_id)
+        if src is None or src.deleted_at:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Исходное сообщение не найдено")
+        get_membership(db, src.chat_id, user)  # доступ к исходному чату
+        if src.is_confidential:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Конфиденциальные сообщения нельзя пересылать")
+        text = decrypt_text(src.text_enc)
+        file_id = src.file_id
+        forwarded_from = src.forwarded_from or (src.sender.display_name if src.sender else None)
+        audit(db, request, user, "message.forwarded", f"{src.chat_id} → {chat.id}")
+    elif file_id:
+        f = db.get(StoredFile, file_id)
+        if f is None or f.owner_id != user.id:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Файл не найден")
+
+    if not text and not file_id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Пустое сообщение")
+
+    reply_to_id = None
+    if data.reply_to_id:
+        parent = db.get(Message, data.reply_to_id)
+        if parent and parent.chat_id == chat.id:
+            reply_to_id = parent.id
+
+    now = utcnow()
+    msg = Message(
+        chat_id=chat.id,
+        sender_id=user.id,
+        kind="text",
+        text_enc=encrypt_text(text),
+        file_id=file_id,
+        reply_to_id=reply_to_id,
+        forwarded_from=forwarded_from,
+        is_confidential=is_confidential,
+        created_at=now,
+        updated_at=now,
+        expires_at=now + timedelta(seconds=chat.ttl_seconds) if chat.ttl_seconds else None,
+    )
+    db.add(msg)
+    chat.last_activity_at = now
+    member.typing_until = None
+    db.flush()
+    member.last_read_id = max(member.last_read_id, msg.id)
+    # Отправка чата из архива возвращает его в список.
+    for cm in chat.members:
+        if cm.is_archived and not cm.is_muted:
+            cm.is_archived = False
+    db.commit()
+    msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
+    return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
+
+
+@router.patch("/messages/{message_id}")
+def edit_message(message_id: int, data: MessageEdit, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    msg, chat, _ = _own_message(db, message_id, user)
+    if msg.sender_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Можно редактировать только свои сообщения")
+    if msg.forwarded_from:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Пересланные сообщения нельзя редактировать")
+    if utcnow() - msg.created_at > EDIT_WINDOW:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Сообщение старше 48 часов нельзя изменить")
+    now = utcnow()
+    msg.text_enc = encrypt_text(data.text.strip())
+    msg.edited_at = now
+    msg.updated_at = now
+    db.commit()
+    msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
+    return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
+
+
+@router.delete("/messages/{message_id}")
+def delete_message(message_id: int, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    msg, chat, member = _own_message(db, message_id, user)
+    is_moderator = chat.type == "group" and member.role in ("owner", "admin")
+    if msg.sender_id != user.id and not is_moderator and user.role not in ("owner", "admin"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Нельзя удалить чужое сообщение")
+    now = utcnow()
+    msg.deleted_at = now
+    msg.updated_at = now
+    msg.text_enc = None
+    if msg.file_id:
+        f = db.get(StoredFile, msg.file_id)
+        still_used = db.execute(select(Message.id).where(Message.file_id == msg.file_id, Message.id != msg.id, Message.deleted_at.is_(None))).first()
+        msg.file_id = None
+        if f is not None and not still_used:
+            db.delete(f)
+    if chat.pinned_message_id == msg.id:
+        chat.pinned_message_id = None
+    if msg.sender_id != user.id:
+        audit(db, request, user, "message.deleted_by_moderator", f"chat {chat.id} msg {msg.id}")
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/messages/{message_id}/reactions")
+def toggle_reaction(message_id: int, data: ReactionIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    msg, chat, _ = _own_message(db, message_id, user)
+    existing = db.execute(select(Reaction).where(Reaction.message_id == msg.id, Reaction.user_id == user.id, Reaction.emoji == data.emoji)).scalar_one_or_none()
+    if existing:
+        db.delete(existing)
+    else:
+        db.add(Reaction(message_id=msg.id, user_id=user.id, emoji=data.emoji))
+    msg.updated_at = utcnow()
+    db.commit()
+    msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
+    return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
+
+
+@router.post("/messages/{message_id}/reveal")
+def reveal_confidential(message_id: int, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Фиксирует, что пользователь открыл конфиденциальное сообщение (отправитель видит кто и когда)."""
+    msg, chat, _ = _own_message(db, message_id, user)
+    if not msg.is_confidential:
+        return {"ok": True}
+    if msg.sender_id != user.id:
+        seen = db.execute(select(MessageView).where(MessageView.message_id == msg.id, MessageView.user_id == user.id)).scalar_one_or_none()
+        if seen is None:
+            db.add(MessageView(message_id=msg.id, user_id=user.id))
+            audit(db, request, user, "message.confidential_opened", f"chat {chat.id} msg {msg.id}")
+            db.commit()
+    return {"ok": True}
+
+
+@router.get("/messages/{message_id}/views")
+def message_views(message_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Кто прочитал сообщение (и кто открыл, если оно конфиденциальное)."""
+    msg, chat, _ = _own_message(db, message_id, user)
+    members = _members(db, chat.id)
+    opened = {
+        v.user_id: iso(v.viewed_at)
+        for v in db.execute(select(MessageView).where(MessageView.message_id == msg.id)).scalars()
+    }
+    readers, pending = [], []
+    for cm in members:
+        if cm.user_id == msg.sender_id:
+            continue
+        entry = {**public_user(cm.user), "opened_at": opened.get(cm.user_id)}
+        (readers if cm.last_read_id >= msg.id else pending).append(entry)
+    return {"read": readers, "unread": pending, "is_confidential": msg.is_confidential}
+
+
+@router.get("/search")
+def search(q: str = Query(..., min_length=1, max_length=100), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Глобальный поиск: чаты, сотрудники и сообщения. Тексты зашифрованы, поэтому ищем после расшифровки."""
+    term = q.strip().lower()
+    chats = summarize_chats(db, user)
+    found_chats = [c for c in chats if term in (c["title"] or "").lower()][:10]
+    by_id = {c["id"]: c for c in chats}
+
+    like = f"%{term.lstrip('@')}%"
+    people = db.execute(
+        select(User)
+        .where(User.is_active.is_(True), or_(User.username.ilike(like), User.display_name.ilike(like), User.department.ilike(like), User.position.ilike(like)))
+        .limit(10)
+    ).scalars()
+
+    found_messages = []
+    if by_id:
+        rows = db.execute(
+            load_messages_query()
+            .where(Message.chat_id.in_(list(by_id)), Message.deleted_at.is_(None), Message.is_confidential.is_(False), Message.kind == "text", alive_filter())
+            .order_by(Message.id.desc())
+            .limit(5000)
+        ).scalars()
+        for m in rows:
+            text = decrypt_text(m.text_enc) or ""
+            haystack = (text + " " + (m.file.name if m.file else "")).lower()
+            if term in haystack:
+                found_messages.append(
+                    {
+                        "id": m.id,
+                        "chat_id": m.chat_id,
+                        "chat_title": by_id[m.chat_id]["title"],
+                        "chat_avatar": by_id[m.chat_id]["avatar"],
+                        "sender_name": m.sender.display_name if m.sender else None,
+                        "text": text or (m.file.name if m.file else ""),
+                        "created_at": iso(m.created_at),
+                    }
+                )
+                if len(found_messages) >= 30:
+                    break
+
+    return {"chats": found_chats, "users": [public_user(u) for u in people if u.id != user.id], "messages": found_messages}

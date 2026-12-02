@@ -1,0 +1,228 @@
+from __future__ import annotations
+
+from datetime import timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from ..database import get_db
+from ..deps import audit, get_current_user, get_membership
+from ..models import Chat, ChatMember, Message, User, utcnow
+from ..schemas import ChatPrefs, ChatUpdate, DirectChatIn, GroupChatIn, MemberRoleIn, MembersIn, PinIn, ReadIn
+from ..services import add_system_message, chat_details, purge_expired, summarize_chats
+
+router = APIRouter(prefix="/api/chats", tags=["chats"])
+
+
+def _ttl_label(seconds: int) -> str:
+    if seconds <= 0:
+        return "выключил(а) автоудаление сообщений"
+    units = [(86400, "дн."), (3600, "ч."), (60, "мин."), (1, "сек.")]
+    for size, label in units:
+        if seconds % size == 0:
+            return f"включил(а) автоудаление: {seconds // size} {label}"
+    return f"включил(а) автоудаление: {seconds} сек."
+
+
+def _require_chat_admin(chat: Chat, member: ChatMember) -> None:
+    if chat.type == "group" and member.role not in ("owner", "admin"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Только администраторы группы могут это сделать")
+
+
+def _active_users(db: Session, ids: list[str]) -> list[User]:
+    if not ids:
+        return []
+    return list(db.execute(select(User).where(User.id.in_(set(ids)), User.is_active.is_(True))).scalars())
+
+
+@router.get("")
+def list_chats(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    purge_expired(db)
+    return summarize_chats(db, user)
+
+
+@router.post("/direct", status_code=201)
+def open_direct(data: DirectChatIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    peer = db.get(User, data.user_id)
+    if peer is None or not peer.is_active:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Пользователь не найден")
+    a, b = sorted([user.id, peer.id])
+    key = f"{a}:{b}"
+    chat = db.execute(select(Chat).where(Chat.direct_key == key)).scalar_one_or_none()
+    if chat is None:
+        chat = Chat(type="direct", direct_key=key, created_by=user.id)
+        db.add(chat)
+        db.flush()
+        db.add(ChatMember(chat_id=chat.id, user_id=user.id, role="member"))
+        if peer.id != user.id:
+            db.add(ChatMember(chat_id=chat.id, user_id=peer.id, role="member"))
+        db.commit()
+    return chat_details(db, chat, user)
+
+
+@router.post("/group", status_code=201)
+def create_group(data: GroupChatIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    chat = Chat(type="group", title=data.title.strip(), description=(data.description or "").strip() or None, avatar=data.avatar or None, created_by=user.id)
+    db.add(chat)
+    db.flush()
+    db.add(ChatMember(chat_id=chat.id, user_id=user.id, role="owner"))
+    for member in _active_users(db, [i for i in data.member_ids if i != user.id]):
+        db.add(ChatMember(chat_id=chat.id, user_id=member.id, role="member"))
+    add_system_message(db, chat, f"{user.display_name} создал(а) группу «{chat.title}»")
+    audit(db, request, user, "chat.group_created", chat.title)
+    db.commit()
+    return chat_details(db, chat, user)
+
+
+@router.get("/{chat_id}")
+def get_chat(chat_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    chat, _ = get_membership(db, chat_id, user)
+    return chat_details(db, chat, user)
+
+
+@router.patch("/{chat_id}")
+def update_chat(chat_id: str, data: ChatUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    chat, member = get_membership(db, chat_id, user)
+    changes = data.model_dump(exclude_unset=True)
+    group_only = {"title", "description", "avatar", "only_admins_post"}
+    if chat.type == "direct" and group_only & changes.keys():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Эти настройки доступны только для групп")
+    _require_chat_admin(chat, member)
+
+    if "title" in changes and changes["title"] and changes["title"].strip() != chat.title:
+        chat.title = changes["title"].strip()
+        add_system_message(db, chat, f"{user.display_name} переименовал(а) группу в «{chat.title}»")
+    if "description" in changes:
+        chat.description = (changes["description"] or "").strip() or None
+    if "avatar" in changes:
+        chat.avatar = changes["avatar"] or None
+    if "only_admins_post" in changes and changes["only_admins_post"] is not None:
+        chat.only_admins_post = changes["only_admins_post"]
+    if "ttl_seconds" in changes and changes["ttl_seconds"] is not None and changes["ttl_seconds"] != chat.ttl_seconds:
+        chat.ttl_seconds = changes["ttl_seconds"]
+        add_system_message(db, chat, f"{user.display_name} {_ttl_label(chat.ttl_seconds)}")
+    db.commit()
+    return chat_details(db, chat, user)
+
+
+@router.delete("/{chat_id}", status_code=204)
+def delete_chat(chat_id: str, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Удалить чат для всех. Группу — только владелец, личный — любой из участников."""
+    chat, member = get_membership(db, chat_id, user)
+    if chat.type == "group" and member.role != "owner":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Удалить группу может только её владелец")
+    if chat.direct_key == f"{user.id}:{user.id}":
+        # «Избранное» не удаляем — только очищаем.
+        db.execute(delete(Message).where(Message.chat_id == chat.id))
+    else:
+        audit(db, request, user, "chat.deleted", chat.title or chat.id)
+        db.delete(chat)
+    db.commit()
+
+
+@router.patch("/{chat_id}/prefs")
+def update_prefs(chat_id: str, data: ChatPrefs, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _, member = get_membership(db, chat_id, user)
+    for key, value in data.model_dump(exclude_unset=True).items():
+        if value is not None:
+            setattr(member, key, value)
+    db.commit()
+    return summarize_chats(db, user, [chat_id])[0]
+
+
+@router.post("/{chat_id}/members")
+def add_members(chat_id: str, data: MembersIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    chat, member = get_membership(db, chat_id, user)
+    if chat.type != "group":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Добавлять участников можно только в группу")
+    _require_chat_admin(chat, member)
+    existing = {cm.user_id for cm in chat.members}
+    added = []
+    for u in _active_users(db, data.user_ids):
+        if u.id not in existing:
+            db.add(ChatMember(chat_id=chat.id, user_id=u.id, role="member", last_read_id=0))
+            added.append(u.display_name)
+    if added:
+        add_system_message(db, chat, f"{user.display_name} добавил(а): {', '.join(added)}")
+        audit(db, request, user, "chat.members_added", f"{chat.title}: {', '.join(added)}")
+    db.commit()
+    return chat_details(db, chat, user)
+
+
+@router.delete("/{chat_id}/members/{user_id}")
+def remove_member(chat_id: str, user_id: str, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    chat, member = get_membership(db, chat_id, user)
+    if chat.type != "group":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Это доступно только в группах")
+    target = db.execute(select(ChatMember).where(ChatMember.chat_id == chat.id, ChatMember.user_id == user_id)).scalar_one_or_none()
+    if target is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Участник не найден")
+    leaving = user_id == user.id
+    if not leaving:
+        _require_chat_admin(chat, member)
+        if target.role == "owner" or (target.role == "admin" and member.role != "owner"):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Недостаточно прав, чтобы исключить этого участника")
+    target_user = db.get(User, user_id)
+    name = target_user.display_name if target_user else "Участник"
+
+    if leaving and target.role == "owner":
+        # Передаём владение самому «старшему» участнику, иначе группа удаляется.
+        heirs = sorted((cm for cm in chat.members if cm.user_id != user.id), key=lambda cm: (cm.role != "admin", cm.joined_at))
+        if heirs:
+            heirs[0].role = "owner"
+        else:
+            db.delete(chat)
+            db.commit()
+            return {"ok": True}
+
+    db.delete(target)
+    add_system_message(db, chat, f"{name} покинул(а) группу" if leaving else f"{user.display_name} исключил(а) {name}")
+    if not leaving:
+        audit(db, request, user, "chat.member_removed", f"{chat.title}: {name}")
+    db.commit()
+    return {"ok": True}
+
+
+@router.patch("/{chat_id}/members/{user_id}")
+def set_member_role(chat_id: str, user_id: str, data: MemberRoleIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    chat, member = get_membership(db, chat_id, user)
+    if chat.type != "group" or member.role != "owner":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Назначать администраторов может только владелец группы")
+    target = db.execute(select(ChatMember).where(ChatMember.chat_id == chat.id, ChatMember.user_id == user_id)).scalar_one_or_none()
+    if target is None or target.role == "owner":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Нельзя изменить роль этого участника")
+    target.role = data.role
+    db.commit()
+    return chat_details(db, chat, user)
+
+
+@router.post("/{chat_id}/read")
+def mark_read(chat_id: str, data: ReadIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _, member = get_membership(db, chat_id, user)
+    if data.message_id > member.last_read_id:
+        member.last_read_id = data.message_id
+        db.commit()
+    return {"last_read_id": member.last_read_id}
+
+
+@router.post("/{chat_id}/typing")
+def typing(chat_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _, member = get_membership(db, chat_id, user)
+    member.typing_until = utcnow() + timedelta(seconds=6)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/{chat_id}/pin")
+def pin_message(chat_id: str, data: PinIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    chat, member = get_membership(db, chat_id, user)
+    _require_chat_admin(chat, member)
+    if data.message_id is not None:
+        msg = db.get(Message, data.message_id)
+        if msg is None or msg.chat_id != chat.id or msg.deleted_at:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Сообщение не найдено")
+        add_system_message(db, chat, f"{user.display_name} закрепил(а) сообщение")
+    chat.pinned_message_id = data.message_id
+    db.commit()
+    return chat_details(db, chat, user)

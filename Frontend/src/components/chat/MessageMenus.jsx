@@ -1,0 +1,148 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { api } from '../../lib/api'
+import { timeHM, dayLabel } from '../../lib/format'
+import { useChats } from '../../context/ChatsContext'
+import { Avatar, Empty, Modal, Spinner } from '../ui/kit'
+import Icon from '../ui/Icon'
+
+const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '🔥', '✅']
+
+export const ContextMenu = ({ state, actions, onReact, onClose }) => {
+  const ref = useRef(null)
+  const [pos, setPos] = useState({ left: state.x, top: state.y })
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const { innerWidth: w, innerHeight: h } = window
+    const r = el.getBoundingClientRect()
+    setPos({ left: Math.min(Math.max(8, state.x), w - r.width - 8), top: Math.min(Math.max(8, state.y), h - r.height - 8) })
+  }, [state.x, state.y])
+
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div className="fixed inset-0 z-[85]" onClick={onClose} onContextMenu={(e) => { e.preventDefault(); onClose() }}>
+      <div ref={ref} style={pos} className="absolute w-60 animate-pop" onClick={(e) => e.stopPropagation()}>
+        {onReact && (
+          <div className="flex justify-between gap-0.5 p-1.5 mb-1.5 rounded-full bg-panel border border-line shadow-[var(--shadow)]">
+            {QUICK_REACTIONS.map((e) => (
+              <button key={e} type="button" onClick={() => { onReact(e); onClose() }} className="w-9 h-9 rounded-full text-xl hover:bg-hover hover:scale-110 transition cursor-pointer">
+                {e}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="py-1.5 rounded-2xl bg-panel border border-line shadow-[var(--shadow)]">
+          {actions.map((a) => (
+            <button
+              key={a.label}
+              type="button"
+              onClick={() => { a.run(); onClose() }}
+              className={`w-full flex items-center gap-3 px-4 py-2.5 text-[14px] font-semibold hover:bg-hover cursor-pointer ${a.danger ? 'text-danger' : ''}`}
+            >
+              <Icon name={a.icon} className={`w-[18px] h-[18px] ${a.danger ? '' : 'text-muted'}`} />
+              {a.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export const ViewsModal = ({ messageId, onClose }) => {
+  const [data, setData] = useState(null)
+  useEffect(() => {
+    if (!messageId) return
+    setData(null)
+    api.get(`/api/messages/${messageId}/views`).then(setData).catch(() => setData({ read: [], unread: [] }))
+  }, [messageId])
+
+  const Row = ({ u, read }) => (
+    <li className="flex items-center gap-3 py-2">
+      <Avatar src={u.avatar} name={u.display_name} id={u.id} size={38} />
+      <span className="flex-1 min-w-0">
+        <span className="block font-semibold truncate">{u.display_name}</span>
+        {u.opened_at && (
+          <span className="block text-xs text-seal font-semibold">
+            <Icon name="lock" className="w-3 h-3 inline -mt-0.5" /> открыл(а) {dayLabel(u.opened_at).toLowerCase()} в {timeHM(u.opened_at)}
+          </span>
+        )}
+      </span>
+      <Icon name={read ? 'checks' : 'check'} className={`w-4 h-4 ${read ? 'text-accent' : 'text-faint'}`} />
+    </li>
+  )
+
+  return (
+    <Modal open={!!messageId} onClose={onClose} title="Просмотры">
+      {!data ? (
+        <div className="py-8 grid place-items-center"><Spinner /></div>
+      ) : (
+        <div className="space-y-4">
+          {data.is_confidential && (
+            <p className="text-[13px] text-seal bg-seal-soft rounded-xl px-3 py-2">Конфиденциальное сообщение: видно, кто и когда его открыл.</p>
+          )}
+          <section>
+            <h3 className="text-[13px] font-bold text-muted">Прочитали · {data.read.length}</h3>
+            {data.read.length ? <ul>{data.read.map((u) => <Row key={u.id} u={u} read />)}</ul> : <p className="text-sm text-muted py-2">Пока никто</p>}
+          </section>
+          {data.unread.length > 0 && (
+            <section>
+              <h3 className="text-[13px] font-bold text-muted">Не прочитали · {data.unread.length}</h3>
+              <ul>{data.unread.map((u) => <Row key={u.id} u={u} />)}</ul>
+            </section>
+          )}
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+export const ForwardModal = ({ message, onClose, onDone }) => {
+  const { chats } = useChats()
+  const [q, setQ] = useState('')
+  const [busy, setBusy] = useState(null)
+  const list = chats.filter((c) => c.can_post && c.title.toLowerCase().includes(q.toLowerCase()))
+
+  const forward = async (chat) => {
+    setBusy(chat.id)
+    try {
+      await api.post(`/api/chats/${chat.id}/messages`, { forward_message_id: message.id })
+      onDone(chat)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <Modal open={!!message} onClose={onClose} title="Переслать в…">
+      <input
+        className="w-full h-10 px-3.5 mb-2 rounded-xl bg-raised border border-line outline-none focus:border-accent"
+        placeholder="Поиск чата"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        autoFocus
+      />
+      {list.length === 0 ? (
+        <Empty title="Нет подходящих чатов" />
+      ) : (
+        <ul className="-mx-2">
+          {list.map((c) => (
+            <li key={c.id}>
+              <button type="button" disabled={!!busy} onClick={() => forward(c)} className="w-full flex items-center gap-3 px-2 py-2 rounded-xl hover:bg-hover text-left cursor-pointer">
+                <Avatar src={c.avatar} name={c.title} id={c.id} size={42} saved={c.is_saved} group={c.type === 'group'} />
+                <span className="flex-1 font-semibold truncate">{c.title}</span>
+                {busy === c.id && <Spinner className="w-4 h-4" />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Modal>
+  )
+}

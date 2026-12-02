@@ -1,0 +1,236 @@
+import os
+import sys
+import tempfile
+from datetime import timedelta
+
+DB_FILE = os.path.join(tempfile.mkdtemp(), "test.db")
+os.environ["DATABASE_URL"] = f"sqlite:///{DB_FILE}"
+os.environ["SECRET_KEY"] = "test-secret-key-for-pytest-only-0123456789"
+os.environ.pop("SETUP_CODE", None)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.database import SessionLocal  # noqa: E402
+from app.main import app  # noqa: E402
+from app.models import Message, utcnow  # noqa: E402
+
+client = TestClient(app)
+STATE: dict = {}
+
+
+def auth(name: str) -> dict:
+    return {"Authorization": f"Bearer {STATE[name]['token']}"}
+
+
+def register(username: str, invite: str | None = None, **extra):
+    body = {"username": username, "email": f"{username}@corp.test", "password": "supersecret1", "display_name": username.title(), "invite_code": invite, **extra}
+    return client.post("/api/auth/register", json=body)
+
+
+def test_health():
+    assert client.get("/api/health").json()["status"] == "ok"
+
+
+def test_setup_and_invites():
+    pub = client.get("/api/workspace/public").json()
+    assert pub["needs_setup"] is True
+
+    r = register("alice", workspace_name="Acme Corp")
+    assert r.status_code == 201, r.text
+    data = r.json()
+    assert data["user"]["role"] == "owner"
+    assert data["workspace"]["name"] == "Acme Corp"
+    invite = data["workspace"]["invite_code"]
+    STATE["alice"] = {"token": data["access_token"], "id": data["user"]["id"]}
+
+    assert register("mallory", invite="WRONG").status_code == 403
+    for name in ("bob", "carol"):
+        r = register(name, invite=invite.lower())
+        assert r.status_code == 201, r.text
+        assert "invite_code" not in r.json()["workspace"]
+        STATE[name] = {"token": r.json()["access_token"], "id": r.json()["user"]["id"]}
+
+    assert register("bob", invite=invite).status_code == 409
+    bad = client.post("/api/auth/register", json={"username": "x", "email": "bad", "password": "short", "display_name": "X"})
+    assert bad.status_code == 422 and "detail" in bad.json()
+
+
+def test_login_and_lockout():
+    r = client.post("/api/auth/login", json={"login": "BOB@corp.test", "password": "supersecret1"})
+    assert r.status_code == 200
+    for _ in range(5):
+        assert client.post("/api/auth/login", json={"login": "carol", "password": "nope"}).status_code == 401
+    assert client.post("/api/auth/login", json={"login": "carol", "password": "supersecret1"}).status_code == 429
+    assert client.get("/api/auth/me").status_code == 401
+
+
+def test_saved_messages_and_direct_chat():
+    chats = client.get("/api/chats", headers=auth("alice")).json()
+    assert len(chats) == 1 and chats[0]["is_saved"]
+
+    r = client.post("/api/chats/direct", json={"user_id": STATE["bob"]["id"]}, headers=auth("alice"))
+    assert r.status_code == 201
+    chat = r.json()
+    assert chat["title"] == "Bob" and chat["members_count"] == 2
+    again = client.post("/api/chats/direct", json={"user_id": STATE["alice"]["id"]}, headers=auth("bob")).json()
+    assert again["id"] == chat["id"]
+    STATE["direct"] = chat["id"]
+
+
+def test_messages_flow_and_encryption():
+    cid = STATE["direct"]
+    m = client.post(f"/api/chats/{cid}/messages", json={"text": "Квартальный отчёт готов"}, headers=auth("alice"))
+    assert m.status_code == 201, m.text
+    msg = m.json()
+    assert msg["text"] == "Квартальный отчёт готов" and msg["read_count"] == 0
+
+    # В базе текст хранится зашифрованным.
+    with SessionLocal() as db:
+        raw = db.get(Message, msg["id"])
+        assert "отчёт" not in raw.text_enc
+
+    bob_chats = client.get("/api/chats", headers=auth("bob")).json()
+    direct = next(c for c in bob_chats if c["id"] == cid)
+    assert direct["unread_count"] == 1 and direct["last_message"]["text"] == "Квартальный отчёт готов"
+
+    client.post(f"/api/chats/{cid}/typing", headers=auth("bob"))
+    upd = client.get(f"/api/chats/{cid}/updates", params={"since": "2000-01-01T00:00:00Z"}, headers=auth("alice")).json()
+    assert upd["typing"] == ["Bob"]
+
+    client.post(f"/api/chats/{cid}/read", json={"message_id": msg["id"]}, headers=auth("bob"))
+    upd = client.get(f"/api/chats/{cid}/updates", params={"since": "2000-01-01T00:00:00Z"}, headers=auth("alice")).json()
+    assert upd["read_state"][STATE["bob"]["id"]] == msg["id"]
+    assert upd["messages"][-1]["read_count"] == 1
+    assert client.get("/api/chats", headers=auth("bob")).json()[0]["unread_count"] == 0
+
+    reply = client.post(f"/api/chats/{cid}/messages", json={"text": "Спасибо!", "reply_to_id": msg["id"]}, headers=auth("bob")).json()
+    assert reply["reply_to"]["text"] == "Квартальный отчёт готов"
+
+    r = client.post(f"/api/messages/{msg['id']}/reactions", json={"emoji": "👍"}, headers=auth("bob")).json()
+    assert r["reactions"][0]["count"] == 1
+    assert client.patch(f"/api/messages/{msg['id']}", json={"text": "x"}, headers=auth("bob")).status_code == 403
+    edited = client.patch(f"/api/messages/{msg['id']}", json={"text": "Отчёт v2"}, headers=auth("alice")).json()
+    assert edited["edited_at"] and edited["text"] == "Отчёт v2"
+
+    assert client.delete(f"/api/messages/{msg['id']}", headers=auth("bob")).status_code == 403
+    assert client.delete(f"/api/messages/{reply['id']}", headers=auth("bob")).status_code == 200
+    page = client.get(f"/api/chats/{cid}/messages", headers=auth("alice")).json()
+    deleted = next(m for m in page["messages"] if m["id"] == reply["id"])
+    assert deleted["deleted"] and deleted["text"] is None
+
+    # Чужой не видит чат.
+    assert client.get(f"/api/chats/{cid}/messages", headers=auth("carol")).status_code in (401, 404)
+
+
+def test_groups():
+    r = client.post(
+        "/api/chats/group",
+        json={"title": "Отдел продаж", "member_ids": [STATE["bob"]["id"]]},
+        headers=auth("alice"),
+    )
+    assert r.status_code == 201, r.text
+    g = r.json()
+    assert g["members_count"] == 2 and g["my_role"] == "owner"
+    gid = g["id"]
+    STATE["group"] = gid
+
+    assert client.post(f"/api/chats/{gid}/members", json={"user_ids": [STATE["carol"]["id"]]}, headers=auth("bob")).status_code == 403
+    client.patch(f"/api/chats/{gid}/members/{STATE['bob']['id']}", json={"role": "admin"}, headers=auth("alice"))
+    g = client.post(f"/api/chats/{gid}/members", json={"user_ids": [STATE["carol"]["id"]]}, headers=auth("bob")).json()
+    assert g["members_count"] == 3
+
+    m = client.post(f"/api/chats/{gid}/messages", json={"text": "План на неделю"}, headers=auth("alice")).json()
+    client.post(f"/api/chats/{gid}/read", json={"message_id": m["id"]}, headers=auth("bob"))
+    views = client.get(f"/api/messages/{m['id']}/views", headers=auth("alice")).json()
+    assert [u["username"] for u in views["read"]] == ["bob"]
+    assert len(views["unread"]) == 1
+
+    client.patch(f"/api/chats/{gid}", json={"only_admins_post": True}, headers=auth("alice"))
+    assert client.post(f"/api/chats/{gid}/messages", json={"text": "hi"}, headers=auth("carol")).status_code == 403
+
+    pinned = client.post(f"/api/chats/{gid}/pin", json={"message_id": m["id"]}, headers=auth("alice")).json()
+    assert pinned["pinned"]["text"] == "План на неделю"
+
+    assert client.delete(f"/api/chats/{gid}/members/{STATE['carol']['id']}", headers=auth("carol")).status_code == 200
+    detail = client.get(f"/api/chats/{gid}", headers=auth("alice")).json()
+    assert detail["members_count"] == 2
+    assert detail["last_message"]["text"] == "Carol покинул(а) группу"
+
+
+def test_confidential_and_self_destruct():
+    gid = STATE["group"]
+    secret = client.post(f"/api/chats/{gid}/messages", json={"text": "Пароль от сейфа: 1234", "is_confidential": True}, headers=auth("alice")).json()
+    chats = client.get("/api/chats", headers=auth("bob")).json()
+    assert next(c for c in chats if c["id"] == gid)["last_message"]["text"].startswith("🔒")
+    assert client.post(f"/api/chats/{STATE['direct']}/messages", json={"forward_message_id": secret["id"]}, headers=auth("bob")).status_code == 403
+    client.post(f"/api/messages/{secret['id']}/reveal", headers=auth("bob"))
+    views = client.get(f"/api/messages/{secret['id']}/views", headers=auth("alice")).json()
+    assert views["unread"][0]["opened_at"]
+
+    client.patch(f"/api/chats/{STATE['direct']}", json={"ttl_seconds": 60}, headers=auth("bob"))
+    m = client.post(f"/api/chats/{STATE['direct']}/messages", json={"text": "исчезну"}, headers=auth("alice")).json()
+    assert m["expires_at"]
+    with SessionLocal() as db:
+        db.get(Message, m["id"]).expires_at = utcnow() - timedelta(seconds=1)
+        db.commit()
+    texts = [x["text"] for x in client.get(f"/api/chats/{STATE['direct']}/messages", headers=auth("alice")).json()["messages"]]
+    assert "исчезну" not in texts
+    with SessionLocal() as db:
+        assert db.get(Message, m["id"]) is None
+
+
+def test_files():
+    r = client.post("/api/files", files={"file": ("report.txt", b"top secret numbers", "text/plain")}, headers=auth("alice"))
+    assert r.status_code == 201, r.text
+    f = r.json()
+    assert client.post("/api/files", files={"file": ("evil.exe", b"MZ", "application/octet-stream")}, headers=auth("alice")).status_code == 400
+
+    msg = client.post(f"/api/chats/{STATE['group']}/messages", json={"file_id": f["id"], "text": "см. файл"}, headers=auth("alice")).json()
+    bob_url = next(m for m in client.get(f"/api/chats/{STATE['group']}/messages", headers=auth("bob")).json()["messages"] if m["id"] == msg["id"])["file"]["url"]
+    got = client.get(bob_url)
+    assert got.status_code == 200 and got.content == b"top secret numbers"
+    assert client.get(bob_url.replace("&s=", "&s=x")).status_code == 403
+    # Carol вышла из группы — даже со своей подписью доступа нет.
+    from app.security import sign_file_link
+
+    assert client.get(sign_file_link(f["id"], STATE["carol"]["id"])).status_code == 404
+
+
+def test_search_and_profile():
+    res = client.get("/api/search", params={"q": "отчёт"}, headers=auth("bob")).json()
+    assert any("Отчёт" in m["text"] for m in res["messages"])
+    assert not any("Пароль" in m["text"] for m in client.get("/api/search", params={"q": "пароль"}, headers=auth("bob")).json()["messages"])
+    me = client.patch("/api/users/me", json={"status_text": "В отпуске", "theme": "dark", "position": "CFO"}, headers=auth("bob")).json()
+    assert me["status_text"] == "В отпуске" and me["theme"] == "dark"
+    assert client.patch("/api/users/me", json={"username": "alice"}, headers=auth("bob")).status_code == 409
+    people = client.get("/api/users", params={"q": "cfo"}, headers=auth("alice")).json()
+    assert [u["username"] for u in people] == ["bob"]
+
+
+def test_admin():
+    assert client.get("/api/admin/overview", headers=auth("bob")).status_code == 403
+    ov = client.get("/api/admin/overview", headers=auth("alice")).json()
+    assert ov["users"] == 3 and ov["failed_logins_24h"] >= 5
+    ws = client.post("/api/admin/workspace/invite/rotate", headers=auth("alice")).json()
+    assert ws["invite_code"]
+    ws = client.patch("/api/admin/workspace", json={"secure_mode": False, "allowed_email_domain": "@corp.test"}, headers=auth("alice")).json()
+    assert ws["secure_mode"] is False and ws["allowed_email_domain"] == "corp.test"
+
+    client.patch(f"/api/admin/users/{STATE['bob']['id']}", json={"is_active": False}, headers=auth("alice"))
+    assert client.get("/api/auth/me", headers=auth("bob")).status_code == 401
+    assert client.post("/api/auth/login", json={"login": "bob", "password": "supersecret1"}).status_code == 403
+    log = client.get("/api/admin/audit", headers=auth("alice")).json()
+    assert any(a["action"] == "admin.user_updated" for a in log)
+
+
+def test_logout_all():
+    old = auth("alice")
+    new = client.post("/api/auth/logout-all", headers=old).json()["access_token"]
+    assert client.get("/api/auth/me", headers=old).status_code == 401
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {new}"}).status_code == 200
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

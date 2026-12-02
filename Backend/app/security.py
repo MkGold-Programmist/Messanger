@@ -1,0 +1,115 @@
+"""Пароли, токены, шифрование данных в базе и подписанные ссылки на файлы."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import time
+from datetime import datetime, timedelta, timezone
+from functools import lru_cache
+
+import bcrypt
+import jwt
+from cryptography.fernet import Fernet, InvalidToken
+
+from .config import settings
+
+ALGORITHM = "HS256"
+
+
+# ---------- пароли ----------
+
+def hash_password(password: str) -> str:
+    return bcrypt.hashpw(password.encode("utf-8")[:72], bcrypt.gensalt(rounds=12)).decode()
+
+
+def verify_password(password: str, password_hash: str) -> bool:
+    try:
+        return bcrypt.checkpw(password.encode("utf-8")[:72], password_hash.encode())
+    except ValueError:
+        return False
+
+
+# ---------- JWT ----------
+
+def create_access_token(user_id: str, token_version: int) -> str:
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": user_id,
+        "ver": token_version,
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(minutes=settings.access_token_minutes)).timestamp()),
+        "typ": "access",
+    }
+    return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
+
+
+def decode_access_token(token: str) -> dict | None:
+    try:
+        payload = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])
+    except jwt.PyJWTError:
+        return None
+    if payload.get("typ") != "access":
+        return None
+    return payload
+
+
+# ---------- шифрование «at rest» ----------
+
+@lru_cache
+def _fernet() -> Fernet:
+    raw = settings.encryption_key
+    if raw:
+        try:
+            return Fernet(raw.encode())
+        except (ValueError, TypeError):
+            pass  # не Fernet-ключ: выведем ключ из строки
+    material = (raw or settings.secret_key).encode()
+    key = base64.urlsafe_b64encode(hashlib.sha256(b"messenger-at-rest:" + material).digest())
+    return Fernet(key)
+
+
+def encrypt_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return _fernet().encrypt(value.encode("utf-8")).decode()
+
+
+def decrypt_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    try:
+        return _fernet().decrypt(value.encode()).decode("utf-8")
+    except InvalidToken:
+        return "⚠ Не удалось расшифровать сообщение"
+
+
+def encrypt_bytes(value: bytes) -> bytes:
+    return _fernet().encrypt(value)
+
+
+def decrypt_bytes(value: bytes) -> bytes:
+    return _fernet().decrypt(value)
+
+
+# ---------- подписанные ссылки на файлы ----------
+# <img src> не умеет отправлять заголовок Authorization, поэтому файлы отдаются
+# по короткоживущей ссылке, подписанной HMAC и привязанной к конкретному пользователю.
+
+def _file_sig(file_id: str, user_id: str, expires: int) -> str:
+    msg = f"{file_id}:{user_id}:{expires}".encode()
+    digest = hmac.new(settings.secret_key.encode(), msg, hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest[:18]).decode().rstrip("=")
+
+
+def sign_file_link(file_id: str, user_id: str) -> str:
+    # Округляем срок, чтобы ссылка была стабильной между запросами (кэш браузера).
+    window = settings.file_link_minutes * 60
+    expires = (int(time.time()) // window + 2) * window
+    return f"/api/files/{file_id}?u={user_id}&e={expires}&s={_file_sig(file_id, user_id, expires)}"
+
+
+def verify_file_link(file_id: str, user_id: str, expires: int, sig: str) -> bool:
+    if expires < int(time.time()):
+        return False
+    return hmac.compare_digest(_file_sig(file_id, user_id, expires), sig)

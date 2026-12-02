@@ -1,0 +1,8 @@
+fastapi>=0.115,<1
+sqlalchemy>=2.0.30,<3
+psycopg2-binary>=2.9.9
+pydantic>=2.7,<3
+PyJWT>=2.8
+bcrypt>=4.1
+cryptography>=42
+python-multipart>=0.0.9

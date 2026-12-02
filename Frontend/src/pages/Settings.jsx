@@ -1,0 +1,275 @@
+import { useRef, useState } from 'react'
+import { api } from '../lib/api'
+import { imageToDataUrl } from '../lib/format'
+import { useApp } from '../context/AppContext'
+import { Avatar, Button, Field, inputClass, Toggle } from '../components/ui/kit'
+import Icon from '../components/ui/Icon'
+
+const ACCENTS = [
+  { id: 'teal', label: 'Бирюзовый', color: '#0e8e7e' },
+  { id: 'blue', label: 'Синий', color: '#2f6fdb' },
+  { id: 'violet', label: 'Фиолетовый', color: '#7656d6' },
+  { id: 'amber', label: 'Янтарный', color: '#c2770c' },
+  { id: 'rose', label: 'Розовый', color: '#d1405f' },
+  { id: 'graphite', label: 'Графит', color: '#4b5b6e' },
+]
+const WALLPAPERS = [
+  { id: 'grid', label: 'Сетка' },
+  { id: 'dots', label: 'Точки' },
+  { id: 'blueprint', label: 'Чертёж' },
+  { id: 'plain', label: 'Без узора' },
+]
+const THEMES = [
+  { id: 'light', label: 'Светлая', icon: 'sun' },
+  { id: 'dark', label: 'Тёмная', icon: 'moon' },
+  { id: 'system', label: 'Как в системе', icon: 'settings' },
+]
+const STATUSES = [
+  { emoji: '💼', text: 'На встрече' },
+  { emoji: '🏠', text: 'Работаю из дома' },
+  { emoji: '✈️', text: 'В командировке' },
+  { emoji: '🌴', text: 'В отпуске' },
+  { emoji: '🤒', text: 'На больничном' },
+  { emoji: '🎯', text: 'Не беспокоить' },
+]
+
+const Section = ({ title, children, description }) => (
+  <section className="mb-6">
+    <h2 className="text-[13px] font-bold text-muted mb-2 px-1">{title}</h2>
+    <div className="bg-panel rounded-2xl border border-line p-4 sm:p-5">{children}</div>
+    {description && <p className="text-xs text-faint mt-2 px-1">{description}</p>}
+  </section>
+)
+
+const Settings = () => {
+  const { user, workspace, updateProfile, acceptAuth, logout, toast } = useApp()
+  const [profile, setProfile] = useState({
+    display_name: user.display_name || '',
+    username: user.username || '',
+    email: user.email || '',
+    position: user.position || '',
+    department: user.department || '',
+    bio: user.bio || '',
+  })
+  const [saving, setSaving] = useState(false)
+  const [pwd, setPwd] = useState({ current_password: '', new_password: '' })
+  const [pwdSaving, setPwdSaving] = useState(false)
+  const [notif, setNotif] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'))
+  const fileRef = useRef(null)
+
+  const set = (k) => (e) => setProfile((p) => ({ ...p, [k]: e.target.value }))
+  const dirty = Object.entries(profile).some(([k, v]) => (user[k] || '') !== v)
+
+  const save = async (patch, message = 'Изменения сохранены') => {
+    try {
+      await updateProfile(patch)
+      if (message) toast(message)
+      return true
+    } catch (e) {
+      toast(e.message, 'error')
+      return false
+    }
+  }
+
+  const saveProfile = async (e) => {
+    e.preventDefault()
+    setSaving(true)
+    await save(profile, 'Профиль сохранён')
+    setSaving(false)
+  }
+
+  const changePassword = async (e) => {
+    e.preventDefault()
+    setPwdSaving(true)
+    try {
+      acceptAuth(await api.post('/api/auth/change-password', pwd))
+      setPwd({ current_password: '', new_password: '' })
+      toast('Пароль изменён. Другие устройства отключены.')
+    } catch (err) {
+      toast(err.message, 'error')
+    } finally {
+      setPwdSaving(false)
+    }
+  }
+
+  const logoutAll = async () => {
+    if (!window.confirm('Завершить все сеансы на других устройствах?')) return
+    try {
+      acceptAuth(await api.post('/api/auth/logout-all'))
+      toast('Все другие сеансы завершены')
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+
+  const askNotifications = async () => {
+    if (!('Notification' in window)) return
+    setNotif(await Notification.requestPermission())
+  }
+
+  return (
+    <div className="flex-1 overflow-y-auto bg-bg">
+      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-5 sm:py-8 safe-top">
+        <h1 className="text-2xl font-extrabold mb-6">Настройки</h1>
+
+        {/* Карточка профиля */}
+        <div className="flex items-center gap-4 mb-6">
+          <button type="button" onClick={() => fileRef.current?.click()} className="relative group cursor-pointer" aria-label="Сменить фото">
+            <Avatar src={user.avatar} name={user.display_name} id={user.id} size={84} />
+            <span className="absolute inset-0 rounded-full bg-black/40 text-white grid place-items-center opacity-0 group-hover:opacity-100 transition">
+              <Icon name="image" className="w-6 h-6" />
+            </span>
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={async (e) => {
+              const f = e.target.files?.[0]
+              e.target.value = ''
+              if (f) save({ avatar: await imageToDataUrl(f) }, 'Фото обновлено')
+            }}
+          />
+          <div className="min-w-0">
+            <p className="text-xl font-extrabold truncate">{user.display_name}</p>
+            <p className="text-muted truncate">@{user.username}</p>
+            {user.avatar && (
+              <button type="button" onClick={() => save({ avatar: '' }, 'Фото удалено')} className="text-sm text-danger font-semibold mt-1 cursor-pointer hover:underline">
+                Удалить фото
+              </button>
+            )}
+          </div>
+        </div>
+
+        <Section title="Статус">
+          <div className="flex flex-wrap gap-2">
+            {STATUSES.map((s) => {
+              const active = user.status_text === s.text
+              return (
+                <button
+                  key={s.text}
+                  type="button"
+                  onClick={() => save(active ? { status_text: '', status_emoji: '' } : { status_text: s.text, status_emoji: s.emoji }, null)}
+                  className={`h-9 px-3 rounded-full text-sm font-semibold border transition cursor-pointer ${active ? 'bg-accent text-accent-fg border-accent' : 'border-line hover:bg-hover'}`}
+                >
+                  {s.emoji} {s.text}
+                </button>
+              )
+            })}
+          </div>
+          <p className="text-xs text-faint mt-3">Коллеги видят статус в чате и в справочнике. Нажмите ещё раз, чтобы снять.</p>
+        </Section>
+
+        <Section title="Профиль">
+          <form onSubmit={saveProfile} className="space-y-4">
+            <div className="grid sm:grid-cols-2 gap-4">
+              <Field label="Имя и фамилия"><input className={inputClass} value={profile.display_name} onChange={set('display_name')} maxLength={64} /></Field>
+              <Field label="Логин"><input className={inputClass} value={profile.username} onChange={set('username')} maxLength={32} /></Field>
+              <Field label="Должность"><input className={inputClass} value={profile.position} onChange={set('position')} placeholder="Финансовый аналитик" maxLength={80} /></Field>
+              <Field label="Отдел"><input className={inputClass} value={profile.department} onChange={set('department')} placeholder="Финансы" maxLength={80} /></Field>
+            </div>
+            <Field label="Email"><input className={inputClass} type="email" value={profile.email} onChange={set('email')} /></Field>
+            <Field label="О себе"><textarea className={`${inputClass} h-20 py-2.5 resize-none`} value={profile.bio} onChange={set('bio')} maxLength={300} /></Field>
+            <div className="flex justify-end">
+              <Button type="submit" loading={saving} disabled={!dirty}>Сохранить профиль</Button>
+            </div>
+          </form>
+        </Section>
+
+        <Section title="Оформление">
+          <p className="text-sm font-semibold mb-2">Тема</p>
+          <div className="grid grid-cols-3 gap-2 mb-5">
+            {THEMES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => save({ theme: t.id }, null)}
+                className={`flex flex-col items-center gap-1.5 py-3 rounded-xl border-2 text-sm font-semibold transition cursor-pointer ${user.theme === t.id ? 'border-accent text-accent bg-accent/8' : 'border-line hover:bg-hover'}`}
+              >
+                <Icon name={t.icon} />
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-sm font-semibold mb-2">Акцентный цвет</p>
+          <div className="flex flex-wrap gap-3 mb-5">
+            {ACCENTS.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                title={a.label}
+                aria-label={a.label}
+                onClick={() => save({ accent: a.id }, null)}
+                className={`w-10 h-10 rounded-full grid place-items-center text-white cursor-pointer transition ${user.accent === a.id ? 'ring-3 ring-offset-2 ring-offset-panel' : 'hover:scale-110'}`}
+                style={{ background: a.color, '--tw-ring-color': a.color }}
+              >
+                {user.accent === a.id && <Icon name="check" className="w-5 h-5" strokeWidth={3} />}
+              </button>
+            ))}
+          </div>
+          <p className="text-sm font-semibold mb-2">Фон чата</p>
+          <div className="grid grid-cols-4 gap-2">
+            {WALLPAPERS.map((w) => (
+              <button
+                key={w.id}
+                type="button"
+                onClick={() => save({ wallpaper: w.id }, null)}
+                className={`rounded-xl border-2 overflow-hidden cursor-pointer transition ${user.wallpaper === w.id ? 'border-accent' : 'border-line'}`}
+              >
+                <div className={`h-16 wallpaper-${w.id} flex items-end justify-end p-1.5`}>
+                  <span className="h-3 w-10 rounded-md bg-bubble-out" />
+                </div>
+                <span className="block text-xs font-semibold py-1.5">{w.label}</span>
+              </button>
+            ))}
+          </div>
+        </Section>
+
+        <Section title="Приватность и уведомления">
+          <div className="flex items-center gap-4">
+            <div className="flex-1">
+              <p className="font-semibold">Показывать время последнего визита</p>
+              <p className="text-sm text-muted">Если выключить, коллеги увидят «был(а) недавно».</p>
+            </div>
+            <Toggle checked={user.show_last_seen} onChange={(v) => save({ show_last_seen: v }, null)} />
+          </div>
+          <div className="flex items-center gap-4 mt-5">
+            <div className="flex-1">
+              <p className="font-semibold">Уведомления на этом устройстве</p>
+              <p className="text-sm text-muted">
+                {notif === 'granted' ? 'Включены: придут, когда вкладка в фоне.' : notif === 'denied' ? 'Запрещены в настройках браузера.' : notif === 'unsupported' ? 'Браузер не поддерживает уведомления.' : 'Сейчас выключены.'}
+              </p>
+            </div>
+            {notif === 'default' && <Button variant="soft" onClick={askNotifications}>Включить</Button>}
+          </div>
+        </Section>
+
+        <Section title="Безопасность" description={workspace?.secure_mode ? 'В компании включён защитный режим: на экране есть водяной знак с вашим именем.' : undefined}>
+          <form onSubmit={changePassword} className="space-y-4">
+            <div className="grid sm:grid-cols-2 gap-4">
+              <Field label="Текущий пароль">
+                <input className={inputClass} type="password" autoComplete="current-password" value={pwd.current_password} onChange={(e) => setPwd((p) => ({ ...p, current_password: e.target.value }))} />
+              </Field>
+              <Field label="Новый пароль" hint="Не короче 8 символов">
+                <input className={inputClass} type="password" autoComplete="new-password" value={pwd.new_password} onChange={(e) => setPwd((p) => ({ ...p, new_password: e.target.value }))} />
+              </Field>
+            </div>
+            <div className="flex flex-wrap justify-between gap-2">
+              <Button type="button" variant="soft" onClick={logoutAll}>
+                <Icon name="logout" className="w-4 h-4" /> Выйти на других устройствах
+              </Button>
+              <Button type="submit" loading={pwdSaving} disabled={!pwd.current_password || pwd.new_password.length < 8}>Сменить пароль</Button>
+            </div>
+          </form>
+        </Section>
+
+        <Button variant="danger" className="w-full mb-10 border border-line bg-panel" onClick={logout}>
+          <Icon name="logout" className="w-4 h-4" /> Выйти из аккаунта
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+export default Settings
