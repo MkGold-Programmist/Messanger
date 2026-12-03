@@ -107,6 +107,7 @@ def me_user(user: User) -> dict:
         theme=user.theme,
         accent=user.accent,
         wallpaper=user.wallpaper,
+        totp_enabled=bool(user.totp_enabled),
         work_enabled=bool(user.work_enabled),
         work_start=user.work_start or "09:00",
         work_end=user.work_end or "18:00",
@@ -129,6 +130,7 @@ def workspace_dict(ws: Workspace, user: User | None = None) -> dict:
         "allowed_email_domain": ws.allowed_email_domain,
         "push_previews": ws.push_previews is not False,
         "dlp_mode": ws.dlp_mode or "warn",
+        "require_2fa": bool(ws.require_2fa),
     }
     if user is not None and user.role in ("owner", "admin"):
         data["invite_code"] = ws.invite_code

@@ -6,6 +6,7 @@ import Icon from '../ui/Icon'
 import SecureLayer from './SecureLayer'
 import CommandPalette from './CommandPalette'
 import CatchUp from './CatchUp'
+import TwoFactor from './TwoFactor'
 
 const NAV = [
   { to: '/', icon: 'chat', label: 'Чаты', end: true },
@@ -108,6 +109,22 @@ const BottomTabs = () => {
   )
 }
 
+// Политика компании требует 2FA, а у сотрудника её нет — работа доступна только после настройки.
+const Require2fa = () => {
+  const { user, workspace, logout } = useApp()
+  if (!workspace?.require_2fa || user?.totp_enabled) return null
+  return (
+    <div className="fixed inset-0 z-[99] bg-bg/95 backdrop-blur grid place-items-center p-4" role="dialog" aria-modal="true" aria-label="Нужна двухэтапная проверка">
+      <div className="w-full max-w-lg bg-panel rounded-3xl border border-line shadow-[var(--shadow)] p-6 animate-pop">
+        <p className="font-display font-bold text-xl">Защитите аккаунт</p>
+        <p className="text-sm text-muted mt-1 mb-5">Политика «{workspace.name}» требует двухэтапную проверку. Это займёт минуту.</p>
+        <TwoFactor forced />
+        <button type="button" onClick={logout} className="mt-5 text-sm text-muted hover:text-fg cursor-pointer">Выйти из аккаунта</button>
+      </div>
+    </div>
+  )
+}
+
 // Действия палитры, которые живут в списке чатов (создание группы/канала и т.п.).
 const paletteAction = (action) => {
   if (window.location.pathname !== '/' && !window.location.pathname.startsWith('/c/')) {
@@ -128,6 +145,7 @@ const AppShell = () => (
     </div>
     <SecureLayer />
     <CommandPalette onAction={paletteAction} />
+    <Require2fa />
     <CatchUp />
   </ChatsProvider>
 )

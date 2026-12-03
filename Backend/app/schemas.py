@@ -222,6 +222,7 @@ class WorkspaceUpdate(BaseModel):
     allowed_email_domain: str | None = Field(default=None, max_length=120)
     push_previews: bool | None = None
     dlp_mode: str | None = Field(default=None, pattern="^(off|warn|block)$")
+    require_2fa: bool | None = None
 
 
 class DecisionIn(BaseModel):
@@ -266,3 +267,17 @@ class SecretAcceptIn(BaseModel):
 
 class RemindIn(BaseModel):
     at: datetime
+
+
+class MfaLoginIn(BaseModel):
+    mfa_token: str = Field(min_length=10, max_length=2000)
+    code: str = Field(min_length=6, max_length=12)
+
+
+class CodeIn(BaseModel):
+    code: str = Field(min_length=6, max_length=12)
+
+
+class Disable2faIn(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+    code: str = Field(min_length=6, max_length=12)

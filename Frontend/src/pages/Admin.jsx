@@ -26,6 +26,9 @@ const ACTIONS = {
   'message.deleted_by_moderator': ['Модератор удалил сообщение', 'trash'],
   'message.confidential_opened': ['Открыто конфиденциальное сообщение', 'eye'],
   'file.uploaded': ['Загружен файл', 'file'],
+  'auth.2fa_enabled': ['Включена двухэтапная проверка', 'key'],
+  'auth.2fa_disabled': ['Выключена двухэтапная проверка', 'key'],
+  'auth.2fa_failed': ['Неверный код двухэтапной проверки', 'key'],
   'dlp.detected': ['DLP: чувствительные данные в сообщении', 'shield'],
   'dlp.sent_anyway': ['DLP: отправлено, несмотря на предупреждение', 'shield'],
   'chat.secret_created': ['Создан секретный чат', 'lock'],
@@ -35,7 +38,7 @@ const ACTIONS = {
   'visa.rejected': ['Виза: отклонено', 'stamp'],
   'visa.ack': ['Виза: ознакомлен(а)', 'stamp'],
 }
-const RISKY = new Set(['dlp.sent_anyway', 'auth.refresh_reuse', 'visa.rejected', 'auth.failed', 'auth.locked', 'admin.sessions_revoked', 'message.deleted_by_moderator', 'chat.deleted'])
+const RISKY = new Set(['auth.2fa_failed', 'auth.2fa_disabled', 'dlp.sent_anyway', 'auth.refresh_reuse', 'visa.rejected', 'auth.failed', 'auth.locked', 'admin.sessions_revoked', 'message.deleted_by_moderator', 'chat.deleted'])
 
 const Setting = ({ title, text, checked, onChange }) => (
   <div className="flex items-start gap-4 py-3.5">
@@ -210,6 +213,12 @@ const Admin = () => {
                     <option value="off">Выключен</option>
                   </select>
                 </div>
+                <Setting
+                  title="Обязательная двухэтапная проверка"
+                  text="Каждый сотрудник должен подключить приложение-аутентификатор. Без него работа в мессенджере будет недоступна."
+                  checked={!!workspace?.require_2fa}
+                  onChange={(v) => updateWs({ require_2fa: v })}
+                />
                 <Setting
                   title="Текст сообщений в уведомлениях"
                   text="Если выключить, на экране блокировки будет только «Новое сообщение» без содержимого."

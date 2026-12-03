@@ -1,18 +1,20 @@
 from __future__ import annotations
 
 import hmac
+import json
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from .. import totp
 from ..config import settings
 from ..database import get_db
 from ..deps import audit, client_ip, get_current_user, get_workspace
 from ..models import AuditLog, Chat, ChatMember, User, UserSession, utcnow
-from ..schemas import ChangePasswordIn, LoginIn, RegisterIn
-from ..security import create_access_token, hash_password, hash_refresh_token, new_refresh_token, verify_password
+from ..schemas import ChangePasswordIn, CodeIn, Disable2faIn, LoginIn, MfaLoginIn, RegisterIn
+from ..security import create_access_token, create_mfa_token, decode_mfa_token, decrypt_text, encrypt_text, hash_password, hash_refresh_token, new_refresh_token, verify_password
 from ..services import add_system_message, iso, me_user, workspace_dict
 
 router = APIRouter(prefix="/api", tags=["auth"])
@@ -187,12 +189,103 @@ def login(data: LoginIn, request: Request, response: Response, db: Session = Dep
 
     user.failed_logins = 0
     user.locked_until = None
+    if user.totp_enabled:
+        # Пароль верный — но вход завершится только после кода из приложения.
+        db.commit()
+        return {"mfa_required": True, "mfa_token": create_mfa_token(user.id)}
+    return _finish_login(db, request, response, user)
+
+
+def _finish_login(db: Session, request: Request, response: Response, user: User) -> dict:
+    now = utcnow()
     user.last_seen_at = now
     _ensure_saved_chat(db, user)
     audit(db, request, user, "auth.login", user.username)
     session = _start_session(db, user, request, response)
     db.commit()
     return _auth_response(user, get_workspace(db), session)
+
+
+def _check_second_factor(db: Session, user: User, code: str) -> bool:
+    """Код из приложения или одноразовый резервный код."""
+    if not user.totp_secret:
+        return False
+    step = totp.verify(decrypt_text(user.totp_secret), code, user.totp_last_step)
+    if step is not None:
+        user.totp_last_step = step
+        return True
+    codes = json.loads(user.backup_codes or "[]")
+    digest = totp.hash_backup(code)
+    if digest in codes:
+        codes.remove(digest)  # резервный код одноразовый
+        user.backup_codes = json.dumps(codes)
+        return True
+    return False
+
+
+@router.post("/auth/login/2fa")
+def login_second_factor(data: MfaLoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    user_id = decode_mfa_token(data.mfa_token)
+    user = db.get(User, user_id) if user_id else None
+    if user is None or not user.is_active or not user.totp_enabled:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Вход устарел. Введите пароль ещё раз.")
+    now = utcnow()
+    if user.locked_until and user.locked_until > now:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Слишком много попыток. Попробуйте позже.")
+    if not _check_second_factor(db, user, data.code):
+        user.failed_logins += 1
+        if user.failed_logins >= settings.max_login_attempts:
+            user.locked_until = now + timedelta(minutes=settings.lock_minutes)
+            user.failed_logins = 0
+        audit(db, request, user, "auth.2fa_failed", user.username)
+        db.commit()
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный код")
+    user.failed_logins = 0
+    return _finish_login(db, request, response, user)
+
+
+@router.post("/auth/2fa/setup")
+def setup_2fa(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Шаг 1: секрет для приложения-аутентификатора (QR-код строит клиент)."""
+    if user.totp_enabled:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Двухэтапная проверка уже включена")
+    secret = totp.new_secret()
+    user.totp_secret = encrypt_text(secret)
+    db.commit()
+    return {"secret": secret, "uri": totp.otpauth_uri(secret, user.email, f"Bastion · {get_workspace(db).name}")}
+
+
+@router.post("/auth/2fa/enable")
+def enable_2fa(data: CodeIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Шаг 2: подтверждаем кодом из приложения и выдаём резервные коды (показываются один раз)."""
+    if user.totp_enabled or not user.totp_secret:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Сначала начните настройку")
+    step = totp.verify(decrypt_text(user.totp_secret), data.code)
+    if step is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Код не подошёл. Проверьте время на телефоне и попробуйте снова.")
+    codes = totp.new_backup_codes()
+    user.totp_enabled = True
+    user.totp_last_step = step
+    user.backup_codes = json.dumps([totp.hash_backup(c) for c in codes])
+    audit(db, request, user, "auth.2fa_enabled", user.username)
+    db.commit()
+    return {"backup_codes": codes, "user": me_user(user)}
+
+
+@router.post("/auth/2fa/disable")
+def disable_2fa(data: Disable2faIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if not user.totp_enabled:
+        return {"user": me_user(user)}
+    if get_workspace(db).require_2fa:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Политика компании требует двухэтапную проверку")
+    if not verify_password(data.password, user.password_hash) or not _check_second_factor(db, user, data.code):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Неверный пароль или код")
+    user.totp_enabled = False
+    user.totp_secret = None
+    user.backup_codes = None
+    audit(db, request, user, "auth.2fa_disabled", user.username)
+    db.commit()
+    return {"user": me_user(user)}
 
 
 @router.get("/auth/me")

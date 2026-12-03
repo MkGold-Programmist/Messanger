@@ -581,6 +581,42 @@ def test_send_rate_limit():
     assert 429 in codes and codes.index(429) <= 30
 
 
+def test_two_factor_totp():
+    from app import totp
+
+    # RFC 6238, приложение B: секрет "12345678901234567890", t=59 → 94287082 (8 цифр) — проверяем 6-значный хвост.
+    import base64 as b64
+    secret_rfc = b64.b32encode(b"12345678901234567890").decode()
+    assert totp.current_code(secret_rfc, at=59) == "287082"
+
+    dev = TestClient(app)
+    tok = dev.post("/api/auth/login", json={"login": "alice", "password": "supersecret1"}).json()["access_token"]
+    H = {"Authorization": f"Bearer {tok}"}
+    setup = dev.post("/api/auth/2fa/setup", headers=H).json()
+    assert setup["uri"].startswith("otpauth://totp/") and len(setup["secret"]) >= 32
+    assert dev.post("/api/auth/2fa/enable", json={"code": "000000"}, headers=H).status_code == 400
+    enabled = dev.post("/api/auth/2fa/enable", json={"code": totp.current_code(setup["secret"])}, headers=H).json()
+    backup = enabled["backup_codes"]
+    assert len(backup) == 8 and enabled["user"]["totp_enabled"] is True
+
+    # Пароль верный — но без кода сеанса нет.
+    first = TestClient(app).post("/api/auth/login", json={"login": "alice", "password": "supersecret1"}).json()
+    assert first["mfa_required"] is True and "access_token" not in first
+    c2 = TestClient(app)
+    assert c2.post("/api/auth/login/2fa", json={"mfa_token": first["mfa_token"], "code": "123456"}).status_code == 401
+    # Тот же код, что уже использован при включении, повторно не принимается (защита от повтора).
+    ok = c2.post("/api/auth/login/2fa", json={"mfa_token": first["mfa_token"], "code": backup[0]})
+    assert ok.status_code == 200 and ok.json()["access_token"] and "bastion_rt" in c2.cookies
+    # Резервный код одноразовый.
+    again = TestClient(app).post("/api/auth/login", json={"login": "alice", "password": "supersecret1"}).json()
+    assert TestClient(app).post("/api/auth/login/2fa", json={"mfa_token": again["mfa_token"], "code": backup[0]}).status_code == 401
+    # Политика компании запрещает выключать 2FA.
+    client.patch("/api/admin/workspace", json={"require_2fa": True}, headers=auth("alice"))
+    assert dev.post("/api/auth/2fa/disable", json={"password": "supersecret1", "code": backup[1]}, headers=H).status_code == 403
+    client.patch("/api/admin/workspace", json={"require_2fa": False}, headers=auth("alice"))
+    assert dev.post("/api/auth/2fa/disable", json={"password": "supersecret1", "code": backup[1]}, headers=H).json()["user"]["totp_enabled"] is False
+
+
 def test_ip_bruteforce_limit():
     for i in range(20):
         client.post("/api/auth/login", json={"login": f"ghost{i}", "password": "x"}, headers={"X-Forwarded-For": "203.0.113.9"})

@@ -73,6 +73,8 @@ class Workspace(Base):
     allowed_email_domain: Mapped[str | None] = mapped_column(String(120), nullable=True)
     # Показывать текст сообщения в push-уведомлении (иначе — только «Новое сообщение»).
     push_previews: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=True)
+    # Требовать двухэтапную проверку у всех сотрудников.
+    require_2fa: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
     # DLP: off — выключено, warn — предупреждать, block — запрещать без «конфиденциально».
     dlp_mode: Mapped[str | None] = mapped_column(String(8), nullable=True, default="warn")
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
@@ -111,6 +113,11 @@ class User(Base):
     timezone: Mapped[str | None] = mapped_column(String(48), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     token_version: Mapped[int] = mapped_column(Integer, default=0)
+    # Двухэтапная проверка (TOTP). Секрет хранится зашифрованным, резервные коды — хэшами.
+    totp_secret: Mapped[str | None] = mapped_column(Text, nullable=True)
+    totp_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    totp_last_step: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    backup_codes: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON-список sha256
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
     last_seen_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)

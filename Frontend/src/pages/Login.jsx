@@ -15,6 +15,8 @@ const Login = () => {
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [mfa, setMfa] = useState(null)
+  const [code, setCode] = useState('')
 
   useEffect(() => {
     api.get('/api/workspace/public').then((data) => {
@@ -28,13 +30,59 @@ const Login = () => {
     setError('')
     setLoading(true)
     try {
-      acceptAuth(await api.post('/api/auth/login', { login, password }))
+      const res = await api.post('/api/auth/login', { login, password })
+      if (res.mfa_required) {
+        setMfa(res.mfa_token)
+        return
+      }
+      acceptAuth(res)
       navigate('/', { replace: true })
     } catch (err) {
       setError(err.message)
     } finally {
       setLoading(false)
     }
+  }
+
+  const submitCode = async (e) => {
+    e.preventDefault()
+    setError('')
+    setLoading(true)
+    try {
+      acceptAuth(await api.post('/api/auth/login/2fa', { mfa_token: mfa, code }))
+      navigate('/', { replace: true })
+    } catch (err) {
+      setError(err.message)
+      if (err.status === 401 && /устарел/.test(err.message)) setMfa(null)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  if (mfa) {
+    return (
+      <AuthFrame workspaceName={ws?.name} title="Код подтверждения" subtitle="Откройте приложение-аутентификатор и введите 6 цифр. Нет телефона — подойдёт резервный код.">
+        <form onSubmit={submitCode} className="space-y-4" noValidate>
+          <input
+            className={`${inputClass} h-14 text-center text-2xl font-bold tracking-[0.5em]`}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/[^\d-]/g, '').slice(0, 9))}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            autoFocus
+            aria-label="Код из приложения"
+            placeholder="000000"
+          />
+          {error && <p className="text-sm text-danger bg-danger/8 border border-danger/25 rounded-xl px-3.5 py-2.5">{error}</p>}
+          <Button type="submit" className="w-full h-11" loading={loading} disabled={code.replace('-', '').length < 6}>
+            Войти
+          </Button>
+          <button type="button" onClick={() => { setMfa(null); setCode(''); setError('') }} className="w-full text-sm text-muted hover:text-fg cursor-pointer">
+            Другой аккаунт
+          </button>
+        </form>
+      </AuthFrame>
+    )
   }
 
   return (

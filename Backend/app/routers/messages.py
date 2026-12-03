@@ -179,7 +179,7 @@ def send_message(
         labels = ", ".join(dlp.LABELS[f] for f in findings)
         if mode == "block":
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                422,
                 f"Политика компании: в сообщении {labels}. Отправьте его как конфиденциальное или в секретном чате.",
             )
         if mode == "warn":

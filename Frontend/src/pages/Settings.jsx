@@ -5,6 +5,7 @@ import { WALLPAPERS, findWallpaper } from '../lib/wallpapers'
 import ChatBackdrop from '../components/chat/ChatBackdrop'
 import PushSettings from '../components/layout/PushSettings'
 import SessionsList from '../components/layout/SessionsList'
+import TwoFactor from '../components/layout/TwoFactor'
 import { useApp } from '../context/AppContext'
 import { Avatar, Button, Field, inputClass, Toggle } from '../components/ui/kit'
 import Icon from '../components/ui/Icon'
@@ -296,6 +297,10 @@ const Settings = () => {
               <Button type="submit" loading={pwdSaving} disabled={!pwd.current_password || pwd.new_password.length < 8}>Сменить пароль</Button>
             </div>
           </form>
+        </Section>
+
+        <Section title="Двухэтапная проверка">
+          <TwoFactor />
         </Section>
 
         <Section title="Активные сеансы" description="Если видите незнакомое устройство — завершите сеанс и смените пароль.">
