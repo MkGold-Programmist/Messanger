@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { absoluteUrl, api } from '../../lib/api'
-import { fileSize, imageToDataUrl, lastSeen, listTime, membersLabel, plural, ttlOptions } from '../../lib/format'
+import { fileSize, imageToDataUrl, lastSeen, listTime, membersLabel, plural, timeHM, ttlOptions } from '../../lib/format'
 import { useApp } from '../../context/AppContext'
 import { useChats } from '../../context/ChatsContext'
 import { Avatar, Button, Field, IconButton, inputClass, Modal, RoleTag, Toggle } from '../ui/kit'
@@ -19,6 +19,16 @@ const Row = ({ icon, label, children, onClick }) => {
     </Tag>
   )
 }
+
+const SLOW_OPTIONS = [
+  { value: 0, label: 'Выключен' },
+  { value: 10, label: '10 секунд' },
+  { value: 30, label: '30 секунд' },
+  { value: 60, label: '1 минута' },
+  { value: 300, label: '5 минут' },
+  { value: 900, label: '15 минут' },
+  { value: 3600, label: '1 час' },
+]
 
 const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
   const { user, toast, isAdmin: isCompanyAdmin } = useApp()
@@ -168,6 +178,20 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
             </Row>
           )}
           {chat.type === 'group' && isAdmin && (
+            <Row icon="timer" label={<><span className="block">Медленный режим</span><span className="block text-xs text-muted">одно сообщение участника за интервал</span></>}>
+              <select
+                value={details.slow_mode_seconds || 0}
+                onChange={(e) => run(() => api.patch(`/api/chats/${chat.id}`, { slow_mode_seconds: Number(e.target.value) }))}
+                className="h-9 px-2 rounded-lg bg-raised border border-line text-sm font-semibold outline-none cursor-pointer"
+                aria-label="Медленный режим"
+              >
+                {SLOW_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </Row>
+          )}
+          {chat.type === 'group' && isAdmin && (
             <Row icon="shield" label={<><span className="block">Пишут только админы</span><span className="block text-xs text-muted">режим объявлений</span></>}>
               <Toggle checked={details.only_admins_post} onChange={(v) => run(() => api.patch(`/api/chats/${chat.id}`, { only_admins_post: v }))} />
             </Row>
@@ -207,7 +231,10 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
                           <span className="font-semibold truncate">{m.id === user.id ? 'Вы' : m.display_name}</span>
                           <RoleTag role={m.chat_role} />
                         </span>
-                        <span className={`block text-[13px] truncate ${m.online ? 'text-ok' : 'text-muted'}`}>{m.position || lastSeen(m)}</span>
+                        <span className={`block text-[13px] truncate ${m.online ? 'text-ok' : 'text-muted'}`}>
+                          {m.away && m.id !== user.id ? <span className="text-muted">🌙 не работает до {timeHM(m.back_at)} · </span> : null}
+                          {m.position || lastSeen(m)}
+                        </span>
                       </span>
                       {canManage && <IconButton icon="more" label="Действия" onClick={() => setMemberMenu(memberMenu === m.id ? null : m.id)} className="w-8 h-8" />}
                     </div>

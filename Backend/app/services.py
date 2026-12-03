@@ -14,6 +14,9 @@ import json
 from .models import ONE_TO_ONE, Chat, ChatMember, Message, MessageDecision, Poll, PollVote, Reaction, StoredFile, User, Workspace, utcnow
 from .security import decrypt_text, encrypt_text, media_digest, media_link, sign_file_link
 
+# @all / @все — упоминание всей группы.
+MENTION_ALL_RE = re.compile(r"(?<![\w@])@(all|все|everyone)(?![\w.])", re.IGNORECASE)
+
 
 def iso(dt: datetime | None) -> str | None:
     return dt.isoformat() if dt else None
@@ -318,6 +321,15 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
         ).scalars():
             replies[r.id] = r
 
+    # Сколько ответов у каждого сообщения — для «обсуждений» (тредов).
+    reply_counts: dict[int, int] = dict(
+        db.execute(
+            select(Message.reply_to_id, func.count(Message.id))
+            .where(Message.reply_to_id.in_(ids), Message.deleted_at.is_(None), Message.scheduled_at.is_(None), alive_filter())
+            .group_by(Message.reply_to_id)
+        ).all()
+    )
+
     out = []
     for m in messages:
         deleted = m.deleted_at is not None
@@ -348,6 +360,9 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
                 "forwarded_from": m.forwarded_from,
                 "is_confidential": m.is_confidential,
                 "urgent": bool(m.urgent),
+                "silent": bool(m.silent),
+                "mention_all": bool(m.mention_all),
+                "reply_count": reply_counts.get(m.id, 0),
                 "ref": {"chat_id": m.ref_chat_id, "message_id": m.ref_message_id} if m.ref_message_id else None,
                 "created_at": iso(m.created_at),
                 "updated_at": iso(m.updated_at),
@@ -511,8 +526,8 @@ def summarize_chats(db: Session, user: User, chat_ids: list[str] | None = None) 
     mention_re = re.compile(rf"@{re.escape(user.username)}(?![\w.])", re.IGNORECASE)
     mentions: dict[str, int] = defaultdict(int)
     if unread:
-        for chat_id, enc in db.execute(
-            select(Message.chat_id, Message.text_enc)
+        for chat_id, enc, mention_all in db.execute(
+            select(Message.chat_id, Message.text_enc, Message.mention_all)
             .join(ChatMember, and_(ChatMember.chat_id == Message.chat_id, ChatMember.user_id == user.id))
             .where(
                 Message.chat_id.in_([c for c, n in unread.items() if n]),
@@ -524,7 +539,7 @@ def summarize_chats(db: Session, user: User, chat_ids: list[str] | None = None) 
             .order_by(Message.id.desc())
             .limit(400)
         ).all():
-            if mention_re.search(decrypt_text(enc) or ""):
+            if mention_all or mention_re.search(decrypt_text(enc) or ""):
                 mentions[chat_id] += 1
 
     result = []
@@ -574,6 +589,7 @@ def summarize_chats(db: Session, user: User, chat_ids: list[str] | None = None) 
                 "my_role": me.role,
                 "ttl_seconds": chat.ttl_seconds,
                 "only_admins_post": chat.only_admins_post,
+                "slow_mode_seconds": chat.slow_mode_seconds or 0,
                 "can_post": chat.type in ONE_TO_ONE or (not chat.only_admins_post and chat.type != "channel") or me.role in ("owner", "admin"),
                 "auto_join": bool(chat.auto_join),
                 "secret": (
@@ -608,6 +624,20 @@ def chat_details(db: Session, chat: Chat, viewer: User) -> dict:
         if msg and not msg.deleted_at:
             pinned = {"id": msg.id, "text": preview_text(msg), "sender_name": msg.sender.display_name if msg.sender else None}
     summary["pinned"] = pinned
+    # Когда этому участнику снова можно писать в медленном режиме.
+    slow_until = None
+    if chat.type == "group" and (chat.slow_mode_seconds or 0) and summary["my_role"] not in ("owner", "admin"):
+        last_at = db.scalar(
+            select(func.max(Message.created_at)).where(
+                Message.chat_id == chat.id, Message.sender_id == viewer.id, Message.scheduled_at.is_(None), Message.kind != "system"
+            )
+        )
+        if last_at is not None:
+            if last_at.tzinfo is None:
+                last_at = last_at.replace(tzinfo=timezone.utc)
+            until = last_at + timedelta(seconds=chat.slow_mode_seconds)
+            slow_until = iso(until) if until > utcnow() else None
+    summary["slow_until"] = slow_until
     # Медиа и файлы чата — для вкладки «Файлы» в профиле чата.
     files = db.execute(
         load_messages_query()

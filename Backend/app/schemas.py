@@ -160,6 +160,7 @@ class ChatUpdate(BaseModel):
     ttl_seconds: int | None = Field(default=None, ge=0, le=60 * 60 * 24 * 30)
     only_admins_post: bool | None = None
     auto_join: bool | None = None
+    slow_mode_seconds: int | None = Field(default=None, ge=0, le=3600)
 
 
 class ChatPrefs(BaseModel):
@@ -196,6 +197,7 @@ class MessageIn(BaseModel):
     scheduled_at: datetime | None = None
     poll: "PollIn | None" = None
     urgent: bool = False
+    silent: bool = False
     dlp_ack: bool = False  # пользователь видел предупреждение DLP и всё равно отправляет
 
 

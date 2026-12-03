@@ -1,8 +1,10 @@
 // Лёгкая разметка, как в Telegram: **жирный**, _курсив_, ~~зачёркнутый~~, `код`,
 // ```блок кода```, ссылки и @упоминания. HTML не используется — только React-узлы.
-const TOKEN = /(```[\s\S]+?```|`[^`\n]+`|\*\*[^*\n]+\*\*|~~[^~\n]+~~|(?<![\w])_[^_\n]+_(?![\w])|https?:\/\/[^\s<]+[^\s<.,;:!?)\]"']|@[a-zA-Z0-9_.]{3,32})/g
+const TOKEN = /(```[\s\S]+?```|`[^`\n]+`|\*\*[^*\n]+\*\*|~~[^~\n]+~~|(?<![\w])_[^_\n]+_(?![\w])|https?:\/\/[^\s<]+[^\s<.,;:!?)\]"']|@(?:все|[a-zA-Z0-9_.]{3,32}))/g
 
-const renderInline = (text, mine, meUsername, keyBase = 'k') => {
+const ALL = /^@(all|все|everyone)$/i
+
+const renderInline = (text, mine, meUsername, mentionAll = false, keyBase = 'k') => {
   const out = []
   let last = 0
   let i = 0
@@ -31,7 +33,7 @@ const renderInline = (text, mine, meUsername, keyBase = 'k') => {
         </a>,
       )
     } else if (t.startsWith('@')) {
-      const isMe = meUsername && t.slice(1).toLowerCase() === meUsername.toLowerCase()
+      const isMe = (meUsername && t.slice(1).toLowerCase() === meUsername.toLowerCase()) || (mentionAll && ALL.test(t))
       out.push(
         <span key={key} className={`font-semibold rounded px-0.5 ${isMe ? (mine ? 'bg-white/25' : 'bg-accent text-accent-fg') : mine ? 'underline decoration-1 underline-offset-2' : 'text-accent-ink'}`}>
           {t}
@@ -44,6 +46,6 @@ const renderInline = (text, mine, meUsername, keyBase = 'k') => {
   return out
 }
 
-const RichText = ({ text, mine = false, meUsername }) => <>{renderInline(text, mine, meUsername)}</>
+const RichText = ({ text, mine = false, meUsername, mentionAll = false }) => <>{renderInline(text, mine, meUsername, mentionAll)}</>
 
 export default RichText

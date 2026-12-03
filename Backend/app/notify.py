@@ -38,6 +38,8 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
     """
     if webpush.vapid_private_key() is None or msg.kind == "system":
         return []
+    if msg.silent and not msg.ref_message_id:
+        return []  # «Отправить без звука» — сообщение придёт, но не будет тревожить
     chat = db.get(Chat, msg.chat_id)
     sender = db.get(User, msg.sender_id) if msg.sender_id else None
     if chat is None:
@@ -62,10 +64,10 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
         person = people.get(cm.user_id)
         # Вне рабочего времени тревожим только срочным, упоминанием или адресованным запросом.
         if person and availability(person)["away"] and not msg.urgent and not (
-            usernames.get(cm.user_id, "").lower() in mentioned or msg.request_assignee_id == cm.user_id
+            usernames.get(cm.user_id, "").lower() in mentioned or msg.request_assignee_id == cm.user_id or msg.mention_all
         ):
             continue
-        addressed = (usernames.get(cm.user_id, "").lower() in mentioned) or (
+        addressed = bool(msg.mention_all) or (usernames.get(cm.user_id, "").lower() in mentioned) or (
             msg.request_kind == "task" and msg.request_assignee_id == cm.user_id
         ) or (msg.request_kind in ("approve", "ack"))
         if cm.is_muted and not addressed and not msg.urgent:
