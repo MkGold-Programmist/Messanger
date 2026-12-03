@@ -779,7 +779,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           chat={chat}
           details={details}
           onClose={() => setInfoOpen(false)}
-          onChanged={(d) => { setDetails(d); refreshChats() }}
+          onChanged={(d) => { setDetails((prev) => ({ ...prev, ...d })); refreshChats() }}
           onJump={(id) => { setInfoOpen(false); jumpToMessage(id) }}
         />
       )}

@@ -8,3 +8,12 @@ createRoot(document.getElementById('root')).render(
     <App />
   </StrictMode>,
 )
+
+// Приложение загрузилось — снова разрешаем одну автоматическую перезагрузку при устаревших чанках.
+setTimeout(() => {
+  try {
+    sessionStorage.removeItem('bastion:chunk-reload')
+  } catch {
+    /* хранилище недоступно */
+  }
+}, 15000)

@@ -51,8 +51,15 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
   }
 
   const setPref = async (patch) => {
+    // /prefs отвечает краткой сводкой чата (без участников и файлов) — её кладём только в список чатов,
+    // иначе профиль чата потеряет members/files и упадёт.
     patchChat(chat.id, patch)
-    await run(() => api.patch(`/api/chats/${chat.id}/prefs`, patch))
+    try {
+      const summary = await api.patch(`/api/chats/${chat.id}/prefs`, patch)
+      if (summary?.id) patchChat(chat.id, summary)
+    } catch (e) {
+      toast(e.message, 'error')
+    }
   }
 
   const leave = async () => {
@@ -160,7 +167,7 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
               </button>
             )}
             <button type="button" onClick={() => setTab('files')} className={`flex-1 py-3 text-sm font-bold border-b-2 cursor-pointer ${tab === 'files' ? 'border-accent text-accent-ink' : 'border-transparent text-muted'}`}>
-              Файлы · {details.files.length}
+              Файлы · {(details.files || []).length}
             </button>
           </div>
 
@@ -217,11 +224,11 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
                 )
               })}
             </ul>
-          ) : details.files.length === 0 ? (
+          ) : (details.files || []).length === 0 ? (
             <p className="text-sm text-muted text-center py-8 px-6">Здесь появятся фото и документы из этого чата.</p>
           ) : (
             <ul className="py-1">
-              {details.files.map((f) => (
+              {(details.files || []).map((f) => (
                 <li key={f.id + f.message_id} className="flex items-center gap-3 px-4 py-2 hover:bg-hover">
                   {f.mime.startsWith('image/') ? (
                     <img src={absoluteUrl(f.url)} alt="" className="w-11 h-11 rounded-lg object-cover" loading="lazy" />
