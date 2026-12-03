@@ -8,6 +8,7 @@ import { Avatar, Badge, Empty, Spinner } from '../ui/kit'
 import Icon from '../ui/Icon'
 import NewGroupModal from './NewGroupModal'
 import DealsPanel from './DealsPanel'
+import { prefetchChat } from '../../lib/chatCache'
 import { SecretChatModal } from './SecretChat'
 
 const FOLDERS = [
@@ -43,6 +44,8 @@ const ChatRow = ({ chat, active, onOpen, meId }) => {
     <button
       type="button"
       onClick={onOpen}
+      onPointerEnter={() => prefetchChat(chat.id)}
+      onTouchStart={() => prefetchChat(chat.id)}
       className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-xl text-left transition cursor-pointer ${active ? 'bg-accent text-accent-fg' : 'hover:bg-hover'}`}
     >
       <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={52} online={chat.peer?.online} saved={chat.is_saved} group={chat.type === 'group' || chat.type === 'channel'} />

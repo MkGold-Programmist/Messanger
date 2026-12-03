@@ -6,7 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import notify
+from .. import notify, realtime
 from ..database import SessionLocal, get_db
 from ..deps import audit, get_current_user, get_membership
 import asyncio
@@ -234,7 +234,7 @@ def send_message(
     db.commit()
     msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
     # Push уходит после ответа клиенту — отправитель не ждёт push-сервисы.
-    background.add_task(notify.deliver, SessionLocal, notify.message_jobs(db, msg))
+    background.add_task(notify.deliver_message, SessionLocal, msg.id)
     return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
 
 
@@ -327,7 +327,7 @@ def decide(
     audit(db, request, user, f"visa.{data.decision}", f"{labels[data.decision]} · чат {chat.title or chat.id} · msg {msg.id}")
     db.commit()
     msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
-    background.add_task(notify.deliver, SessionLocal, notify.decision_jobs(db, msg, user, data.decision))
+    background.add_task(notify.deliver_decision, SessionLocal, msg.id, user.id, data.decision)
     return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
 
 
@@ -335,6 +335,11 @@ def decide(
 def pending_requests(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Входящие «визы»: запросы во всех моих чатах, на которых я ещё не отметился."""
     release_scheduled(db)
+    return pending_for(db, user)
+
+
+def pending_for(db: Session, user: User, chats_by_id: dict | None = None) -> list[dict]:
+    """Ждущие моей визы запросы. chats_by_id — уже посчитанный список чатов (из /sync), чтобы не считать его заново."""
     my_chats = select(ChatMember.chat_id).where(ChatMember.user_id == user.id)
     decided = select(MessageDecision.message_id).where(MessageDecision.user_id == user.id)
     rows = list(
@@ -352,13 +357,17 @@ def pending_requests(user: User = Depends(get_current_user), db: Session = Depen
             .limit(100)
         ).scalars()
     )
-    titles = {c["id"]: c for c in summarize_chats(db, user, list({m.chat_id for m in rows}))} if rows else {}
+    if not rows:
+        return []
+    if chats_by_id is None:
+        chats_by_id = {c["id"]: c for c in summarize_chats(db, user, list({m.chat_id for m in rows}))}
+    members = chat_members(db, list({m.chat_id for m in rows}))
     out = []
     for m in rows:
-        chat = titles.get(m.chat_id)
+        chat = chats_by_id.get(m.chat_id)
         if not chat:
             continue
-        item = serialize_messages(db, [m], user, _members(db, m.chat_id))[0]
+        item = serialize_messages(db, [m], user, members.get(m.chat_id, []))[0]
         if item["request"] and item["request"]["can_decide"]:
             out.append({**item, "chat_title": chat["title"], "chat_avatar": chat["avatar"], "chat_type": chat["type"]})
     return out
@@ -366,11 +375,16 @@ def pending_requests(user: User = Depends(get_current_user), db: Session = Depen
 
 def change_version(db: Session, user_id: str) -> str:
     """Отпечаток всего, что видит пользователь: сообщения, прочтения, «печатает…», состав чатов."""
+    # Один запрос с тремя подзапросами вместо трёх отдельных обращений к базе.
     mine = select(ChatMember.chat_id).where(ChatMember.user_id == user_id).scalar_subquery()
-    last_msg = db.scalar(select(func.max(Message.updated_at)).where(Message.chat_id.in_(mine)))
-    last_member = db.scalar(select(func.max(ChatMember.updated_at)).where(ChatMember.chat_id.in_(mine)))
-    chats = db.scalar(select(func.count(ChatMember.id)).where(ChatMember.user_id == user_id))
-    return f"{iso(last_msg)}|{iso(last_member)}|{chats}"
+    row = db.execute(
+        select(
+            select(func.max(Message.updated_at)).where(Message.chat_id.in_(mine)).scalar_subquery(),
+            select(func.max(ChatMember.updated_at)).where(ChatMember.chat_id.in_(mine)).scalar_subquery(),
+            select(func.count(ChatMember.id)).where(ChatMember.user_id == user_id).scalar_subquery(),
+        )
+    ).one()
+    return f"{row[0]}|{row[1]}|{row[2]}"
 
 
 def _sync_payload(user_id: str, chat_id: str | None, since: str | None) -> dict:
@@ -378,7 +392,8 @@ def _sync_payload(user_id: str, chat_id: str | None, since: str | None) -> dict:
         user = db.get(User, user_id)
         purge_expired(db)
         release_scheduled(db)
-        result = {"chats": summarize_chats(db, user), "pending": pending_requests(user=user, db=db), "chat": None}
+        chats = summarize_chats(db, user)
+        result = {"chats": chats, "pending": pending_for(db, user, {c["id"]: c for c in chats}), "chat": None}
         if chat_id and since:
             try:
                 result["chat"] = chat_updates(chat_id=chat_id, since=since, user=user, db=db)
@@ -388,6 +403,8 @@ def _sync_payload(user_id: str, chat_id: str | None, since: str | None) -> dict:
                 result["chat"] = {"gone": True}
         result["version"] = change_version(db, user.id)
         result["server_time"] = iso(utcnow())
+        if db.dirty:
+            db.commit()  # сохраняем вычисленные один раз отпечатки аватаров, чтобы не считать их снова
         return result
 
 
@@ -414,15 +431,30 @@ async def sync(
     за секунду без WebSocket, которых нет на Vercel.
     """
     user_id = user.id
+    my_chats = {c for (c,) in db.execute(select(ChatMember.chat_id).where(ChatMember.user_id == user_id)).all()}
     db.commit()  # отпускаем соединение с базой на время ожидания
     if wait and known:
-        deadline = asyncio.get_running_loop().time() + wait
-        while asyncio.get_running_loop().time() < deadline:
-            if await request.is_disconnected():
-                return Response(status_code=204)
-            if await asyncio.to_thread(_current_version, user_id) != known:
-                break
-            await asyncio.sleep(0.7)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + wait
+        waiter = realtime.register(user_id, my_chats)
+        try:
+            # Сначала сверяемся с базой: изменения могли случиться между запросами.
+            while await asyncio.to_thread(_current_version, user_id) == known:
+                left = deadline - loop.time()
+                if left <= 0 or await request.is_disconnected():
+                    break
+                # Ждём сигнала (NOTIFY или локальная шина). Если слушатель Postgres
+                # исправен — база проверяется лишь раз в 3 с как страховка.
+                step = 3.0 if realtime.listener_healthy() else 0.7
+                try:
+                    await asyncio.wait_for(waiter.event.wait(), timeout=min(step, left))
+                except asyncio.TimeoutError:
+                    pass
+                waiter.event.clear()
+        finally:
+            realtime.unregister(waiter)
+        if await request.is_disconnected():
+            return Response(status_code=204)
     return await asyncio.to_thread(_sync_payload, user_id, chat_id, since)
 
 

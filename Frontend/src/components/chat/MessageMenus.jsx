@@ -16,8 +16,16 @@ export const ContextMenu = ({ state, actions, onReact, onClose }) => {
     if (!el) return
     const { innerWidth: w, innerHeight: h } = window
     const r = el.getBoundingClientRect()
+    if (state.touch) {
+      // На телефоне меню не должно оказаться под пальцем: ставим его выше или ниже точки касания.
+      const left = Math.min(Math.max(8, state.x - r.width / 2), w - r.width - 8)
+      const below = state.y + 28
+      const top = below + r.height < h - 8 ? below : Math.max(8, state.y - r.height - 28)
+      setPos({ left, top })
+      return
+    }
     setPos({ left: Math.min(Math.max(8, state.x), w - r.width - 8), top: Math.min(Math.max(8, state.y), h - r.height - 8) })
-  }, [state.x, state.y])
+  }, [state.x, state.y, state.touch])
 
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose()
@@ -25,9 +33,17 @@ export const ContextMenu = ({ state, actions, onReact, onClose }) => {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  // Первые полсекунды после открытия фон не реагирует: это ещё «хвост» долгого нажатия.
+  const [openedAt] = useState(() => Date.now())
+  const fresh = () => Date.now() - openedAt < 600
+  const closeIfIntended = (e) => {
+    e.preventDefault()
+    if (!fresh()) onClose()
+  }
+
   return (
-    <div className="fixed inset-0 z-[85]" onClick={onClose} onContextMenu={(e) => { e.preventDefault(); onClose() }}>
-      <div ref={ref} style={pos} className="absolute w-60 animate-pop" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-[85] bg-black/10 dark:bg-black/30 animate-fade" onClick={closeIfIntended} onContextMenu={closeIfIntended} onTouchEnd={(e) => fresh() && e.preventDefault()}>
+      <div ref={ref} style={pos} className="absolute w-60 animate-pop" onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
         {onReact && (
           <div className="flex justify-between gap-0.5 p-1.5 mb-1.5 rounded-full bg-panel border border-line shadow-[var(--shadow)]">
             {QUICK_REACTIONS.map((e) => (

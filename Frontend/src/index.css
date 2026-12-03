@@ -262,3 +262,13 @@ body {
   -webkit-mask-repeat: repeat;
   mask-repeat: repeat;
 }
+
+/* Сенсорные экраны: долгое нажатие на сообщение открывает меню Bastion,
+   а не системное выделение текста с лупой (iOS) и меню «Копировать» (Android). */
+@media (pointer: coarse) {
+  .bubble {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}

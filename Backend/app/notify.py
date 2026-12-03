@@ -118,3 +118,22 @@ def deliver(db_factory, jobs: list[Job]) -> None:
         with db_factory() as db:
             db.execute(delete(PushSubscription).where(PushSubscription.endpoint.in_(dead)))
             db.commit()
+
+
+def deliver_message(db_factory, message_id: int) -> None:
+    """Расчёт получателей и отправка — целиком после ответа отправителю."""
+    if webpush.vapid_private_key() is None:
+        return
+    with db_factory() as db:
+        msg = db.get(Message, message_id)
+        jobs = message_jobs(db, msg) if msg else []
+    deliver(db_factory, jobs)
+
+
+def deliver_decision(db_factory, message_id: int, actor_id: str, decision: str) -> None:
+    if webpush.vapid_private_key() is None:
+        return
+    with db_factory() as db:
+        msg, actor = db.get(Message, message_id), db.get(User, actor_id)
+        jobs = decision_jobs(db, msg, actor, decision) if msg and actor else []
+    deliver(db_factory, jobs)

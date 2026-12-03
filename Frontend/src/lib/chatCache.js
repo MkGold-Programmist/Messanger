@@ -1,0 +1,51 @@
+// Кэш открытых чатов — в памяти вкладки, не на диске (это корпоративная переписка).
+// Повторное открытие чата мгновенное, с сервера догружается только разница.
+// Самые свежие чаты подгружаются заранее, пока пользователь смотрит список.
+import { api } from './api'
+
+const cache = new Map()
+const LIMIT = 25
+const inflight = new Map()
+
+export const getCachedChat = (id) => cache.get(id)
+
+export const rememberChat = (id, entry) => {
+  cache.delete(id)
+  cache.set(id, entry)
+  if (cache.size > LIMIT) cache.delete(cache.keys().next().value)
+}
+
+export const prefetchChat = (id) => {
+  if (!id || cache.has(id) || inflight.has(id)) return inflight.get(id)
+  const job = Promise.all([api.get(`/api/chats/${id}/messages`, { limit: 50 }), api.get(`/api/chats/${id}`)])
+    .then(([page, info]) => {
+      if (!cache.has(id)) {
+        rememberChat(id, {
+          messages: page.messages,
+          hasMore: page.has_more,
+          details: info,
+          readState: Object.fromEntries(info.members.map((m) => [m.id, m.last_read_id])),
+          since: page.server_time,
+          prefetched: true,
+        })
+      }
+    })
+    .catch(() => {})
+    .finally(() => inflight.delete(id))
+  inflight.set(id, job)
+  return job
+}
+
+// Фоновая предзагрузка нескольких чатов по очереди, когда браузер простаивает.
+export const prefetchMany = (ids) => {
+  const queue = ids.filter((id) => !cache.has(id)).slice(0, 6)
+  const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 300))
+  const next = () => {
+    const id = queue.shift()
+    if (!id) return
+    idle(() => prefetchChat(id)?.finally(next) ?? next())
+  }
+  next()
+}
+
+export const clearChatCache = () => cache.clear()

@@ -128,6 +128,8 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
   const timer = useRef(null)
   const longPress = useRef(null)
   const touchStart = useRef(null)
+  const touchedAt = useRef(0)
+  const fired = useRef(false)
   const [swipe, setSwipe] = useState(0)
 
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -149,19 +151,27 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
     timer.current = setTimeout(() => setRevealed(false), 20000)
   }
 
+  // Долгое нажатие на телефоне. Важно: Android после него сам шлёт contextmenu,
+  // а при отпускании пальца — «призрачный» click. Оба события попадали в фон
+  // только что открытого меню и закрывали его. Теперь они гасятся.
   const openMenu = (e) => {
     e.preventDefault()
-    const point = e.touches?.[0] || e
-    onContext(msg, { x: point.clientX, y: point.clientY })
+    if (Date.now() - touchedAt.current < 1200) return // это касание — меню откроет таймер
+    onContext(msg, { x: e.clientX, y: e.clientY })
   }
 
   const onTouchStart = (e) => {
     const t = e.touches[0]
+    touchedAt.current = Date.now()
+    fired.current = false
     touchStart.current = { x: t.clientX, y: t.clientY }
+    clearTimeout(longPress.current)
     longPress.current = setTimeout(() => {
       touchStart.current = null
-      onContext(msg, { x: t.clientX, y: t.clientY })
-    }, 450)
+      fired.current = true
+      navigator.vibrate?.(12) // лёгкий отклик, как в нативных мессенджерах
+      onContext(msg, { x: t.clientX, y: t.clientY, touch: true })
+    }, 420)
   }
   const onTouchMove = (e) => {
     if (!touchStart.current) return
@@ -171,9 +181,19 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
     // Свайп влево — ответить (как в Telegram).
     if (dx < 0 && dy < 30) setSwipe(Math.max(dx, -70))
   }
-  const onTouchEnd = () => {
+  const onTouchEnd = (e) => {
     clearTimeout(longPress.current)
+    touchedAt.current = Date.now()
+    if (fired.current) {
+      e.preventDefault() // не даём браузеру сгенерировать click после долгого нажатия
+      fired.current = false
+    }
     if (swipe <= -55) onReply(msg)
+    setSwipe(0)
+    touchStart.current = null
+  }
+  const onTouchCancel = () => {
+    clearTimeout(longPress.current)
     setSwipe(0)
     touchStart.current = null
   }
@@ -223,8 +243,9 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
+        onTouchCancel={onTouchCancel}
         onDoubleClick={() => !msg.deleted && onReact(msg, '👍')}
-        className={`relative max-w-[min(84%,560px)] px-3 pt-1.5 pb-2 rounded-[18px] shadow-[var(--bubble-shadow)] text-[15px] leading-[1.4] break-words ${
+        className={`bubble relative max-w-[min(84%,560px)] px-3 pt-1.5 pb-2 rounded-[18px] shadow-[var(--bubble-shadow)] text-[15px] leading-[1.4] break-words ${
           mine ? 'bg-bubble-out text-bubble-out-fg' : 'bg-bubble-in text-bubble-in-fg'
         } ${showAvatar ? (mine ? 'rounded-br-[5px] bubble-tail-out' : 'rounded-bl-[5px] bubble-tail-in') : ''} ${sealed ? 'sealed cursor-pointer' : ''} ${secure ? 'no-copy' : ''}`}
         onClick={reveal}

@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, absoluteUrl } from '../lib/api'
+import { prefetchMany } from '../lib/chatCache'
 import { currentSubscription, playMessageSound, refreshPushSubscription, registerServiceWorker } from '../lib/push'
 import { Avatar } from '../components/ui/kit'
 import { useApp } from './AppContext'
@@ -33,6 +34,7 @@ export const ChatsProvider = ({ children }) => {
   const controller = useRef(null)
   const tickRef = useRef(null)
   const version = useRef(null)
+  const prefetched = useRef(false)
   const [online, setOnline] = useState(true)
   const pushActive = useRef(false)
   const bannerTimer = useRef(null)
@@ -96,6 +98,11 @@ export const ChatsProvider = ({ children }) => {
       const data = await api.get('/api/sync', query, { signal: ctrl.signal })
       if (ctrl.signal.aborted || !data) return
       version.current = data.version
+      if (!prefetched.current) {
+        // Первый ответ: заранее подгружаем самые свежие чаты — открываться они будут мгновенно.
+        prefetched.current = true
+        prefetchMany(data.chats.filter((c) => !c.is_archived).slice(0, 6).map((c) => c.id))
+      }
       setChats(data.chats)
       setPending(data.pending)
       detectNew(data.chats)

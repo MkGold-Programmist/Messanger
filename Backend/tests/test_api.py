@@ -4,7 +4,8 @@ import tempfile
 from datetime import timedelta
 
 DB_FILE = os.path.join(tempfile.mkdtemp(), "test.db")
-os.environ["DATABASE_URL"] = f"sqlite:///{DB_FILE}"
+# TEST_DATABASE_URL=postgresql://… — прогнать те же тесты на настоящем Postgres (LISTEN/NOTIFY).
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{DB_FILE}"
 os.environ["SECRET_KEY"] = "test-secret-key-for-pytest-only-0123456789"
 os.environ.pop("SETUP_CODE", None)
 os.environ["HOUSEKEEPING_SECONDS"] = "0"
@@ -360,7 +361,8 @@ def test_sync():
     threading.Timer(0.6, lambda: other.post(f"/api/chats/{cid}/messages", json={"text": "живой!"}, headers=auth("bob"))).start()
     started = _t.monotonic()
     woke = client.get("/api/sync", params={"known": version, "wait": 10, "chat_id": cid, "since": data["server_time"]}, headers=auth("alice")).json()
-    assert _t.monotonic() - started < 3 and woke["version"] != version
+    # Сообщение отправлено через 0,6 с; шина событий будит ожидание сразу, а не на следующей проверке.
+    assert _t.monotonic() - started < 1.2 and woke["version"] != version
     assert any(m["text"] == "живой!" for m in woke["chat"]["messages"])
     # «Печатает…» тоже будит.
     threading.Timer(0.5, lambda: other.post(f"/api/chats/{cid}/typing", headers=auth("bob"))).start()

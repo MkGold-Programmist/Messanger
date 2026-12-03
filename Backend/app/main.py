@@ -10,6 +10,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
 from .config import settings
+from . import realtime  # noqa: F401  регистрирует события мгновенного пробуждения
 from .routers import admin, auth, chats, files, media, messages, push, users
 
 app = FastAPI(

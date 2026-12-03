@@ -14,6 +14,7 @@ import { ContextMenu, ForwardModal, ViewsModal } from './MessageMenus'
 import { ChatSearchBar, PollModal, ScheduledModal } from './ChatExtras'
 import { decryptFor, encryptFor, isCipher, secretState } from '../../lib/e2e'
 import { MAX_UPLOAD_MB, uploadFile } from '../../lib/files'
+import { getCachedChat, rememberChat } from '../../lib/chatCache'
 
 const SECRET_HINT = {
   waiting: 'Ждём, пока собеседник откроет секретный чат на своём устройстве',
@@ -21,15 +22,6 @@ const SECRET_HINT = {
   error: 'Не удалось подготовить ключи шифрования на этом устройстве',
 }
 
-// Кэш открытых чатов в памяти вкладки (не на диске — это корпоративная переписка).
-// Повторное открытие чата мгновенное, а с сервера догружается только разница.
-const chatCache = new Map()
-const CACHE_CHATS = 25
-const remember = (id, entry) => {
-  chatCache.delete(id)
-  chatCache.set(id, entry)
-  if (chatCache.size > CACHE_CHATS) chatCache.delete(chatCache.keys().next().value)
-}
 
 const mergeMessages = (list, incoming) => {
   if (!incoming.length) return list
@@ -105,7 +97,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   // Первичная загрузка чата: из кэша — сразу, с сервера — только недостающее.
   useEffect(() => {
     let alive = true
-    const cached = !jumpTo && chatCache.get(chatId)
+    const cached = !jumpTo && getCachedChat(chatId)
     setReplyTo(null)
     setEditing(null)
     setInfoOpen(false)
@@ -117,7 +109,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       setHasMore(cached.hasMore)
       setDetails(cached.details)
       setReadState(cached.readState || {})
-      setUnreadFrom(null)
+      const myRead = cached.details?.members?.find((m) => m.id === user.id)?.last_read_id ?? Infinity
+      setUnreadFrom(cached.prefetched ? cached.messages.find((m) => m.id > myRead && m.sender && m.sender.id !== user.id)?.id ?? null : null)
       syncRef.current = cached.since
       setLoading(false)
       markRead(cached.messages)
@@ -168,7 +161,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   // Держим кэш чата актуальным (последние 150 сообщений).
   useEffect(() => {
     if (loading || !details) return
-    remember(chatId, {
+    rememberChat(chatId, {
       messages: messages.filter((m) => typeof m.id === 'number').slice(-150),
       hasMore: hasMore || messages.length > 150,
       details,
@@ -498,13 +491,29 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
 
   const react = useCallback(async (msg, emoji) => {
     if (typeof msg.id !== 'number') return
+    // Реакция появляется сразу, сервер лишь подтверждает (и поправит, если что).
+    setMessages((list) =>
+      list.map((m) => {
+        if (m.id !== msg.id) return m
+        const reactions = (m.reactions || []).map((r) => ({ ...r }))
+        const r = reactions.find((x) => x.emoji === emoji)
+        if (r?.mine) {
+          r.count -= 1
+          r.mine = false
+        } else if (r) {
+          r.count += 1
+          r.mine = true
+        } else reactions.push({ emoji, count: 1, mine: true, user_ids: [user.id] })
+        return { ...m, reactions: reactions.filter((x) => x.count > 0) }
+      }),
+    )
     try {
       const updated = await api.post(`/api/messages/${msg.id}/reactions`, { emoji })
       setMessages((list) => mergeMessages(list, [updated]))
     } catch (e) {
       toast(e.message, 'error')
     }
-  }, [toast])
+  }, [toast, user.id])
 
   const remove = async (msg) => {
     if (!window.confirm('Удалить сообщение у всех участников?')) return
