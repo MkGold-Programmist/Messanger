@@ -6,6 +6,7 @@ import { Spinner } from './components/ui/kit'
 import Home from './pages/Home'
 import Login from './pages/Login'
 import Register from './pages/Register'
+import RouteError from './components/layout/RouteError'
 // Редкие экраны грузятся отдельно — первый запуск чатов быстрее.
 const Settings = lazy(() => import('./pages/Settings'))
 const People = lazy(() => import('./pages/People'))
@@ -40,16 +41,23 @@ const router = createBrowserRouter([
         <AppShell />
       </Protected>
     ),
+    errorElement: <RouteError />,
     children: [
-      { index: true, element: <Home /> },
-      { path: 'c/:chatId', element: <Home /> },
-      { path: 'people', element: <Page><People /></Page> },
-      { path: 'settings', element: <Page><Settings /></Page> },
-      { path: 'admin', element: <AdminOnly><Page><Admin /></Page></AdminOnly> },
+      {
+        // Ошибка внутри раздела не роняет всё приложение: боковая панель остаётся.
+        errorElement: <RouteError inline />,
+        children: [
+          { index: true, element: <Home /> },
+          { path: 'c/:chatId', element: <Home /> },
+          { path: 'people', element: <Page><People /></Page> },
+          { path: 'settings', element: <Page><Settings /></Page> },
+          { path: 'admin', element: <AdminOnly><Page><Admin /></Page></AdminOnly> },
+        ],
+      },
     ],
   },
-  { path: '/login', element: <GuestOnly><Login /></GuestOnly> },
-  { path: '/register', element: <GuestOnly><Register /></GuestOnly> },
+  { path: '/login', element: <GuestOnly><Login /></GuestOnly>, errorElement: <RouteError /> },
+  { path: '/register', element: <GuestOnly><Register /></GuestOnly>, errorElement: <RouteError /> },
   { path: '*', element: <Navigate to="/" replace /> },
 ])
 

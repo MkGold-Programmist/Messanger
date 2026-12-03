@@ -10,6 +10,7 @@ import MessageBubble from './MessageBubble'
 import Composer from './Composer'
 import ChatBackdrop from './ChatBackdrop'
 import ChatInfo from './ChatInfo'
+import ThreadPanel from './ThreadPanel'
 import { ContextMenu, ForwardModal, ViewsModal } from './MessageMenus'
 import { ChatSearchBar, PollModal, RemindModal, ScheduledModal } from './ChatExtras'
 import { decryptFor, encryptFor, isCipher, secretState } from '../../lib/e2e'
@@ -68,6 +69,9 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const [atBottom, setAtBottom] = useState(true)
   const [now, setNow] = useState(() => Date.now())
   const [unreadFrom, setUnreadFrom] = useState(null)
+  const [threadOf, setThreadOf] = useState(null)
+  const [selected, setSelected] = useState(null) // null — обычный режим, Set — выбор сообщений
+  const [slowLocal, setSlowLocal] = useState(0)
 
   const scrollRef = useRef(null)
   const syncRef = useRef(null)
@@ -79,6 +83,16 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const isChannel = chat?.type === 'channel'
   const isGroup = chat?.type === 'group' || isChannel
   const secure = !!workspace?.secure_mode && !workspace?.allow_copy
+  const isChatAdmin = ['owner', 'admin'].includes(chat?.my_role)
+  const slowMode = chat?.type === 'group' && chat?.slow_mode_seconds > 0 && !isChatAdmin
+  const slowUntil = slowMode && slowLocal ? slowLocal : null
+  const canMentionAll = chat?.type === 'group' && (isChatAdmin || ['owner', 'admin'].includes(user.role))
+
+  // Сервер знает, когда участнику снова можно писать в медленном режиме (например, после перезагрузки страницы).
+  const serverSlowUntil = details?.slow_until
+  useEffect(() => {
+    if (serverSlowUntil) setSlowLocal((v) => Math.max(v, Date.parse(serverSlowUntil)))
+  }, [serverSlowUntil])
 
   const membersById = useMemo(() => Object.fromEntries((details?.members || []).map((m) => [m.id, m])), [details?.members])
 
@@ -102,6 +116,9 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     setReplyTo(null)
     setEditing(null)
     setInfoOpen(false)
+    setThreadOf(null)
+    setSelected(null)
+    setSlowLocal(0)
     setAttachFile(null)
     readRef.current = 0
     stickRef.current = true
@@ -126,6 +143,9 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     setReplyTo(null)
     setEditing(null)
     setInfoOpen(false)
+    setThreadOf(null)
+    setSelected(null)
+    setSlowLocal(0)
     setAttachFile(null)
     readRef.current = 0
     stickRef.current = true
@@ -372,7 +392,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     }
   }, [toast])
 
-  const send = async ({ text, file, confidential, visa, scheduledAt, urgent, dlpAck }) => {
+  const send = async ({ text, file, confidential, visa, scheduledAt, urgent, silent, dlpAck }) => {
     if (file && file.size > MAX_UPLOAD_MB * 1024 * 1024) {
       toast(`Файл больше ${MAX_UPLOAD_MB} МБ`, 'error')
       return
@@ -396,6 +416,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           request_assignee_id: visa?.assignee?.id,
           scheduled_at: scheduledAt.toISOString(),
           urgent,
+          silent,
           dlp_ack: dlpAck,
         })
         setReplyTo(null)
@@ -418,6 +439,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       reply_to: replyTo ? { id: replyTo.id, sender_name: replyTo.sender?.display_name, text: replyTo.text || replyTo.file?.name } : null,
       is_confidential: confidential,
       urgent,
+      silent,
       created_at: new Date().toISOString(),
       reactions: [],
     }
@@ -441,8 +463,10 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         request_deadline: visa?.deadline ? visa.deadline.toISOString() : undefined,
         request_assignee_id: visa?.assignee?.id,
         urgent,
+        silent,
         dlp_ack: dlpAck,
       })
+      if (slowMode) setSlowLocal(Date.now() + chat.slow_mode_seconds * 1000)
       if (isSecret) setPlain((p) => ({ ...p, [saved.id]: plainText }))
       setMessages((list) => mergeMessages(list.filter((m) => m.id !== tempId), [saved]))
       readRef.current = Math.max(readRef.current, saved.id)
@@ -452,7 +476,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       })
     } catch (e) {
       // Сообщение остаётся в ленте с кнопкой «Повторить» — текст не теряется.
-      setMessages((list) => list.map((m) => (m.id === tempId ? { ...m, pending: false, failed: true, uploadProgress: undefined, retryPayload: { text: plainText, file, confidential, visa, urgent, dlpAck } } : m)))
+      setMessages((list) => list.map((m) => (m.id === tempId ? { ...m, pending: false, failed: true, uploadProgress: undefined, retryPayload: { text: plainText, file, confidential, visa, urgent, silent, dlpAck } } : m)))
+      if (e.status === 429 && slowMode) loadDetails() // сервер скажет точное время следующего сообщения
       toast(e.message, 'error')
     }
   }
@@ -546,11 +571,64 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     setMenu({ msg, ...point })
   }, [setMenu])
 
+  const openThread = useCallback((msg) => {
+    setInfoOpen(false)
+    setThreadOf(msg)
+  }, [])
+
+  // Выбор нескольких сообщений: переслать, скопировать или удалить пачкой.
+  const toggleSelect = useCallback((msg) => {
+    if (typeof msg.id !== 'number') return
+    setSelected((cur) => {
+      const next = new Set(cur || [])
+      if (next.has(msg.id)) next.delete(msg.id)
+      else next.add(msg.id)
+      return next.size ? next : null
+    })
+  }, [])
+  const selectedMsgs = selected ? messages.filter((m) => selected.has(m.id)) : []
+  const canDeleteMsg = (m) => m.sender?.id === user.id || (isGroup && isChatAdmin) || ['owner', 'admin'].includes(user.role)
+  const canForwardAll = selectedMsgs.length > 0 && selectedMsgs.every((m) => !m.is_confidential && m.kind !== 'system') && !isSecret
+  const copySelected = () => {
+    const out = selectedMsgs
+      .filter((m) => m.text && !(m.is_confidential && m.sender?.id !== user.id))
+      .map((m) => `${m.sender?.display_name || 'Bastion'}, ${timeHM(m.created_at)}:\n${m.text}`)
+      .join('\n\n')
+    if (!out) return toast('В выбранных сообщениях нет текста', 'error')
+    navigator.clipboard?.writeText(out).then(() => toast(`Скопировано: ${selectedMsgs.length}`))
+    setSelected(null)
+  }
+  const deleteSelected = async () => {
+    const list = selectedMsgs.filter(canDeleteMsg)
+    if (!list.length) return
+    if (!window.confirm(`Удалить ${list.length} ${plural(list.length, 'сообщение', 'сообщения', 'сообщений')} у всех участников?`)) return
+    const done = []
+    for (const m of list) {
+      try {
+        await api.del(`/api/messages/${m.id}`)
+        done.push(m.id)
+      } catch (e) {
+        toast(e.message, 'error')
+        break
+      }
+    }
+    setMessages((cur) => cur.map((m) => (done.includes(m.id) ? { ...m, deleted: true, text: null, file: null, reactions: [] } : m)))
+    setSelected(null)
+  }
+
+  useEffect(() => {
+    if (!selected) return
+    const onKey = (e) => e.key === 'Escape' && setSelected(null)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selected])
+
   const menuActions = (msg) => {
     const mine = msg.sender?.id === user.id
     const isModerator = !isGroup || ['owner', 'admin'].includes(chat?.my_role)
     const list = []
     if (chat?.can_post) list.push({ label: 'Ответить', icon: 'reply', run: () => { setEditing(null); setReplyTo(msg) } })
+    if (chat?.type === 'group') list.push({ label: msg.reply_count ? 'Открыть обсуждение' : 'Обсудить в ветке', icon: 'chat', run: () => openThread(msg) })
     if (msg.text && (!secure || mine) && !(msg.is_confidential && !mine))
       list.push({ label: 'Копировать текст', icon: 'copy', run: () => navigator.clipboard?.writeText(msg.text).then(() => toast('Текст скопирован')) })
     if (mine && msg.text && !msg.forwarded_from) list.push({ label: 'Изменить', icon: 'edit', run: () => { setReplyTo(null); setEditing(msg) } })
@@ -565,6 +643,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     if (mine && (isGroup || msg.is_confidential)) list.push({ label: 'Кто прочитал', icon: 'eye', run: () => setViewsFor(msg.id) })
     if (mine || (isGroup && ['owner', 'admin'].includes(chat?.my_role)) || ['owner', 'admin'].includes(user.role))
       list.push({ label: 'Удалить', icon: 'trash', danger: true, run: () => remove(msg) })
+    if (!isSecret) list.push({ label: 'Выбрать', icon: 'check', run: () => setSelected(new Set([msg.id])) })
     return list
   }
 
@@ -619,9 +698,18 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       >
         <ChatBackdrop wallpaper={user.wallpaper} image={user.wallpaper_image} className="-z-10" />
         {/* Шапка */}
+        {selected && (
+          <div className="absolute inset-x-0 top-0 z-20 h-14 sm:h-16 flex items-center gap-1 sm:gap-2 px-1.5 sm:px-3 bg-panel border-b border-line safe-top animate-fade" role="toolbar" aria-label="Выбранные сообщения">
+            <IconButton icon="x" label="Отменить выбор" onClick={() => setSelected(null)} />
+            <p className="flex-1 font-bold">Выбрано: {selected.size}</p>
+            <IconButton icon="copy" label="Копировать выбранные" onClick={copySelected} />
+            {canForwardAll && <IconButton icon="forward" label="Переслать выбранные" onClick={() => setForwarding(selectedMsgs)} />}
+            {selectedMsgs.some(canDeleteMsg) && <IconButton icon="trash" label="Удалить выбранные" onClick={deleteSelected} className="text-danger" />}
+          </div>
+        )}
         <header className="shrink-0 h-14 sm:h-16 flex items-center gap-1 sm:gap-2 px-1.5 sm:px-3 bg-panel border-b border-line safe-top z-10">
           <IconButton icon="back" label="Назад" onClick={() => navigate('/')} className="md:hidden" />
-          <button type="button" onClick={() => setInfoOpen((v) => !v)} className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer rounded-xl px-1.5 py-1 hover:bg-hover/60">
+          <button type="button" onClick={() => { setThreadOf(null); setInfoOpen((v) => !v) }} className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer rounded-xl px-1.5 py-1 hover:bg-hover/60">
             <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={42} online={chat.peer?.online} saved={chat.is_saved} group={isGroup} />
             <span className="min-w-0">
               <span className="flex items-center gap-1.5 font-bold truncate">
@@ -637,7 +725,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
             </span>
           </button>
           <IconButton icon="search" label="Поиск в чате" onClick={() => setSearchOpen(true)} />
-          <IconButton icon="info" label="Информация о чате" active={infoOpen} onClick={() => setInfoOpen((v) => !v)} />
+          <IconButton icon="info" label="Информация о чате" active={infoOpen} onClick={() => { setThreadOf(null); setInfoOpen((v) => !v) }} />
         </header>
 
         {/* Закреплённое */}
@@ -707,6 +795,10 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
                       onJump={jumpToMessage}
                       onReply={setReplyTo}
                       onDecide={decide}
+                      onOpenThread={chat.type === 'group' ? openThread : undefined}
+                      selectMode={!!selected}
+                      selected={!!selected?.has(m.id)}
+                      onSelect={toggleSelect}
                     />
                   </div>
                 )
@@ -760,6 +852,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           allowVisa={!chat.is_saved && !isSecret}
           secret={isSecret}
           isGroup={isGroup}
+          canMentionAll={canMentionAll}
+          slowUntil={slowUntil}
           disabledReason={isSecret && secret.state !== 'ready' ? SECRET_HINT[secret.state] || 'Согласуем ключи шифрования…' : chat.can_post ? null : isChannel ? 'Вы подписаны на канал — публикуют администраторы' : 'Писать в этой группе могут только администраторы'}
         />
 
@@ -779,8 +873,28 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           chat={chat}
           details={details}
           onClose={() => setInfoOpen(false)}
-          onChanged={(d) => { setDetails(d); refreshChats() }}
+          onChanged={(d) => { setDetails((prev) => ({ ...prev, ...d })); refreshChats() }}
           onJump={(id) => { setInfoOpen(false); jumpToMessage(id) }}
+        />
+      )}
+
+      {threadOf && !infoOpen && (
+        <ThreadPanel
+          root={threadOf}
+          chatMessages={messages}
+          meId={user.id}
+          meUsername={user.username}
+          isGroup={isGroup}
+          canPost={!!chat.can_post}
+          members={membersById}
+          toast={toast}
+          bubbleProps={{ onContext: openContext, onReact: react, onDecide: decide, onVote: vote, onClosePoll: closePoll, onRetry: retry, onOpenRef: openRef }}
+          onClose={() => setThreadOf(null)}
+          onJump={(id) => { if (window.matchMedia('(max-width: 767px)').matches) setThreadOf(null); jumpToMessage(id) }}
+          onSent={(saved) => {
+            setMessages((list) => mergeMessages(list, [saved]))
+            if (slowMode) setSlowLocal(Date.now() + chat.slow_mode_seconds * 1000)
+          }}
         />
       )}
 
@@ -789,9 +903,10 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       <ForwardModal
         message={forwarding}
         onClose={() => setForwarding(null)}
-        onDone={(target) => {
+        onDone={(target, count) => {
           setForwarding(null)
-          toast(`Переслано: ${target.title}`)
+          setSelected(null)
+          toast(count > 1 ? `Переслано ${count} ${plural(count, 'сообщение', 'сообщения', 'сообщений')}: ${target.title}` : `Переслано: ${target.title}`)
           refreshChats()
         }}
       />

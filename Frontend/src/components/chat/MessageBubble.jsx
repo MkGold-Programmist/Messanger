@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { absoluteUrl, api } from '../../lib/api'
 import { fetchFileBlob, saveBlob } from '../../lib/files'
-import { avatarColor, fileSize, timeHM } from '../../lib/format'
+import { avatarColor, fileSize, plural, timeHM } from '../../lib/format'
 import { Avatar } from '../ui/kit'
 import Icon from '../ui/Icon'
 import VisaCard from './VisaCard'
@@ -123,7 +123,7 @@ const FileBlock = ({ file, mine, progress }) => {
   )
 }
 
-const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, showAvatar, readCount, members, secure, highlighted, onContext, onReact, onJump, onReply, onDecide, onVote, onClosePoll, onRetry, onOpenRef }) => {
+const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, showAvatar, readCount, members, secure, highlighted, onContext, onReact, onJump, onReply, onDecide, onVote, onClosePoll, onRetry, onOpenRef, onOpenThread, selectMode = false, selected = false, onSelect }) => {
   const [revealed, setRevealed] = useState(false)
   const timer = useRef(null)
   const longPress = useRef(null)
@@ -208,6 +208,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
           {readCount + (mine ? 0 : 1)}
         </span>
       )}
+      {msg.silent && !msg.deleted && <span title="Отправлено без звука"><Icon name="bellOff" className="w-3 h-3" /></span>}
       {msg.edited_at && !msg.deleted && <span>изм.</span>}
       {timeHM(msg.created_at)}
       {mine && !msg.deleted && !isChannel && (
@@ -232,9 +233,28 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
   return (
     <div
       id={`m-${msg.id}`}
-      className={`flex items-end gap-2 px-2 sm:px-4 ${showAuthor || !isGroup ? 'mt-1.5' : 'mt-0.5'} ${mine ? 'justify-end' : 'justify-start'} ${highlighted ? 'animate-highlight' : ''}`}
+      className={`relative flex items-end gap-2 px-2 sm:px-4 ${showAuthor || !isGroup ? 'mt-1.5' : 'mt-0.5'} ${mine ? 'justify-end' : 'justify-start'} ${highlighted ? 'animate-highlight' : ''} ${selectMode ? `cursor-pointer pl-11 sm:pl-12 ${selected ? 'bg-accent/12' : ''}` : ''}`}
       style={{ transform: swipe ? `translateX(${swipe}px)` : undefined, transition: swipe ? 'none' : 'transform .2s' }}
+      onClickCapture={
+        selectMode
+          ? (e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              if (!msg.deleted) onSelect?.(msg)
+            }
+          : undefined
+      }
+      role={selectMode ? 'checkbox' : undefined}
+      aria-checked={selectMode ? selected : undefined}
     >
+      {selectMode && !msg.deleted && (
+        <span
+          className={`absolute left-3 sm:left-4 bottom-1.5 w-6 h-6 rounded-full border-2 grid place-items-center transition ${selected ? 'bg-accent border-accent text-accent-fg' : 'border-white/80 bg-black/15'}`}
+          aria-hidden="true"
+        >
+          {selected && <Icon name="check" className="w-3.5 h-3.5" strokeWidth={3} />}
+        </span>
+      )}
       {isGroup && !isChannel && !mine && (
         <div className="w-9 shrink-0">{showAvatar && msg.sender && <Avatar src={msg.sender.avatar} name={msg.sender.display_name} id={msg.sender.id} size={36} />}</div>
       )}
@@ -295,13 +315,13 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
               </>
             ) : msg.request ? (
               <>
-                {msg.text && <p className="whitespace-pre-wrap"><RichText text={msg.text} mine={mine} meUsername={meUsername} /></p>}
+                {msg.text && <p className="whitespace-pre-wrap"><RichText text={msg.text} mine={mine} meUsername={meUsername} mentionAll={msg.mention_all} /></p>}
                 <VisaCard request={msg.request} mine={mine} onDecide={(decision, comment) => onDecide(msg, decision, comment)} />
                 <p className="h-3">{meta}</p>
               </>
             ) : msg.text ? (
               <p className="whitespace-pre-wrap">
-                <RichText text={msg.text} mine={mine} meUsername={meUsername} />
+                <RichText text={msg.text} mine={mine} meUsername={meUsername} mentionAll={msg.mention_all} />
                 {meta}
               </p>
             ) : (
@@ -316,6 +336,16 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
             className={`mt-1.5 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[12.5px] font-semibold cursor-pointer ${mine ? 'bg-white/20 hover:bg-white/30' : 'bg-accent-soft text-accent-ink'}`}
           >
             <Icon name="reply" className="w-3.5 h-3.5" /> Перейти к сообщению
+          </button>
+        )}
+        {msg.reply_count > 0 && onOpenThread && !msg.deleted && (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onOpenThread(msg) }}
+            className={`mt-1.5 mr-1 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[12.5px] font-semibold cursor-pointer clear-both ${mine ? 'bg-white/20 hover:bg-white/30' : 'bg-accent-soft text-accent-ink hover:brightness-95'}`}
+          >
+            <Icon name="chat" className="w-3.5 h-3.5" />
+            {msg.reply_count} {plural(msg.reply_count, 'ответ', 'ответа', 'ответов')}
           </button>
         )}
         {msg.reactions?.length > 0 && !msg.deleted && (

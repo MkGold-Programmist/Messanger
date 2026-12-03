@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api } from '../../lib/api'
 import { timeHM, dayLabel } from '../../lib/format'
 import { useChats } from '../../context/ChatsContext'
+import { useApp } from '../../context/AppContext'
 import { Avatar, Empty, Modal, Spinner } from '../ui/kit'
 import Icon from '../ui/Icon'
 
@@ -121,22 +122,27 @@ export const ViewsModal = ({ messageId, onClose }) => {
 
 export const ForwardModal = ({ message, onClose, onDone }) => {
   const { chats } = useChats()
+  const { toast } = useApp()
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState(null)
   const list = chats.filter((c) => c.can_post && c.title.toLowerCase().includes(q.toLowerCase()))
 
+  // Одно сообщение или пачка (режим выбора) — пересылаем по порядку, как они шли в чате.
+  const items = Array.isArray(message) ? [...message].sort((a, b) => a.id - b.id) : message ? [message] : []
   const forward = async (chat) => {
     setBusy(chat.id)
     try {
-      await api.post(`/api/chats/${chat.id}/messages`, { forward_message_id: message.id })
-      onDone(chat)
+      for (const m of items) await api.post(`/api/chats/${chat.id}/messages`, { forward_message_id: m.id })
+      onDone(chat, items.length)
+    } catch (e) {
+      toast(e.message, 'error')
     } finally {
       setBusy(null)
     }
   }
 
   return (
-    <Modal open={!!message} onClose={onClose} title="Переслать в…">
+    <Modal open={items.length > 0} onClose={onClose} title={items.length > 1 ? `Переслать ${items.length} в…` : 'Переслать в…'}>
       <input
         className="w-full h-10 px-3.5 mb-2 rounded-xl bg-raised border border-line outline-none focus:border-accent"
         placeholder="Поиск чата"

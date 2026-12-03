@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { absoluteUrl, api } from '../../lib/api'
-import { fileSize, imageToDataUrl, lastSeen, listTime, membersLabel, plural, ttlOptions } from '../../lib/format'
+import { fileSize, imageToDataUrl, lastSeen, listTime, membersLabel, plural, timeHM, ttlOptions } from '../../lib/format'
 import { useApp } from '../../context/AppContext'
 import { useChats } from '../../context/ChatsContext'
 import { Avatar, Button, Field, IconButton, inputClass, Modal, RoleTag, Toggle } from '../ui/kit'
@@ -19,6 +19,16 @@ const Row = ({ icon, label, children, onClick }) => {
     </Tag>
   )
 }
+
+const SLOW_OPTIONS = [
+  { value: 0, label: 'Выключен' },
+  { value: 10, label: '10 секунд' },
+  { value: 30, label: '30 секунд' },
+  { value: 60, label: '1 минута' },
+  { value: 300, label: '5 минут' },
+  { value: 900, label: '15 минут' },
+  { value: 3600, label: '1 час' },
+]
 
 const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
   const { user, toast, isAdmin: isCompanyAdmin } = useApp()
@@ -51,8 +61,15 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
   }
 
   const setPref = async (patch) => {
+    // /prefs отвечает краткой сводкой чата (без участников и файлов) — её кладём только в список чатов,
+    // иначе профиль чата потеряет members/files и упадёт.
     patchChat(chat.id, patch)
-    await run(() => api.patch(`/api/chats/${chat.id}/prefs`, patch))
+    try {
+      const summary = await api.patch(`/api/chats/${chat.id}/prefs`, patch)
+      if (summary?.id) patchChat(chat.id, summary)
+    } catch (e) {
+      toast(e.message, 'error')
+    }
   }
 
   const leave = async () => {
@@ -70,7 +87,12 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
 
   const deleteGroup = async () => {
     if (!window.confirm(`Удалить ${noun} и всю переписку для всех участников?`)) return
-    await run(() => api.del(`/api/chats/${chat.id}`))
+    try {
+      await api.del(`/api/chats/${chat.id}`)
+    } catch (e) {
+      toast(e.message, 'error') // не удалилось — остаёмся в чате
+      return
+    }
     removeChat(chat.id)
     navigate('/')
   }
@@ -82,7 +104,17 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
       <header className="h-14 sm:h-16 shrink-0 flex items-center gap-2 px-2 border-b border-line safe-top">
         <IconButton icon="x" label="Закрыть" onClick={onClose} />
         <p className="font-bold flex-1">{isChannel ? 'Канал' : isGroup ? 'Группа' : chat.is_saved ? 'Избранное' : 'Профиль'}</p>
-        {isGroup && isAdmin && <IconButton icon="edit" label="Изменить" onClick={() => setEditOpen(true)} />}
+        {isGroup && isAdmin && (
+          <IconButton
+            icon="edit"
+            label="Изменить"
+            onClick={() => {
+              // Берём свежие данные: группу могли переименовать с другого устройства.
+              setForm({ title: details.title || '', description: details.description || '', avatar: details.avatar })
+              setEditOpen(true)
+            }}
+          />
+        )}
       </header>
 
       <div className="flex-1 overflow-y-auto">
@@ -146,6 +178,20 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
             </Row>
           )}
           {chat.type === 'group' && isAdmin && (
+            <Row icon="timer" label={<><span className="block">Медленный режим</span><span className="block text-xs text-muted">одно сообщение участника за интервал</span></>}>
+              <select
+                value={details.slow_mode_seconds || 0}
+                onChange={(e) => run(() => api.patch(`/api/chats/${chat.id}`, { slow_mode_seconds: Number(e.target.value) }))}
+                className="h-9 px-2 rounded-lg bg-raised border border-line text-sm font-semibold outline-none cursor-pointer"
+                aria-label="Медленный режим"
+              >
+                {SLOW_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </Row>
+          )}
+          {chat.type === 'group' && isAdmin && (
             <Row icon="shield" label={<><span className="block">Пишут только админы</span><span className="block text-xs text-muted">режим объявлений</span></>}>
               <Toggle checked={details.only_admins_post} onChange={(v) => run(() => api.patch(`/api/chats/${chat.id}`, { only_admins_post: v }))} />
             </Row>
@@ -160,7 +206,7 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
               </button>
             )}
             <button type="button" onClick={() => setTab('files')} className={`flex-1 py-3 text-sm font-bold border-b-2 cursor-pointer ${tab === 'files' ? 'border-accent text-accent-ink' : 'border-transparent text-muted'}`}>
-              Файлы · {details.files.length}
+              Файлы · {(details.files || []).length}
             </button>
           </div>
 
@@ -185,10 +231,14 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
                           <span className="font-semibold truncate">{m.id === user.id ? 'Вы' : m.display_name}</span>
                           <RoleTag role={m.chat_role} />
                         </span>
-                        <span className={`block text-[13px] truncate ${m.online ? 'text-ok' : 'text-muted'}`}>{m.position || lastSeen(m)}</span>
+                        <span className={`block text-[13px] truncate ${m.online ? 'text-ok' : 'text-muted'}`}>
+                          {m.away && m.id !== user.id ? <span className="text-muted">🌙 не работает до {timeHM(m.back_at)} · </span> : null}
+                          {m.position || lastSeen(m)}
+                        </span>
                       </span>
                       {canManage && <IconButton icon="more" label="Действия" onClick={() => setMemberMenu(memberMenu === m.id ? null : m.id)} className="w-8 h-8" />}
                     </div>
+                    {memberMenu === m.id && <div className="fixed inset-0 z-[5]" onClick={() => setMemberMenu(null)} aria-hidden="true" />}
                     {memberMenu === m.id && (
                       <div className="absolute right-4 top-12 z-10 w-56 py-1.5 rounded-xl bg-panel border border-line shadow-[var(--shadow)] animate-pop">
                         {isOwner && (
@@ -217,11 +267,11 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
                 )
               })}
             </ul>
-          ) : details.files.length === 0 ? (
+          ) : (details.files || []).length === 0 ? (
             <p className="text-sm text-muted text-center py-8 px-6">Здесь появятся фото и документы из этого чата.</p>
           ) : (
             <ul className="py-1">
-              {details.files.map((f) => (
+              {(details.files || []).map((f) => (
                 <li key={f.id + f.message_id} className="flex items-center gap-3 px-4 py-2 hover:bg-hover">
                   {f.mime.startsWith('image/') ? (
                     <img src={absoluteUrl(f.url)} alt="" className="w-11 h-11 rounded-lg object-cover" loading="lazy" />

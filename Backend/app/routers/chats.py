@@ -36,6 +36,13 @@ def _active_users(db: Session, ids: list[str]) -> list[User]:
     return list(db.execute(select(User).where(User.id.in_(set(ids)), User.is_active.is_(True))).scalars())
 
 
+SLOW_MODE_OPTIONS = (0, 10, 30, 60, 300, 900, 3600)
+
+
+def _slow_label(seconds: int) -> str:
+    return {10: "10 секунд", 30: "30 секунд", 60: "минуту", 300: "5 минут", 900: "15 минут", 3600: "час"}.get(seconds, f"{seconds} с")
+
+
 @router.get("")
 def list_chats(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     purge_expired(db)
@@ -134,7 +141,7 @@ def get_chat(chat_id: str, user: User = Depends(get_current_user), db: Session =
 def update_chat(chat_id: str, data: ChatUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     chat, member = get_membership(db, chat_id, user)
     changes = data.model_dump(exclude_unset=True)
-    group_only = {"title", "description", "avatar", "only_admins_post", "auto_join"}
+    group_only = {"title", "description", "avatar", "only_admins_post", "auto_join", "slow_mode_seconds"}
     if chat.type in ONE_TO_ONE and group_only & changes.keys():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Эти настройки доступны только для групп")
     _require_chat_admin(chat, member)
@@ -157,6 +164,14 @@ def update_chat(chat_id: str, data: ChatUpdate, user: User = Depends(get_current
             for u in db.execute(select(User).where(User.is_active.is_(True))).scalars():
                 if u.id not in existing:
                     db.add(ChatMember(chat_id=chat.id, user_id=u.id, role="member"))
+    if "slow_mode_seconds" in changes and changes["slow_mode_seconds"] is not None and chat.type == "group":
+        seconds = changes["slow_mode_seconds"]
+        if seconds not in SLOW_MODE_OPTIONS:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Недопустимый интервал медленного режима")
+        if seconds != (chat.slow_mode_seconds or 0):
+            chat.slow_mode_seconds = seconds
+            label = f"включил(а) медленный режим: одно сообщение в {_slow_label(seconds)}" if seconds else "выключил(а) медленный режим"
+            add_system_message(db, chat, f"{user.display_name} {label}")
     if "ttl_seconds" in changes and changes["ttl_seconds"] is not None and changes["ttl_seconds"] != chat.ttl_seconds:
         chat.ttl_seconds = changes["ttl_seconds"]
         add_system_message(db, chat, f"{user.display_name} {_ttl_label(chat.ttl_seconds)}")

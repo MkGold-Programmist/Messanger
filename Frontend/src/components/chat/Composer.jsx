@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { deadlineLabel, deadlinePresets, fileSize, schedulePresets } from '../../lib/format'
 import { Avatar, IconButton } from '../ui/kit'
 import { useApp } from '../../context/AppContext'
@@ -72,10 +72,23 @@ const VisaPicker = ({ initialKind, members, isGroup, meId, onPick, onClose }) =>
 }
 
 // «Отправить позже»: быстрые варианты и точная дата.
-const SchedulePicker = ({ onPick, onClose }) => {
+const SchedulePicker = ({ onPick, onClose, onSilent }) => {
   const [custom, setCustom] = useState('')
   return (
     <div className="px-3 pt-3 pb-2 border-b border-line animate-fade">
+      {onSilent && (
+        <button
+          type="button"
+          onClick={onSilent}
+          className="w-full mb-3 flex items-center gap-3 p-2 rounded-xl hover:bg-hover text-left cursor-pointer"
+        >
+          <span className="w-9 h-9 rounded-full bg-accent-soft text-accent-ink grid place-items-center shrink-0"><Icon name="bellOff" className="w-[18px] h-[18px]" /></span>
+          <span className="min-w-0">
+            <span className="block text-[14px] font-semibold">Отправить без звука</span>
+            <span className="block text-[12px] text-muted">Придёт сразу, но без уведомления — для нерабочих мелочей и поздних сообщений.</span>
+          </span>
+        </button>
+      )}
       <div className="flex items-center justify-between mb-2">
         <p className="text-[13px] font-bold flex items-center gap-1.5"><Icon name="timer" className="w-4 h-4 text-accent-ink" /> Отправить позже</p>
         <button type="button" onClick={onClose} className="text-[13px] text-muted hover:text-fg cursor-pointer">Закрыть</button>
@@ -170,6 +183,37 @@ const useRecorder = (onDone, onError) => {
   return { ...state, start, stop }
 }
 
+// Подсказки @упоминаний: «@ма» → Мария, Максим… В группах админ может позвать всех через @all.
+const mentionQuery = (text, caret) => {
+  const m = /(^|\s)@([\p{L}\d_.]{0,32})$/u.exec(text.slice(0, caret))
+  return m ? { q: m[2].toLowerCase(), start: caret - m[2].length - 1 } : null
+}
+
+const MentionList = ({ items, active, onPick }) => (
+  <div className="absolute bottom-full left-2 sm:left-4 mb-2 z-20 w-72 max-h-64 overflow-y-auto py-1.5 rounded-2xl bg-panel border border-line shadow-[var(--shadow)] animate-pop" role="listbox" aria-label="Упомянуть">
+    {items.map((u, i) => (
+      <button
+        key={u.id}
+        type="button"
+        role="option"
+        aria-selected={i === active}
+        onPointerDown={(e) => { e.preventDefault(); onPick(u) }}
+        className={`w-full flex items-center gap-3 px-3 py-2 text-left cursor-pointer ${i === active ? 'bg-hover' : 'hover:bg-hover'}`}
+      >
+        {u.all ? (
+          <span className="w-8 h-8 rounded-full bg-accent text-accent-fg grid place-items-center shrink-0"><Icon name="megaphone" className="w-4 h-4" /></span>
+        ) : (
+          <Avatar src={u.avatar} name={u.display_name} id={u.id} size={32} online={u.online} />
+        )}
+        <span className="min-w-0">
+          <span className="block text-[14px] font-semibold truncate">{u.display_name}</span>
+          <span className="block text-[12px] text-muted truncate">{u.all ? 'уведомит каждого, даже без звука' : `@${u.username}`}</span>
+        </span>
+      </button>
+    ))}
+  </div>
+)
+
 const Composer = ({
   chatId,
   replyTo,
@@ -190,6 +234,8 @@ const Composer = ({
   secret = false,
   onEditLast,
   peerAway,
+  canMentionAll = false,
+  slowUntil = null,
 }) => {
   const [text, setText] = useState('')
   const [confidential, setConfidential] = useState(false)
@@ -197,17 +243,33 @@ const Composer = ({
   const [visa, setVisa] = useState(null)
   const [urgent, setUrgent] = useState(false)
   const [dlp, setDlp] = useState(null)
+  const [mention, setMention] = useState(null) // { q, start }
+  const [mentionIdx, setMentionIdx] = useState(0)
+  const [clock, setClock] = useState(() => Date.now())
   const { workspace } = useApp()
   const dlpMode = workspace?.dlp_mode || 'warn'
   const areaRef = useRef(null)
   const fileRef = useRef(null)
   const lastTyping = useRef(0)
   const pressTimer = useRef(null)
+  const caretRef = useRef(null)
   const draftKey = `bastion.draft.${chatId}`
   const preview = useMemo(() => (attachFile?.type.startsWith('image/') ? URL.createObjectURL(attachFile) : null), [attachFile])
   useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview])
 
   const recorder = useRecorder((file) => onSend({ text: '', file, confidential: false }), onError)
+
+  // Медленный режим: обратный отсчёт до следующего сообщения.
+  const slowLeft = slowUntil ? Math.max(0, Math.ceil((slowUntil - clock) / 1000)) : 0
+  useEffect(() => {
+    if (!slowUntil || slowUntil <= Date.now()) return
+    setClock(Date.now())
+    const t = setInterval(() => {
+      setClock(Date.now())
+      if (Date.now() >= slowUntil) clearInterval(t)
+    }, 1000)
+    return () => clearInterval(t)
+  }, [slowUntil])
 
   // Черновики для каждого чата — как в Telegram.
   useEffect(() => {
@@ -250,8 +312,45 @@ const Composer = ({
     } catch { /* ignore */ }
   }
 
+  const mentionItems = useMemo(() => {
+    if (!mention || !isGroup) return []
+    const q = mention.q
+    const people = members
+      .filter((m) => m.id !== meId && m.username)
+      .filter((m) => !q || m.username.toLowerCase().startsWith(q) || m.display_name.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)))
+      .slice(0, 6)
+    const all = canMentionAll && (!q || 'all'.startsWith(q) || 'все'.startsWith(q))
+      ? [{ id: '@all', all: true, username: 'all', display_name: 'Все участники' }]
+      : []
+    return [...all, ...people]
+  }, [mention, members, meId, isGroup, canMentionAll])
+
+  const pickMention = (u) => {
+    const el = areaRef.current
+    const caret = el?.selectionStart ?? text.length
+    const next = `${text.slice(0, mention.start)}@${u.username} ${text.slice(caret)}`
+    setText(next)
+    saveDraft(next)
+    setMention(null)
+    caretRef.current = mention.start + u.username.length + 2
+  }
+
+  // Курсор после вставки упоминания ставим сразу после рендера, до следующего нажатия клавиши.
+  useLayoutEffect(() => {
+    const pos = caretRef.current
+    if (pos == null) return
+    caretRef.current = null
+    areaRef.current?.focus()
+    areaRef.current?.setSelectionRange(pos, pos)
+  }, [text])
+
   const change = (e) => {
     setText(e.target.value)
+    if (isGroup) {
+      const next = mentionQuery(e.target.value, e.target.selectionStart ?? e.target.value.length)
+      setMention(next)
+      if (next?.q !== mention?.q) setMentionIdx(0)
+    }
     if (dlp) setDlp(null)
     saveDraft(e.target.value)
     const now = Date.now()
@@ -270,6 +369,7 @@ const Composer = ({
       return
     }
     if (!clean && !attachFile) return
+    if (slowLeft && !scheduledAt) return
     const asConfidential = opts.confidential ?? confidential
     // Страж утечек: карта, счёт, пароль, ключ… — спросим до отправки, а не после.
     const findings = secret || asConfidential || dlpMode === 'off' || opts.dlpAck ? [] : scanSensitive(clean)
@@ -277,7 +377,8 @@ const Composer = ({
       setDlp({ findings, scheduledAt })
       return
     }
-    onSend({ text: clean, file: attachFile, confidential: asConfidential, visa, scheduledAt, urgent, dlpAck: !!opts.dlpAck })
+    onSend({ text: clean, file: attachFile, confidential: asConfidential, visa, scheduledAt, urgent, silent: !!opts.silent, dlpAck: !!opts.dlpAck })
+    setMention(null)
     setUrgent(false)
     setDlp(null)
     setText('')
@@ -290,6 +391,23 @@ const Composer = ({
   }
 
   const onKeyDown = (e) => {
+    if (mentionItems.length) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        setMentionIdx((i) => (i + (e.key === 'ArrowDown' ? 1 : mentionItems.length - 1)) % mentionItems.length)
+        return
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault()
+        pickMention(mentionItems[Math.min(mentionIdx, mentionItems.length - 1)])
+        return
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setMention(null)
+        return
+      }
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       submit()
@@ -346,13 +464,15 @@ const Composer = ({
   ].filter(Boolean)
 
   // Долгое нажатие / правый клик по кнопке отправки — «Отправить позже».
-  const sendPressStart = () => {
+  const sendPressStart = (e) => {
+    if (e.button !== 0) return // правая кнопка открывает меню, а не отправляет
     pressTimer.current = setTimeout(() => {
       pressTimer.current = null
       if (hasContent) setPanel('schedule')
     }, 500)
   }
-  const sendPressEnd = () => {
+  const sendPressEnd = (e) => {
+    if (e.button !== 0) return
     if (pressTimer.current) {
       clearTimeout(pressTimer.current)
       pressTimer.current = null
@@ -363,6 +483,7 @@ const Composer = ({
   return (
     <div className="relative shrink-0 px-2 sm:px-4 pt-2 pb-2 safe-bottom">
       <div className="max-w-3xl mx-auto">
+        {!panel && mentionItems.length > 0 && <MentionList items={mentionItems} active={Math.min(mentionIdx, mentionItems.length - 1)} onPick={pickMention} />}
         {panel === 'menu' && (
           <>
             <div className="fixed inset-0 z-10" onClick={() => setPanel(null)} />
@@ -405,6 +526,12 @@ const Composer = ({
               </div>
               <IconButton icon="x" label="Убрать файл" onClick={() => setAttachFile(null)} className="w-8 h-8" size="w-4 h-4" />
             </div>
+          )}
+          {slowLeft > 0 && !editing && (
+            <p className="flex items-center gap-2 px-3 pt-2.5 text-[13px] text-muted" role="status">
+              <Icon name="timer" className="w-4 h-4 text-accent-ink" />
+              <span className="flex-1">Медленный режим: следующее сообщение через <b className="tabular-nums text-fg">{fmtSec(slowLeft)}</b>. Можно отложить отправку.</span>
+            </p>
           )}
           {peerAway && !urgent && !editing && (
             <p className="flex items-center gap-2 px-3 pt-2.5 text-[13px] text-muted">
@@ -484,6 +611,7 @@ const Composer = ({
             <SchedulePicker
               onPick={(when) => submit(when)}
               onClose={() => setPanel(null)}
+              onSilent={secret || slowLeft ? null : () => submit(undefined, { silent: true })}
             />
           )}
           {panel === 'emoji' && (
@@ -549,10 +677,10 @@ const Composer = ({
                 <button
                   type="button"
                   onPointerDown={editing ? undefined : sendPressStart}
-                  onPointerUp={editing ? () => submit() : sendPressEnd}
+                  onPointerUp={editing ? (e) => e.button === 0 && submit() : sendPressEnd}
                   onPointerLeave={() => pressTimer.current && clearTimeout(pressTimer.current)}
                   onContextMenu={(e) => { e.preventDefault(); if (!editing) setPanel('schedule') }}
-                  className="w-10 h-10 rounded-full grid place-items-center bg-accent text-accent-fg shrink-0 transition hover:brightness-110 active:scale-95 cursor-pointer"
+                  className={`w-10 h-10 rounded-full grid place-items-center bg-accent text-accent-fg shrink-0 transition hover:brightness-110 active:scale-95 cursor-pointer ${slowLeft && !editing ? 'opacity-50' : ''}`}
                   aria-label={editing ? 'Сохранить' : 'Отправить (удерживайте, чтобы отложить)'}
                   title={editing ? 'Сохранить' : 'Отправить · правый клик — отправить позже'}
                 >

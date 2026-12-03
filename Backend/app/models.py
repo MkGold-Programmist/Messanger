@@ -140,6 +140,8 @@ class Chat(Base):
     ttl_seconds: Mapped[int] = mapped_column(Integer, default=0)
     # Только админы группы могут писать (режим объявлений).
     only_admins_post: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Медленный режим: участник (не админ) может писать раз в N секунд.
+    slow_mode_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True, default=0)
     pinned_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Секретный чат: публичные ключи устройств участников (ECDH P-256, base64url).
     # Приватные ключи никогда не покидают устройства, сервер видит только шифротекст.
@@ -211,6 +213,10 @@ class Message(Base):
     request_closed: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
     # «Срочно»: пробивает рабочее время и выключенные уведомления.
     urgent: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    # Тихое сообщение — без push-уведомления.
+    silent: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    # @all / @все от админа группы — упоминание каждого участника.
+    mention_all: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
     # Напоминание: ссылка на исходное сообщение (лежит в «Избранном»).
     ref_chat_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     ref_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)

@@ -16,6 +16,7 @@ from ..models import ONE_TO_ONE, Chat, ChatMember, Message, MessageDecision, Mes
 from ..schemas import DecisionIn, MessageEdit, MessageIn, ReactionIn, RemindIn, VoteIn
 from ..security import decrypt_text, encrypt_text
 from ..services import (
+    MENTION_ALL_RE,
     alive_filter,
     chat_members,
     is_e2e,
@@ -122,6 +123,26 @@ def send_message(
     if chat.type == "channel" and member.role not in ("owner", "admin"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "В канале публикуют только администраторы")
 
+    is_chat_admin = member.role in ("owner", "admin")
+    # Медленный режим группы: участник пишет не чаще раза в N секунд (админов не касается).
+    slow = chat.slow_mode_seconds or 0
+    if slow and chat.type == "group" and not is_chat_admin and data.scheduled_at is None:
+        last_at = db.scalar(
+            select(func.max(Message.created_at)).where(
+                Message.chat_id == chat.id, Message.sender_id == user.id, Message.scheduled_at.is_(None), Message.kind != "system"
+            )
+        )
+        if last_at is not None:
+            if last_at.tzinfo is None:
+                last_at = last_at.replace(tzinfo=timezone.utc)
+            wait = int((last_at + timedelta(seconds=slow) - utcnow()).total_seconds()) + 1
+            if wait > 0:
+                raise HTTPException(
+                    status.HTTP_429_TOO_MANY_REQUESTS,
+                    f"Медленный режим: следующее сообщение через {wait} с",
+                    headers={"Retry-After": str(wait)},
+                )
+
     # Антиспам и защита от зацикленных скриптов: не больше 30 сообщений за 10 секунд.
     burst = db.scalar(
         select(func.count(Message.id)).where(Message.sender_id == user.id, Message.created_at > utcnow() - timedelta(seconds=10))
@@ -203,16 +224,29 @@ def send_message(
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Отложить можно не больше чем на год")
 
     reply_to_id = None
+    parent = None
     if data.reply_to_id:
         parent = db.get(Message, data.reply_to_id)
         if parent and parent.chat_id == chat.id:
             reply_to_id = parent.id
+        else:
+            parent = None
+
+    # @all / @все — позвать всю группу. Разрешено админам группы и компании, чтобы не было спама.
+    mention_all = bool(
+        text
+        and chat.type == "group"
+        and (is_chat_admin or user.role in ("owner", "admin"))
+        and MENTION_ALL_RE.search(text)
+    )
 
     msg = Message(
         chat_id=chat.id,
         sender_id=user.id,
         kind="poll" if data.poll else "text",
         urgent=data.urgent,
+        silent=data.silent and not data.urgent,
+        mention_all=mention_all,
         request_assignee_id=assignee_id,
         scheduled_at=scheduled_at,
         text_enc=encrypt_text(text),
@@ -240,6 +274,8 @@ def send_message(
         msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
         return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
     chat.last_activity_at = now
+    if parent is not None:
+        parent.updated_at = now  # у исходного сообщения вырос счётчик ответов — синхронизация его пришлёт
     member.last_read_id = max(member.last_read_id, msg.id)
     # Отправка чата из архива возвращает его в список.
     for cm in chat.members:
@@ -250,6 +286,25 @@ def send_message(
     # Push уходит после ответа клиенту — отправитель не ждёт push-сервисы.
     background.add_task(notify.deliver_message, SessionLocal, msg.id)
     return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
+
+
+@router.get("/messages/{message_id}/thread")
+def message_thread(message_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Обсуждение: исходное сообщение и все ответы на него (включая ответы на ответы)."""
+    root = db.get(Message, message_id)
+    if root is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Сообщение не найдено")
+    chat, _ = get_membership(db, root.chat_id, user)
+    ids, frontier = [root.id], [root.id]
+    while frontier and len(ids) < 300:
+        frontier = list(
+            db.scalars(
+                select(Message.id).where(Message.chat_id == chat.id, Message.reply_to_id.in_(frontier), alive_filter()).limit(300)
+            )
+        )
+        ids.extend(frontier)
+    msgs = list(db.execute(load_messages_query().where(Message.id.in_(ids)).order_by(Message.id)).scalars())
+    return {"root_id": root.id, "messages": serialize_messages(db, msgs, user, _members(db, chat.id))}
 
 
 @router.patch("/messages/{message_id}")

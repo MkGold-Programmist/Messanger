@@ -430,6 +430,41 @@ def test_mentions_and_reminder():
     assert scheduled and scheduled[0]["ref"] == {"chat_id": gid, "message_id": m["id"]} and "Сдать отчёт" in scheduled[0]["text"]
 
 
+def test_threads_slow_mode_and_mention_all():
+    gid = client.post(
+        "/api/chats/group", json={"title": "Бюджет", "member_ids": [STATE["bob"]["id"], STATE["carol"]["id"]]}, headers=auth("alice")
+    ).json()["id"]
+    root = client.post(f"/api/chats/{gid}/messages", json={"text": "Обсудим бюджет?"}, headers=auth("alice")).json()
+    r1 = client.post(f"/api/chats/{gid}/messages", json={"text": "Да", "reply_to_id": root["id"]}, headers=auth("bob")).json()
+    client.post(f"/api/chats/{gid}/messages", json={"text": "Согласен с Бобом", "reply_to_id": r1["id"]}, headers=auth("alice"))
+    page = client.get(f"/api/chats/{gid}/messages", headers=auth("carol")).json()["messages"]
+    assert next(m for m in page if m["id"] == root["id"])["reply_count"] == 1
+    thread = client.get(f"/api/messages/{root['id']}/thread", headers=auth("carol")).json()
+    assert [m["text"] for m in thread["messages"]] == ["Обсудим бюджет?", "Да", "Согласен с Бобом"]
+
+    # @all: от рядового участника — просто текст, от админа — упоминание каждого.
+    client.post(f"/api/chats/{gid}/messages", json={"text": "@all привет"}, headers=auth("bob"))
+    before = next(c for c in client.get("/api/chats", headers=auth("carol")).json() if c["id"] == gid)["mentions"]
+    m = client.post(f"/api/chats/{gid}/messages", json={"text": "@все в 15:00 созвон"}, headers=auth("alice")).json()
+    assert m["mention_all"] is True
+    after = next(c for c in client.get("/api/chats", headers=auth("carol")).json() if c["id"] == gid)["mentions"]
+    assert after == before + 1
+
+    # Медленный режим: участник ждёт, админ — нет.
+    assert client.patch(f"/api/chats/{gid}", json={"slow_mode_seconds": 7}, headers=auth("alice")).status_code == 400
+    assert client.patch(f"/api/chats/{gid}", json={"slow_mode_seconds": 60}, headers=auth("bob")).status_code == 403
+    info = client.patch(f"/api/chats/{gid}", json={"slow_mode_seconds": 60}, headers=auth("alice")).json()
+    assert info["slow_mode_seconds"] == 60
+    assert client.post(f"/api/chats/{gid}/messages", json={"text": "раз"}, headers=auth("carol")).status_code == 201
+    second = client.post(f"/api/chats/{gid}/messages", json={"text": "два"}, headers=auth("carol"))
+    assert second.status_code == 429 and "Медленный режим" in second.json()["detail"] and int(second.headers["Retry-After"]) > 50
+    assert client.get(f"/api/chats/{gid}", headers=auth("carol")).json()["slow_until"]
+    assert client.post(f"/api/chats/{gid}/messages", json={"text": "админ без ограничений"}, headers=auth("alice")).status_code == 201
+    assert client.post(f"/api/chats/{gid}/messages", json={"text": "и ещё"}, headers=auth("alice")).status_code == 201
+    client.patch(f"/api/chats/{gid}", json={"slow_mode_seconds": 0}, headers=auth("alice"))
+    assert client.post(f"/api/chats/{gid}/messages", json={"text": "два"}, headers=auth("carol")).status_code == 201
+
+
 def test_work_hours_and_urgent(monkeypatch):
     from app import webpush
     from app.services import availability
@@ -510,6 +545,24 @@ def test_push_notifications(monkeypatch):
     assert client.post("/api/push/test", headers=auth("bob")).json()["delivered"] == 1
     assert client.post("/api/push/unsubscribe", json={"endpoint": sub["endpoint"]}, headers=auth("bob")).status_code == 200
     assert client.post("/api/push/test", headers=auth("bob")).status_code == 400
+    webpush.vapid_private_key.cache_clear()
+
+
+def test_silent_message_no_push(monkeypatch):
+    from app import webpush
+
+    private, _ = webpush.generate_vapid_keys()
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", private)
+    webpush.vapid_private_key.cache_clear()
+    sent = []
+    monkeypatch.setattr(webpush, "send_one", lambda target, data, ttl=86400: sent.append(data) or 201)
+    client.patch("/api/users/me", json={"work_enabled": False}, headers=auth("bob"))
+    client.post("/api/push/subscribe", json={"endpoint": "https://push.example/bob-silent", "keys": {"p256dh": "B" * 87, "auth": "A" * 22}}, headers=auth("bob"))
+    cid = STATE["direct"]
+    m = client.post(f"/api/chats/{cid}/messages", json={"text": "без звука", "silent": True}, headers=auth("alice")).json()
+    assert m["silent"] is True and sent == []
+    client.post(f"/api/chats/{cid}/messages", json={"text": "со звуком"}, headers=auth("alice"))
+    assert sent and sent[-1]["body"] == "со звуком"
     webpush.vapid_private_key.cache_clear()
 
 
