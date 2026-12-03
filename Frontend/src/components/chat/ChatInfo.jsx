@@ -77,7 +77,12 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
 
   const deleteGroup = async () => {
     if (!window.confirm(`Удалить ${noun} и всю переписку для всех участников?`)) return
-    await run(() => api.del(`/api/chats/${chat.id}`))
+    try {
+      await api.del(`/api/chats/${chat.id}`)
+    } catch (e) {
+      toast(e.message, 'error') // не удалилось — остаёмся в чате
+      return
+    }
     removeChat(chat.id)
     navigate('/')
   }
@@ -89,7 +94,17 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
       <header className="h-14 sm:h-16 shrink-0 flex items-center gap-2 px-2 border-b border-line safe-top">
         <IconButton icon="x" label="Закрыть" onClick={onClose} />
         <p className="font-bold flex-1">{isChannel ? 'Канал' : isGroup ? 'Группа' : chat.is_saved ? 'Избранное' : 'Профиль'}</p>
-        {isGroup && isAdmin && <IconButton icon="edit" label="Изменить" onClick={() => setEditOpen(true)} />}
+        {isGroup && isAdmin && (
+          <IconButton
+            icon="edit"
+            label="Изменить"
+            onClick={() => {
+              // Берём свежие данные: группу могли переименовать с другого устройства.
+              setForm({ title: details.title || '', description: details.description || '', avatar: details.avatar })
+              setEditOpen(true)
+            }}
+          />
+        )}
       </header>
 
       <div className="flex-1 overflow-y-auto">
@@ -196,6 +211,7 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
                       </span>
                       {canManage && <IconButton icon="more" label="Действия" onClick={() => setMemberMenu(memberMenu === m.id ? null : m.id)} className="w-8 h-8" />}
                     </div>
+                    {memberMenu === m.id && <div className="fixed inset-0 z-[5]" onClick={() => setMemberMenu(null)} aria-hidden="true" />}
                     {memberMenu === m.id && (
                       <div className="absolute right-4 top-12 z-10 w-56 py-1.5 rounded-xl bg-panel border border-line shadow-[var(--shadow)] animate-pop">
                         {isOwner && (
