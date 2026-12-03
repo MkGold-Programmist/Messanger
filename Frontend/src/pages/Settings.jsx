@@ -23,6 +23,50 @@ const STATUSES = [
   { emoji: '🎯', text: 'Не беспокоить' },
 ]
 
+const DAYS = [['1', 'Пн'], ['2', 'Вт'], ['3', 'Ср'], ['4', 'Чт'], ['5', 'Пт'], ['6', 'Сб'], ['7', 'Вс']]
+
+const WorkHours = ({ user, save }) => {
+  const tz = user.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone
+  const days = user.work_days || '12345'
+  const toggleDay = (d) => {
+    const next = days.includes(d) ? days.replace(d, '') : [...days, d].sort().join('')
+    save({ work_days: next }, null)
+  }
+  return (
+    <div>
+      <div className="flex items-center gap-4">
+        <div className="flex-1">
+          <p className="font-semibold">Не беспокоить вне рабочего времени</p>
+          <p className="text-sm text-muted">Часовой пояс: {tz}</p>
+        </div>
+        <Toggle checked={!!user.work_enabled} onChange={(v) => save({ work_enabled: v, timezone: tz }, v ? 'Рабочее время включено' : null)} />
+      </div>
+      {user.work_enabled && (
+        <div className="mt-4 space-y-3">
+          <div className="flex items-center gap-2">
+            <input type="time" value={user.work_start} onChange={(e) => e.target.value && save({ work_start: e.target.value }, null)} className={`${inputClass} w-32`} aria-label="Начало" />
+            <span className="text-muted">—</span>
+            <input type="time" value={user.work_end} onChange={(e) => e.target.value && save({ work_end: e.target.value }, null)} className={`${inputClass} w-32`} aria-label="Конец" />
+          </div>
+          <div className="flex gap-1.5" role="group" aria-label="Рабочие дни">
+            {DAYS.map(([d, label]) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => toggleDay(d)}
+                className={`w-10 h-10 rounded-xl text-[13px] font-semibold cursor-pointer transition ${days.includes(d) ? 'bg-accent text-accent-fg' : 'bg-raised text-muted hover:bg-hover'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {user.away && <p className="text-sm text-muted">🌙 Сейчас нерабочее время — уведомления приходят только о срочном.</p>}
+        </div>
+      )}
+    </div>
+  )
+}
+
 const Section = ({ title, children, description }) => (
   <section className="mb-6">
     <h2 className="text-[13px] font-bold text-muted mb-2 px-1">{title}</h2>
@@ -220,6 +264,10 @@ const Settings = () => {
               Удалить своё фото
             </button>
           )}
+        </Section>
+
+        <Section title="Рабочее время" description="Вне рабочего времени уведомления приходят только о срочном, @упоминаниях и адресованных вам визах. Коллеги увидят, когда вы снова на связи.">
+          <WorkHours user={user} save={save} />
         </Section>
 
         <Section title="Приватность и уведомления">

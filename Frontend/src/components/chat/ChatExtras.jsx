@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
-import { listTime, scheduleLabel } from '../../lib/format'
+import { listTime, scheduleLabel, schedulePresets } from '../../lib/format'
 import { Button, Empty, Field, IconButton, inputClass, Modal, Spinner, Toggle } from '../ui/kit'
 import Icon from '../ui/Icon'
 
@@ -213,5 +213,41 @@ export const ChatSearchBar = ({ chatId, onClose, onJump }) => {
         </div>
       )}
     </div>
+  )
+}
+
+// «Напомнить»: копия сообщения придёт в «Избранное» в выбранное время.
+export const RemindModal = ({ message, onClose, toast }) => {
+  const [custom, setCustom] = useState('')
+  const [busy, setBusy] = useState(false)
+  const set = async (when) => {
+    setBusy(true)
+    try {
+      const r = await api.post(`/api/messages/${message.id}/remind`, { at: when.toISOString() })
+      toast(`Напомним ${scheduleLabel(r.at)} в «Избранном»`)
+      onClose()
+    } catch (e) {
+      toast(e.message, 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal open={!!message} onClose={onClose} title="Напомнить о сообщении">
+      {message && (
+        <p className="text-[14px] text-muted mb-3 line-clamp-2 border-l-2 border-accent pl-2.5">{message.text || message.file?.name}</p>
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        {schedulePresets().map((p) => (
+          <Button key={p.label} variant="soft" disabled={busy} onClick={() => set(p.value)}>
+            {p.label}
+          </Button>
+        ))}
+      </div>
+      <div className="flex gap-2 mt-3">
+        <input type="datetime-local" value={custom} onChange={(e) => setCustom(e.target.value)} className={inputClass} aria-label="Своё время" />
+        <Button disabled={!custom || busy} onClick={() => set(new Date(custom))}>Ок</Button>
+      </div>
+    </Modal>
   )
 }

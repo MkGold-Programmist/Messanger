@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
-import { dayLabel, isSameDay, lastSeen, membersLabel, plural, scheduleLabel, ttlShort } from '../../lib/format'
+import { dayLabel, isSameDay, lastSeen, membersLabel, plural, scheduleLabel, timeHM, ttlShort } from '../../lib/format'
 import { useApp } from '../../context/AppContext'
 import { useChats } from '../../context/ChatsContext'
 import { Avatar, IconButton, Spinner } from '../ui/kit'
@@ -11,7 +11,7 @@ import Composer from './Composer'
 import ChatBackdrop from './ChatBackdrop'
 import ChatInfo from './ChatInfo'
 import { ContextMenu, ForwardModal, ViewsModal } from './MessageMenus'
-import { ChatSearchBar, PollModal, ScheduledModal } from './ChatExtras'
+import { ChatSearchBar, PollModal, RemindModal, ScheduledModal } from './ChatExtras'
 import { decryptFor, encryptFor, isCipher, secretState } from '../../lib/e2e'
 import { MAX_UPLOAD_MB, uploadFile } from '../../lib/files'
 import { getCachedChat, rememberChat } from '../../lib/chatCache'
@@ -61,6 +61,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const [scheduledOpen, setScheduledOpen] = useState(false)
   const [scheduledCount, setScheduledCount] = useState(0)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [reminding, setReminding] = useState(null)
   const [attachFile, setAttachFile] = useState(null)
   const [dragOver, setDragOver] = useState(false)
   const [highlight, setHighlight] = useState(null)
@@ -371,7 +372,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     }
   }, [toast])
 
-  const send = async ({ text, file, confidential, visa, scheduledAt }) => {
+  const send = async ({ text, file, confidential, visa, scheduledAt, urgent, dlpAck }) => {
     if (file && file.size > MAX_UPLOAD_MB * 1024 * 1024) {
       toast(`Файл больше ${MAX_UPLOAD_MB} МБ`, 'error')
       return
@@ -394,6 +395,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           request_deadline: visa?.deadline ? visa.deadline.toISOString() : undefined,
           request_assignee_id: visa?.assignee?.id,
           scheduled_at: scheduledAt.toISOString(),
+          urgent,
+          dlp_ack: dlpAck,
         })
         setReplyTo(null)
         toast(`Сообщение будет отправлено ${scheduleLabel(scheduledAt.toISOString())}`)
@@ -414,6 +417,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       file: file ? { name: file.name, size: file.size, mime: 'application/x-uploading', url: '' } : null,
       reply_to: replyTo ? { id: replyTo.id, sender_name: replyTo.sender?.display_name, text: replyTo.text || replyTo.file?.name } : null,
       is_confidential: confidential,
+      urgent,
       created_at: new Date().toISOString(),
       reactions: [],
     }
@@ -436,6 +440,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         request_kind: visa?.kind,
         request_deadline: visa?.deadline ? visa.deadline.toISOString() : undefined,
         request_assignee_id: visa?.assignee?.id,
+        urgent,
+        dlp_ack: dlpAck,
       })
       if (isSecret) setPlain((p) => ({ ...p, [saved.id]: plainText }))
       setMessages((list) => mergeMessages(list.filter((m) => m.id !== tempId), [saved]))
@@ -446,7 +452,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       })
     } catch (e) {
       // Сообщение остаётся в ленте с кнопкой «Повторить» — текст не теряется.
-      setMessages((list) => list.map((m) => (m.id === tempId ? { ...m, pending: false, failed: true, uploadProgress: undefined, retryPayload: { text: plainText, file, confidential, visa } } : m)))
+      setMessages((list) => list.map((m) => (m.id === tempId ? { ...m, pending: false, failed: true, uploadProgress: undefined, retryPayload: { text: plainText, file, confidential, visa, urgent, dlpAck } } : m)))
       toast(e.message, 'error')
     }
   }
@@ -461,6 +467,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       throw e
     }
   }, [toast, refreshPending])
+
+  const openRef = (ref) => navigate(`/c/${ref.chat_id}?m=${ref.message_id}`)
 
   const retry = (msg) => {
     if (!msg.retryPayload) return
@@ -547,6 +555,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       list.push({ label: 'Копировать текст', icon: 'copy', run: () => navigator.clipboard?.writeText(msg.text).then(() => toast('Текст скопирован')) })
     if (mine && msg.text && !msg.forwarded_from) list.push({ label: 'Изменить', icon: 'edit', run: () => { setReplyTo(null); setEditing(msg) } })
     if (!msg.is_confidential && !isSecret) list.push({ label: 'Переслать', icon: 'forward', run: () => setForwarding(msg) })
+    if (!msg.is_confidential && !isSecret && msg.kind !== 'poll') list.push({ label: 'Напомнить', icon: 'bell', run: () => setReminding(msg) })
     if (isModerator)
       list.push(
         details?.pinned?.id === msg.id
@@ -591,7 +600,11 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   ) : isGroup ? (
     `${membersLabel(chat.members_count)}${chat.online_count > 1 ? `, ${chat.online_count} в сети` : ''}`
   ) : (
-    <span className={chat.peer?.online ? 'text-ok' : ''}>{chat.peer?.status_emoji ? `${chat.peer.status_emoji} ` : ''}{chat.peer?.status_text || lastSeen(chat.peer)}</span>
+    <span className={chat.peer?.online ? 'text-ok' : ''}>
+      {chat.peer?.away && <span className="text-muted">🌙 не работает до {timeHM(chat.peer.back_at)}{' · '}</span>}
+      {chat.peer?.status_emoji ? `${chat.peer.status_emoji} ` : ''}
+      {chat.peer?.status_text || lastSeen(chat.peer)}
+    </span>
   )
 
   const unreadBelow = chat.unread_count
@@ -682,6 +695,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
                       onVote={vote}
                       onClosePoll={closePoll}
                       onRetry={retry}
+                      onOpenRef={openRef}
                       showAuthor={!sameAuthorPrev}
                       showAvatar={!sameAuthorNext}
                       readCount={readCountFor(m)}
@@ -731,6 +745,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           chatId={chatId}
           onPoll={() => setPollOpen(true)}
           onEditLast={editLast}
+          peerAway={chat.type === 'direct' && chat.peer?.away ? { name: chat.peer.display_name.split(' ')[0], back: timeHM(chat.peer.back_at) } : null}
           members={details?.members || []}
           meId={user.id}
           onError={(m) => toast(m, 'error')}
@@ -756,6 +771,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       </section>
 
       <PollModal open={pollOpen} onClose={() => setPollOpen(false)} onCreate={createPoll} />
+      <RemindModal message={reminding} onClose={() => setReminding(null)} toast={toast} />
       <ScheduledModal open={scheduledOpen} chatId={chatId} onClose={() => setScheduledOpen(false)} onChanged={refreshScheduled} toast={toast} />
 
       {infoOpen && details && (

@@ -397,6 +397,71 @@ def test_secret_chat_e2e():
     assert not client.get("/api/search", params={"q": "zzzz"}, headers=auth("alice")).json()["messages"]
 
 
+def test_dlp_policy():
+    from app import dlp
+
+    assert dlp.scan("карта 4111 1111 1111 1111 срок 12/27") == ["card"]
+    assert dlp.scan("карта 4111 1111 1111 1112") == []  # не проходит Luhn — не карта
+    assert "password" in dlp.scan("пароль: Qwerty!2026")
+    assert "secret" in dlp.scan("ключ AKIAIOSFODNN7EXAMPLE")
+    assert dlp.scan("встреча в 15:00, комната 4") == []
+    gid = STATE["group"]
+    client.patch("/api/admin/workspace", json={"dlp_mode": "block"}, headers=auth("alice"))
+    r = client.post(f"/api/chats/{gid}/messages", json={"text": "пароль: Qwerty!2026"}, headers=auth("alice"))
+    assert r.status_code == 422 and "пароль" in r.json()["detail"]
+    assert client.post(f"/api/chats/{gid}/messages", json={"text": "пароль: Qwerty!2026", "is_confidential": True}, headers=auth("alice")).status_code == 201
+    client.patch("/api/admin/workspace", json={"dlp_mode": "warn"}, headers=auth("alice"))
+    assert client.post(f"/api/chats/{gid}/messages", json={"text": "пароль: Qwerty!2026", "dlp_ack": True}, headers=auth("alice")).status_code == 201
+    log = client.get("/api/admin/audit", params={"action": "dlp"}, headers=auth("alice")).json()
+    assert log and log[0]["action"] == "dlp.sent_anyway" and "Qwerty" not in log[0]["target"]
+
+
+def test_mentions_and_reminder():
+    gid = STATE["group"]
+    client.post(f"/api/chats/{gid}/messages", json={"text": "@bob посмотри, пожалуйста"}, headers=auth("alice"))
+    client.post(f"/api/chats/{gid}/messages", json={"text": "@bobby — это не тебе"}, headers=auth("alice"))
+    chat = next(c for c in client.get("/api/chats", headers=auth("bob")).json() if c["id"] == gid)
+    assert chat["mentions"] == 1
+    m = client.post(f"/api/chats/{gid}/messages", json={"text": "Сдать отчёт до пятницы"}, headers=auth("alice")).json()
+    when = (utcnow() + timedelta(hours=1)).isoformat()
+    assert client.post(f"/api/messages/{m['id']}/remind", json={"at": when}, headers=auth("bob")).status_code == 201
+    saved = next(c for c in client.get("/api/chats", headers=auth("bob")).json() if c["is_saved"])
+    scheduled = client.get(f"/api/chats/{saved['id']}/scheduled", headers=auth("bob")).json()
+    assert scheduled and scheduled[0]["ref"] == {"chat_id": gid, "message_id": m["id"]} and "Сдать отчёт" in scheduled[0]["text"]
+
+
+def test_work_hours_and_urgent(monkeypatch):
+    from app import webpush
+    from app.services import availability
+    from app.models import User as U
+
+    u = U(work_enabled=True, work_start="09:00", work_end="18:00", work_days="12345", timezone="Asia/Dushanbe")
+    from datetime import datetime as dt, timezone as tz
+    assert availability(u, dt(2026, 12, 2, 6, 0, tzinfo=tz.utc))["away"] is False  # среда 11:00 в Душанбе
+    night = availability(u, dt(2026, 12, 2, 20, 0, tzinfo=tz.utc))  # среда 01:00 четверга
+    assert night["away"] is True and night["back_at"].startswith("2026-12-03T04:00")
+    weekend = availability(u, dt(2026, 12, 5, 8, 0, tzinfo=tz.utc))  # суббота
+    assert weekend["back_at"].startswith("2026-12-07T04:00")  # понедельник 9:00
+
+    private, _ = webpush.generate_vapid_keys()
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", private)
+    webpush.vapid_private_key.cache_clear()
+    sent = []
+    monkeypatch.setattr(webpush, "send_one", lambda target, data, ttl=86400: sent.append(data) or 201)
+    client.post("/api/push/subscribe", json={"endpoint": "https://push.example/bob-wh", "keys": {"p256dh": "B" * 87, "auth": "A" * 22}}, headers=auth("bob"))
+    # Рабочий день Боба уже закончился (пустой список дней — он сейчас не работает).
+    client.patch("/api/users/me", json={"work_enabled": True, "work_start": "09:00", "work_end": "09:01", "work_days": "", "timezone": "UTC"}, headers=auth("bob"))
+    assert next(c for c in client.get("/api/chats", headers=auth("alice")).json() if c["id"] == STATE["direct"])["peer"]["away"] is True
+    cid = STATE["direct"]
+    client.post(f"/api/chats/{cid}/messages", json={"text": "завтра обсудим"}, headers=auth("alice"))
+    assert sent == []  # вечером не тревожим
+    client.post(f"/api/chats/{cid}/messages", json={"text": "сервер упал!", "urgent": True}, headers=auth("alice"))
+    assert len(sent) == 1 and sent[0]["title"].startswith("⚡ Срочно")
+    client.patch("/api/users/me", json={"work_enabled": False}, headers=auth("bob"))
+    client.post("/api/push/unsubscribe", json={"endpoint": "https://push.example/bob-wh"}, headers=auth("bob"))
+    webpush.vapid_private_key.cache_clear()
+
+
 def test_push_notifications(monkeypatch):
     from app import webpush
 

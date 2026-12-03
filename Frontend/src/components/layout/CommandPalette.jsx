@@ -1,0 +1,190 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { api } from '../../lib/api'
+import { useApp } from '../../context/AppContext'
+import { useChats } from '../../context/ChatsContext'
+import { Avatar } from '../ui/kit'
+import Icon from '../ui/Icon'
+
+// ⌘K / Ctrl+K — командная палитра: любой чат, сотрудник или действие с клавиатуры.
+const CommandPalette = ({ onAction }) => {
+  const { user, isAdmin, updateProfile } = useApp()
+  const { chats } = useChats()
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const [q, setQ] = useState('')
+  const [people, setPeople] = useState([])
+  const [index, setIndex] = useState(0)
+  const inputRef = useRef(null)
+  const listRef = useRef(null)
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setOpen((v) => !v)
+      }
+    }
+    const onOpen = () => setOpen(true)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('bastion:palette', onOpen)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('bastion:palette', onOpen)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (open) {
+      setQ('')
+      setIndex(0)
+      setTimeout(() => inputRef.current?.focus(), 0)
+    }
+  }, [open])
+
+  useEffect(() => {
+    const term = q.trim()
+    if (!open || term.length < 2) {
+      setPeople([])
+      return
+    }
+    let alive = true
+    const t = setTimeout(() => api.get('/api/users', { q: term, limit: 5 }).then((l) => alive && setPeople(l)).catch(() => {}), 150)
+    return () => {
+      alive = false
+      clearTimeout(t)
+    }
+  }, [q, open])
+
+  const items = useMemo(() => {
+    const term = q.trim().toLowerCase()
+    const match = (s) => !term || (s || '').toLowerCase().includes(term)
+    const dark = document.documentElement.classList.contains('dark')
+    const actions = [
+      { id: 'a-group', icon: 'users', label: 'Новая группа', run: () => onAction('group') },
+      { id: 'a-channel', icon: 'megaphone', label: 'Новый канал', run: () => onAction('channel') },
+      { id: 'a-secret', icon: 'lock', label: 'Новый секретный чат', run: () => onAction('secret') },
+      { id: 'a-deals', icon: 'stamp', label: 'Дела: визы и поручения', run: () => onAction('deals') },
+      { id: 'a-people', icon: 'users', label: 'Сотрудники', run: () => navigate('/people') },
+      { id: 'a-settings', icon: 'settings', label: 'Настройки', run: () => navigate('/settings') },
+      { id: 'a-theme', icon: dark ? 'sun' : 'moon', label: dark ? 'Светлая тема' : 'Тёмная тема', run: () => updateProfile({ theme: dark ? 'light' : 'dark' }) },
+      isAdmin && { id: 'a-admin', icon: 'shield', label: 'Центр безопасности', run: () => navigate('/admin') },
+    ].filter(Boolean).filter((a) => match(a.label))
+    const chatItems = chats
+      .filter((c) => match(c.title))
+      .slice(0, term ? 8 : 5)
+      .map((c) => ({
+        id: `c-${c.id}`,
+        avatar: c,
+        label: c.title,
+        hint: c.unread_count ? `${c.unread_count} непрочитанных` : c.type === 'group' ? 'группа' : c.type === 'channel' ? 'канал' : c.type === 'secret' ? 'секретный чат' : '',
+        run: () => navigate(`/c/${c.id}`),
+      }))
+    const known = new Set(chats.map((c) => c.peer?.id).filter(Boolean))
+    const peopleItems = people
+      .filter((p) => p.id !== user?.id && !known.has(p.id))
+      .map((p) => ({
+        id: `u-${p.id}`,
+        person: p,
+        label: p.display_name,
+        hint: p.position || `@${p.username}`,
+        run: async () => {
+          const chat = await api.post('/api/chats/direct', { user_id: p.id })
+          navigate(`/c/${chat.id}`)
+        },
+      }))
+    const groups = []
+    if (chatItems.length) groups.push(['Чаты', chatItems])
+    if (peopleItems.length) groups.push(['Сотрудники', peopleItems])
+    if (actions.length) groups.push(['Действия', actions])
+    return groups
+  }, [q, chats, people, isAdmin, navigate, onAction, updateProfile, user?.id])
+
+  const flat = items.flatMap(([, list]) => list)
+
+  useEffect(() => {
+    listRef.current?.querySelector(`[data-index="${index}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [index])
+
+  if (!open) return null
+
+  const run = (item) => {
+    setOpen(false)
+    item?.run()
+  }
+
+  const onKeyDown = (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setIndex((i) => Math.min(flat.length - 1, i + 1))
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setIndex((i) => Math.max(0, i - 1))
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      run(flat[index])
+    } else if (e.key === 'Escape') setOpen(false)
+  }
+
+  let n = -1
+  return (
+    <div className="fixed inset-0 z-[88] flex items-start justify-center pt-[12vh] px-3" role="dialog" aria-modal="true" aria-label="Командная палитра">
+      <div className="absolute inset-0 bg-black/40 animate-fade" onClick={() => setOpen(false)} />
+      <div className="relative w-full max-w-[560px] rounded-2xl bg-panel border border-line shadow-[var(--shadow)] overflow-hidden animate-pop">
+        <div className="flex items-center gap-3 px-4 border-b border-line">
+          <Icon name="search" className="w-5 h-5 text-muted" />
+          <input
+            ref={inputRef}
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value)
+              setIndex(0)
+            }}
+            onKeyDown={onKeyDown}
+            placeholder="Чат, сотрудник или действие"
+            className="flex-1 h-14 bg-transparent outline-none focus-visible:outline-none text-[16px] placeholder:text-faint"
+            aria-label="Команда"
+          />
+          <kbd className="text-[11px] font-semibold text-muted border border-line rounded-md px-1.5 py-0.5">Esc</kbd>
+        </div>
+        <div ref={listRef} className="max-h-[52vh] overflow-y-auto py-2">
+          {flat.length === 0 && <p className="px-4 py-6 text-center text-sm text-muted">Ничего не найдено</p>}
+          {items.map(([title, list]) => (
+            <section key={title}>
+              <p className="px-4 pt-2 pb-1 text-[12px] font-semibold text-muted">{title}</p>
+              {list.map((item) => {
+                n += 1
+                const i = n
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-index={i}
+                    onMouseMove={() => setIndex(i)}
+                    onClick={() => run(item)}
+                    className={`w-full flex items-center gap-3 px-4 py-2 text-left cursor-pointer ${i === index ? 'bg-accent-soft' : ''}`}
+                  >
+                    {item.avatar ? (
+                      <Avatar src={item.avatar.avatar} name={item.avatar.title} id={item.avatar.peer?.id || item.avatar.id} size={32} saved={item.avatar.is_saved} group={item.avatar.type === 'group' || item.avatar.type === 'channel'} />
+                    ) : item.person ? (
+                      <Avatar src={item.person.avatar} name={item.person.display_name} id={item.person.id} size={32} />
+                    ) : (
+                      <span className="w-8 h-8 rounded-lg bg-raised grid place-items-center text-muted">
+                        <Icon name={item.icon} className="w-[18px] h-[18px]" />
+                      </span>
+                    )}
+                    <span className="flex-1 min-w-0 font-semibold truncate">{item.label}</span>
+                    {item.hint && <span className="text-[12px] text-muted shrink-0">{item.hint}</span>}
+                    {i === index && <kbd className="text-[11px] text-muted">↵</kbd>}
+                  </button>
+                )
+              })}
+            </section>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default CommandPalette

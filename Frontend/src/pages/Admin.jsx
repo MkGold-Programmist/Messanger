@@ -26,11 +26,16 @@ const ACTIONS = {
   'message.deleted_by_moderator': ['Модератор удалил сообщение', 'trash'],
   'message.confidential_opened': ['Открыто конфиденциальное сообщение', 'eye'],
   'file.uploaded': ['Загружен файл', 'file'],
+  'dlp.detected': ['DLP: чувствительные данные в сообщении', 'shield'],
+  'dlp.sent_anyway': ['DLP: отправлено, несмотря на предупреждение', 'shield'],
+  'chat.secret_created': ['Создан секретный чат', 'lock'],
+  'auth.refresh_reuse': ['Попытка использовать украденный токен', 'lock'],
+  'auth.session_ended': ['Завершён сеанс устройства', 'logout'],
   'visa.approved': ['Виза: согласовано', 'stamp'],
   'visa.rejected': ['Виза: отклонено', 'stamp'],
   'visa.ack': ['Виза: ознакомлен(а)', 'stamp'],
 }
-const RISKY = new Set(['visa.rejected', 'auth.failed', 'auth.locked', 'admin.sessions_revoked', 'message.deleted_by_moderator', 'chat.deleted'])
+const RISKY = new Set(['dlp.sent_anyway', 'auth.refresh_reuse', 'visa.rejected', 'auth.failed', 'auth.locked', 'admin.sessions_revoked', 'message.deleted_by_moderator', 'chat.deleted'])
 
 const Setting = ({ title, text, checked, onChange }) => (
   <div className="flex items-start gap-4 py-3.5">
@@ -187,6 +192,24 @@ const Admin = () => {
                   checked={workspace?.allow_copy}
                   onChange={(v) => updateWs({ allow_copy: v })}
                 />
+                <div className="flex items-start gap-4 py-3.5">
+                  <div className="flex-1">
+                    <p className="font-semibold">Страж утечек (DLP)</p>
+                    <p className="text-sm text-muted mt-0.5">
+                      Номера карт и счетов, пароли, ключи доступа и паспортные данные в обычных сообщениях: предупреждать отправителя или требовать «конфиденциально».
+                    </p>
+                  </div>
+                  <select
+                    value={workspace?.dlp_mode || 'warn'}
+                    onChange={(e) => updateWs({ dlp_mode: e.target.value })}
+                    className="h-9 px-2 rounded-lg bg-raised border border-line text-sm font-semibold outline-none cursor-pointer"
+                    aria-label="Режим DLP"
+                  >
+                    <option value="warn">Предупреждать</option>
+                    <option value="block">Запрещать</option>
+                    <option value="off">Выключен</option>
+                  </select>
+                </div>
                 <Setting
                   title="Текст сообщений в уведомлениях"
                   text="Если выключить, на экране блокировки будет только «Новое сообщение» без содержимого."
@@ -254,6 +277,7 @@ const Admin = () => {
                   <option value="message">Сообщения</option>
                   <option value="chat">Чаты</option>
                   <option value="file">Файлы</option>
+                  <option value="dlp">Страж утечек</option>
                   <option value="visa">Визы</option>
                   <option value="workspace">Настройки компании</option>
                 </select>

@@ -86,6 +86,24 @@ class ProfileUpdate(BaseModel):
     accent: str | None = Field(default=None, max_length=16)
     wallpaper: str | None = Field(default=None, max_length=32)
     show_last_seen: bool | None = None
+    work_enabled: bool | None = None
+    work_start: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    work_end: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    work_days: str | None = Field(default=None, pattern=r"^[1-7]{0,7}$")
+    timezone: str | None = Field(default=None, max_length=48)
+
+    @field_validator("timezone")
+    @classmethod
+    def _tz(cls, v: str | None) -> str | None:
+        if v in (None, ""):
+            return v
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+        try:
+            ZoneInfo(v)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError("Неизвестный часовой пояс")
+        return v
     wallpaper_image: str | None = None
 
     @field_validator("wallpaper_image")
@@ -177,6 +195,8 @@ class MessageIn(BaseModel):
     request_assignee_id: str | None = None
     scheduled_at: datetime | None = None
     poll: "PollIn | None" = None
+    urgent: bool = False
+    dlp_ack: bool = False  # пользователь видел предупреждение DLP и всё равно отправляет
 
 
 class MessageEdit(BaseModel):
@@ -201,6 +221,7 @@ class WorkspaceUpdate(BaseModel):
     allow_copy: bool | None = None
     allowed_email_domain: str | None = Field(default=None, max_length=120)
     push_previews: bool | None = None
+    dlp_mode: str | None = Field(default=None, pattern="^(off|warn|block)$")
 
 
 class DecisionIn(BaseModel):
@@ -241,3 +262,7 @@ class SecretChatIn(BaseModel):
 
 class SecretAcceptIn(BaseModel):
     public_key: str = E2E_KEY
+
+
+class RemindIn(BaseModel):
+    at: datetime

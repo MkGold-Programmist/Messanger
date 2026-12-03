@@ -73,6 +73,8 @@ class Workspace(Base):
     allowed_email_domain: Mapped[str | None] = mapped_column(String(120), nullable=True)
     # Показывать текст сообщения в push-уведомлении (иначе — только «Новое сообщение»).
     push_previews: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=True)
+    # DLP: off — выключено, warn — предупреждать, block — запрещать без «конфиденциально».
+    dlp_mode: Mapped[str | None] = mapped_column(String(8), nullable=True, default="warn")
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
 
 
@@ -101,6 +103,12 @@ class User(Base):
     wallpaper_image: Mapped[str | None] = mapped_column(Text, nullable=True, deferred=True)
     wallpaper_v: Mapped[str | None] = mapped_column(String(16), nullable=True)
     show_last_seen: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Рабочее время: вне его push приходят только для срочного, упоминаний и адресованных вам виз.
+    work_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    work_start: Mapped[str | None] = mapped_column(String(5), nullable=True)  # "09:00"
+    work_end: Mapped[str | None] = mapped_column(String(5), nullable=True)  # "18:00"
+    work_days: Mapped[str | None] = mapped_column(String(7), nullable=True)  # "12345" (пн=1)
+    timezone: Mapped[str | None] = mapped_column(String(48), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     token_version: Mapped[int] = mapped_column(Integer, default=0)
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
@@ -194,6 +202,11 @@ class Message(Base):
     request_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
     request_deadline: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
     request_closed: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    # «Срочно»: пробивает рабочее время и выключенные уведомления.
+    urgent: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    # Напоминание: ссылка на исходное сообщение (лежит в «Избранном»).
+    ref_chat_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    ref_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Поручение: исполнитель (request_kind == "task").
     request_assignee_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     # Отложенная отправка: пока время не наступило, сообщение видит только автор.

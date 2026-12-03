@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime, timedelta
+import re
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.orm import Session, selectinload
@@ -64,7 +65,39 @@ def public_user(user: User | None) -> dict | None:
         "online": online if user.show_last_seen else None,
         "last_seen_at": iso(user.last_seen_at) if user.show_last_seen else None,
         "last_seen_hidden": not user.show_last_seen,
+        **availability(user),
     }
+
+
+def availability(user: User, at: datetime | None = None) -> dict:
+    """Рабочее время сотрудника: away — сейчас не работает, back_at — когда вернётся."""
+    if not user.work_enabled or not user.work_start or not user.work_end:
+        return {"away": False, "back_at": None}
+    from zoneinfo import ZoneInfo
+
+    try:
+        tz = ZoneInfo(user.timezone or "UTC")
+    except Exception:  # noqa: BLE001
+        tz = ZoneInfo("UTC")
+    now = (at or utcnow()).astimezone(tz)
+    days = set(user.work_days or "12345")
+    sh, sm = map(int, user.work_start.split(":"))
+    eh, em = map(int, user.work_end.split(":"))
+
+    def working(t: datetime) -> bool:
+        if str(t.isoweekday()) not in days:
+            return False
+        minutes = t.hour * 60 + t.minute
+        return sh * 60 + sm <= minutes < eh * 60 + em
+
+    if working(now):
+        return {"away": False, "back_at": None}
+    # Ближайшее начало рабочего дня (на неделю вперёд).
+    for add in range(0, 8):
+        day = (now + timedelta(days=add)).replace(hour=sh, minute=sm, second=0, microsecond=0)
+        if day > now and str(day.isoweekday()) in days:
+            return {"away": True, "back_at": iso(day.astimezone(timezone.utc))}
+    return {"away": True, "back_at": None}
 
 
 def me_user(user: User) -> dict:
@@ -74,6 +107,11 @@ def me_user(user: User) -> dict:
         theme=user.theme,
         accent=user.accent,
         wallpaper=user.wallpaper,
+        work_enabled=bool(user.work_enabled),
+        work_start=user.work_start or "09:00",
+        work_end=user.work_end or "18:00",
+        work_days=user.work_days or "12345",
+        timezone=user.timezone,
         wallpaper_image=media_link("w", user.id, _version(user, "wallpaper_image", "wallpaper_v")),
         show_last_seen=user.show_last_seen,
         online=True,
@@ -90,6 +128,7 @@ def workspace_dict(ws: Workspace, user: User | None = None) -> dict:
         "registration_open": ws.registration_open,
         "allowed_email_domain": ws.allowed_email_domain,
         "push_previews": ws.push_previews is not False,
+        "dlp_mode": ws.dlp_mode or "warn",
     }
     if user is not None and user.role in ("owner", "admin"):
         data["invite_code"] = ws.invite_code
@@ -182,6 +221,9 @@ def release_scheduled(db: Session, force: bool = False) -> None:
             request_kind=old.request_kind,
             request_deadline=old.request_deadline,
             request_assignee_id=old.request_assignee_id,
+            urgent=old.urgent,
+            ref_chat_id=old.ref_chat_id,
+            ref_message_id=old.ref_message_id,
             created_at=now,
             updated_at=now,
             expires_at=now + timedelta(seconds=chat.ttl_seconds) if chat and chat.ttl_seconds else None,
@@ -303,6 +345,8 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
                 "reply_to": reply,
                 "forwarded_from": m.forwarded_from,
                 "is_confidential": m.is_confidential,
+                "urgent": bool(m.urgent),
+                "ref": {"chat_id": m.ref_chat_id, "message_id": m.ref_message_id} if m.ref_message_id else None,
                 "created_at": iso(m.created_at),
                 "updated_at": iso(m.updated_at),
                 "edited_at": iso(m.edited_at),
@@ -461,6 +505,26 @@ def summarize_chats(db: Session, user: User, chat_ids: list[str] | None = None) 
         ).all()
     )
 
+    # @упоминания среди непрочитанного (тексты зашифрованы — проверяем после расшифровки).
+    mention_re = re.compile(rf"@{re.escape(user.username)}(?![\w.])", re.IGNORECASE)
+    mentions: dict[str, int] = defaultdict(int)
+    if unread:
+        for chat_id, enc in db.execute(
+            select(Message.chat_id, Message.text_enc)
+            .join(ChatMember, and_(ChatMember.chat_id == Message.chat_id, ChatMember.user_id == user.id))
+            .where(
+                Message.chat_id.in_([c for c, n in unread.items() if n]),
+                Message.id > ChatMember.last_read_id,
+                or_(Message.sender_id.is_(None), Message.sender_id != user.id),
+                Message.text_enc.is_not(None),
+                Message.deleted_at.is_(None),
+            )
+            .order_by(Message.id.desc())
+            .limit(400)
+        ).all():
+            if mention_re.search(decrypt_text(enc) or ""):
+                mentions[chat_id] += 1
+
     result = []
     for chat, me in rows:
         mems = members.get(chat.id, [])
@@ -500,6 +564,7 @@ def summarize_chats(db: Session, user: User, chat_ids: list[str] | None = None) 
                 "online_count": sum(1 for cm in mems if is_online(cm.user) and cm.user.show_last_seen),
                 "last_message": last_dict,
                 "unread_count": int(unread.get(chat.id, 0)),
+                "mentions": mentions.get(chat.id, 0),
                 "last_read_id": me.last_read_id,
                 "is_pinned": me.is_pinned,
                 "is_muted": me.is_muted,

@@ -66,6 +66,11 @@ const ChatRow = ({ chat, active, onOpen, meId }) => {
             {typing ? (chat.type === 'group' ? `${chat.typing[0].split(' ')[0]} печатает…` : 'печатает…') : preview}
           </span>
           {chat.is_pinned && !chat.unread_count && <Icon name="pin" className={`w-3.5 h-3.5 shrink-0 rotate-45 ${active ? '' : 'text-faint'}`} />}
+          {chat.mentions > 0 && (
+            <span className={`w-5 h-5 rounded-full grid place-items-center text-[12px] font-bold ${active ? 'bg-white text-accent' : 'bg-accent text-accent-fg'}`} title="Вас упомянули">
+              @
+            </span>
+          )}
           {chat.unread_count > 0 && <Badge muted={chat.is_muted}>{chat.unread_count}</Badge>}
         </span>
       </span>
@@ -86,18 +91,18 @@ const ChatList = ({ activeId, onOpenMessage }) => {
   const [secretOpen, setSecretOpen] = useState(false)
   const searchRef = useRef(null)
 
-  // Ctrl/⌘+K — быстрый поиск из любого места.
+  // Команды из палитры (⌘K).
   useEffect(() => {
-    const onKey = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault()
-        searchRef.current?.focus()
-        searchRef.current?.select()
-      }
+    const onAction = (e) => {
+      const a = e.detail
+      if (a === 'group' || a === 'channel') setGroupOpen(a)
+      if (a === 'secret') setSecretOpen(true)
+      if (a === 'deals') setFolder('visas')
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('bastion:action', onAction)
+    return () => window.removeEventListener('bastion:action', onAction)
   }, [])
+
   const term = query.trim()
 
   useEffect(() => {
@@ -164,7 +169,6 @@ const ChatList = ({ activeId, onOpenMessage }) => {
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
             placeholder="Поиск"
-            title="Поиск (Ctrl+K)"
             className="w-full h-10 pl-10 pr-9 rounded-full bg-raised border border-transparent focus:border-accent focus:bg-panel outline-none text-[15px] placeholder:text-faint transition"
             aria-label="Поиск"
           />

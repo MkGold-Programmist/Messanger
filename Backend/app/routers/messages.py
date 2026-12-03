@@ -6,14 +6,14 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import notify, realtime
+from .. import dlp, notify, realtime
 from ..database import SessionLocal, get_db
-from ..deps import audit, get_current_user, get_membership
+from ..deps import audit, get_current_user, get_membership, get_workspace
 import asyncio
 import json
 
 from ..models import ONE_TO_ONE, Chat, ChatMember, Message, MessageDecision, MessageView, Poll, PollVote, Reaction, StoredFile, User, utcnow
-from ..schemas import DecisionIn, MessageEdit, MessageIn, ReactionIn, VoteIn
+from ..schemas import DecisionIn, MessageEdit, MessageIn, ReactionIn, RemindIn, VoteIn
 from ..security import decrypt_text, encrypt_text
 from ..services import (
     alive_filter,
@@ -172,6 +172,19 @@ def send_message(
     if data.poll and data.request_kind:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Опрос нельзя совместить с визой")
 
+    # DLP: чувствительные данные в открытом (не секретном и не конфиденциальном) сообщении.
+    findings = [] if (is_confidential or chat.type == "secret" or is_saved) else dlp.scan(text)
+    if findings:
+        mode = get_workspace(db).dlp_mode or "warn"
+        labels = ", ".join(dlp.LABELS[f] for f in findings)
+        if mode == "block":
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                f"Политика компании: в сообщении {labels}. Отправьте его как конфиденциальное или в секретном чате.",
+            )
+        if mode == "warn":
+            audit(db, request, user, "dlp.sent_anyway" if data.dlp_ack else "dlp.detected", f"{labels} · чат {chat.title or chat.id}")
+
     assignee_id = None
     if data.request_kind == "task":
         assignee_id = data.request_assignee_id
@@ -199,6 +212,7 @@ def send_message(
         chat_id=chat.id,
         sender_id=user.id,
         kind="poll" if data.poll else "text",
+        urgent=data.urgent,
         request_assignee_id=assignee_id,
         scheduled_at=scheduled_at,
         text_enc=encrypt_text(text),
@@ -505,6 +519,40 @@ def send_now(message_id: int, user: User = Depends(get_current_user), db: Sessio
     db.commit()
     release_scheduled(db, force=True)
     return {"ok": True}
+
+
+@router.post("/messages/{message_id}/remind", status_code=201)
+def remind(message_id: int, data: RemindIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """«Напомнить»: копия сообщения придёт в «Избранное» в нужное время со ссылкой на оригинал."""
+    msg, chat, _ = _own_message(db, message_id, user)
+    text = decrypt_text(msg.text_enc)
+    if msg.is_confidential or is_e2e(text):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Для конфиденциальных и секретных сообщений напоминание недоступно")
+    at = data.at if data.at.tzinfo else data.at.replace(tzinfo=timezone.utc)
+    if at <= utcnow() + timedelta(seconds=30) or at > utcnow() + timedelta(days=365):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Выберите время в будущем")
+    saved = db.execute(select(Chat).where(Chat.direct_key == f"{user.id}:{user.id}")).scalar_one_or_none()
+    if saved is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Не найдено «Избранное»")
+    sender = msg.sender.display_name if msg.sender else "Сообщение"
+    where = chat.title or (sender if chat.type in ONE_TO_ONE else "чат")
+    note = f"🔔 Напоминание · {where}\n{text or (msg.file.name if msg.file else '')}"
+    reminder = Message(
+        chat_id=saved.id,
+        sender_id=user.id,
+        kind="text",
+        text_enc=encrypt_text(note.strip()),
+        file_id=msg.file_id,
+        forwarded_from=sender,
+        ref_chat_id=chat.id,
+        ref_message_id=msg.id,
+        scheduled_at=at,
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    db.add(reminder)
+    db.commit()
+    return {"ok": True, "at": iso(at)}
 
 
 @router.post("/messages/{message_id}/vote")

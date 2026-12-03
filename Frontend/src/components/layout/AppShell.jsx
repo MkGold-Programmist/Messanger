@@ -4,6 +4,8 @@ import { ChatsProvider, useChats } from '../../context/ChatsContext'
 import { Avatar, Badge, Logo } from '../ui/kit'
 import Icon from '../ui/Icon'
 import SecureLayer from './SecureLayer'
+import CommandPalette from './CommandPalette'
+import CatchUp from './CatchUp'
 
 const NAV = [
   { to: '/', icon: 'chat', label: 'Чаты', end: true },
@@ -52,6 +54,15 @@ const Rail = () => {
       <div className="mt-auto flex flex-col items-center gap-3">
         <button
           type="button"
+          onClick={() => window.dispatchEvent(new Event('bastion:palette'))}
+          className="w-10 h-10 rounded-full grid place-items-center text-muted hover:text-fg hover:bg-hover cursor-pointer"
+          title="Быстрый переход (Ctrl+K)"
+          aria-label="Быстрый переход"
+        >
+          <Icon name="search" />
+        </button>
+        <button
+          type="button"
           onClick={() => updateProfile({ theme: dark ? 'light' : 'dark' })}
           className="w-10 h-10 rounded-full grid place-items-center text-muted hover:text-fg hover:bg-hover cursor-pointer"
           title={dark ? 'Светлая тема' : 'Тёмная тема'}
@@ -97,6 +108,15 @@ const BottomTabs = () => {
   )
 }
 
+// Действия палитры, которые живут в списке чатов (создание группы/канала и т.п.).
+const paletteAction = (action) => {
+  if (window.location.pathname !== '/' && !window.location.pathname.startsWith('/c/')) {
+    window.history.pushState({}, '', '/')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  }
+  setTimeout(() => window.dispatchEvent(new CustomEvent('bastion:action', { detail: action })), 60)
+}
+
 const AppShell = () => (
   <ChatsProvider>
     <div className="h-dvh w-full flex flex-col md:flex-row overflow-hidden bg-bg">
@@ -107,6 +127,8 @@ const AppShell = () => (
       <BottomTabs />
     </div>
     <SecureLayer />
+    <CommandPalette onAction={paletteAction} />
+    <CatchUp />
   </ChatsProvider>
 )
 

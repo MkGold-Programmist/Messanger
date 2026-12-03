@@ -123,7 +123,7 @@ const FileBlock = ({ file, mine, progress }) => {
   )
 }
 
-const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, showAvatar, readCount, members, secure, highlighted, onContext, onReact, onJump, onReply, onDecide, onVote, onClosePoll, onRetry }) => {
+const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, showAvatar, readCount, members, secure, highlighted, onContext, onReact, onJump, onReply, onDecide, onVote, onClosePoll, onRetry, onOpenRef }) => {
   const [revealed, setRevealed] = useState(false)
   const timer = useRef(null)
   const longPress = useRef(null)
@@ -253,6 +253,9 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
         {showAuthor && isGroup && !isChannel && !mine && msg.sender && (
           <p className="text-[13px] font-bold mb-0.5" style={{ color: nameColor }}>{msg.sender.display_name}</p>
         )}
+        {msg.urgent && !msg.deleted && (
+          <p className={`inline-flex items-center gap-1 text-[12px] font-bold mb-0.5 ${mine ? 'text-white/90' : 'text-accent-ink'}`}>⚡ Срочно</p>
+        )}
         {msg.forwarded_from && (
           <p className={`text-[13px] mb-1 ${mine ? 'opacity-80' : 'text-accent-ink'}`}>
             <Icon name="forward" className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />
@@ -305,6 +308,15 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
               <p className="h-3">{meta}</p>
             )}
           </>
+        )}
+        {msg.ref && !msg.deleted && (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onOpenRef?.(msg.ref) }}
+            className={`mt-1.5 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[12.5px] font-semibold cursor-pointer ${mine ? 'bg-white/20 hover:bg-white/30' : 'bg-accent-soft text-accent-ink'}`}
+          >
+            <Icon name="reply" className="w-3.5 h-3.5" /> Перейти к сообщению
+          </button>
         )}
         {msg.reactions?.length > 0 && !msg.deleted && (
           <div className="flex flex-wrap gap-1 mt-1.5 clear-both">

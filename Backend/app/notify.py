@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from . import webpush
 from .models import ONE_TO_ONE, Chat, ChatMember, Message, PushSubscription, User, Workspace
 from .security import decrypt_text
+from .services import availability
 
 MENTION_RE = re.compile(r"@([a-zA-Z0-9_.]{3,32})")
 Job = tuple[webpush.Target, dict]
@@ -46,14 +47,28 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
     mentioned = set() if text.startswith("e2e:v1:") else {m.lower() for m in MENTION_RE.findall(text)}
     usernames = dict(db.execute(select(User.id, User.username).where(User.id.in_([m.user_id for m in members]))).all())
 
+    # Напоминание в «Избранном» адресовано самому автору.
+    if msg.ref_message_id and chat.direct_key == f"{msg.sender_id}:{msg.sender_id}":
+        targets = _targets(db, [msg.sender_id])
+        body = re.sub(r"\*\*|~~|```|`", "", text)[:180]
+        data = {"title": "🔔 Напоминание", "body": body, "tag": f"remind-{msg.id}", "url": f"/c/{msg.ref_chat_id}", "chat_id": chat.id, "message_id": msg.id}
+        return [(t, data) for t in targets.get(msg.sender_id, [])]
+
+    people = {u.id: u for u in db.execute(select(User).where(User.id.in_([m.user_id for m in members]))).scalars()}
     recipients = []
     for cm in members:
         if cm.user_id == msg.sender_id:
             continue
+        person = people.get(cm.user_id)
+        # Вне рабочего времени тревожим только срочным, упоминанием или адресованным запросом.
+        if person and availability(person)["away"] and not msg.urgent and not (
+            usernames.get(cm.user_id, "").lower() in mentioned or msg.request_assignee_id == cm.user_id
+        ):
+            continue
         addressed = (usernames.get(cm.user_id, "").lower() in mentioned) or (
             msg.request_kind == "task" and msg.request_assignee_id == cm.user_id
         ) or (msg.request_kind in ("approve", "ack"))
-        if cm.is_muted and not addressed:
+        if cm.is_muted and not addressed and not msg.urgent:
             continue
         recipients.append(cm.user_id)
     targets = _targets(db, recipients)
@@ -83,7 +98,7 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
     body = re.sub(r"\*\*|~~|```|`", "", body)[:180]
 
     payload = {
-        "title": _chat_title(chat, sender),
+        "title": ("⚡ Срочно · " if msg.urgent else "") + _chat_title(chat, sender),
         "body": body,
         "tag": chat.id,
         "url": f"/c/{chat.id}",
