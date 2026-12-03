@@ -74,7 +74,17 @@ def health():
         init_db()
     except Exception as exc:  # noqa: BLE001 — нужен понятный ответ, а не 500
         db_status = f"error: {type(exc).__name__}"
-    return {"status": "ok" if db_status == "ok" else "degraded", "database": db_status, "dialect": engine.dialect.name, "service": "bastion-messenger", "version": app.version}
+    # Канал мгновенной доставки: listen — сигналы Postgres работают, fallback — частая проверка базы.
+    realtime.ensure_listener()
+    live = "listen" if realtime.listener_healthy() else ("fallback" if engine.dialect.name == "postgresql" else "local")
+    return {
+        "status": "ok" if db_status == "ok" else "degraded",
+        "database": db_status,
+        "dialect": engine.dialect.name,
+        "realtime": live,
+        "service": "bastion-messenger",
+        "version": app.version,
+    }
 
 
 for module in (auth, users, chats, messages, files, media, push, admin):
