@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { deadlineLabel, deadlinePresets, fileSize, schedulePresets } from '../../lib/format'
 import { Avatar, IconButton } from '../ui/kit'
+import { useApp } from '../../context/AppContext'
+import { DLP_LABELS, scanSensitive } from '../../lib/dlp'
 import Icon from '../ui/Icon'
 
 const EMOJI = ['👍', '😂', '❤️', '🔥', '🙏', '👀', '✅', '🎉', '🤝', '😉', '🤔', '😅', '👏', '💯', '🚀', '📌', '☕', '📎', '📊', '⏰', '💼', '🎯', '⚡', '🙌']
@@ -185,11 +187,18 @@ const Composer = ({
   members = [],
   meId,
   onError,
+  secret = false,
+  onEditLast,
+  peerAway,
 }) => {
   const [text, setText] = useState('')
   const [confidential, setConfidential] = useState(false)
   const [panel, setPanel] = useState(null) // emoji | visa | task | schedule | menu
   const [visa, setVisa] = useState(null)
+  const [urgent, setUrgent] = useState(false)
+  const [dlp, setDlp] = useState(null)
+  const { workspace } = useApp()
+  const dlpMode = workspace?.dlp_mode || 'warn'
   const areaRef = useRef(null)
   const fileRef = useRef(null)
   const lastTyping = useRef(0)
@@ -243,6 +252,7 @@ const Composer = ({
 
   const change = (e) => {
     setText(e.target.value)
+    if (dlp) setDlp(null)
     saveDraft(e.target.value)
     const now = Date.now()
     if (e.target.value && now - lastTyping.current > 4000) {
@@ -251,7 +261,7 @@ const Composer = ({
     }
   }
 
-  const submit = (scheduledAt) => {
+  const submit = (scheduledAt, opts = {}) => {
     const clean = text.trim()
     if (editing) {
       if (clean && clean !== editing.text) onEdit(editing, clean)
@@ -260,7 +270,16 @@ const Composer = ({
       return
     }
     if (!clean && !attachFile) return
-    onSend({ text: clean, file: attachFile, confidential, visa, scheduledAt })
+    const asConfidential = opts.confidential ?? confidential
+    // Страж утечек: карта, счёт, пароль, ключ… — спросим до отправки, а не после.
+    const findings = secret || asConfidential || dlpMode === 'off' || opts.dlpAck ? [] : scanSensitive(clean)
+    if (findings.length) {
+      setDlp({ findings, scheduledAt })
+      return
+    }
+    onSend({ text: clean, file: attachFile, confidential: asConfidential, visa, scheduledAt, urgent, dlpAck: !!opts.dlpAck })
+    setUrgent(false)
+    setDlp(null)
     setText('')
     saveDraft('')
     setAttachFile(null)
@@ -278,6 +297,10 @@ const Composer = ({
     if (e.key === 'Escape') {
       if (panel) setPanel(null)
       else if (editing || replyTo) onCancel()
+    }
+    if (e.key === 'ArrowUp' && !text && !editing && onEditLast) {
+      e.preventDefault()
+      onEditLast()
     }
   }
 
@@ -319,6 +342,7 @@ const Composer = ({
     allowVisa && { icon: 'check', label: 'Поручение с исполнителем', run: () => setPanel('task') },
     { icon: 'lock', label: confidential ? 'Обычное сообщение' : 'Конфиденциально («только для глаз»)', run: () => setConfidential((v) => !v) },
     { icon: 'timer', label: 'Отправить позже', run: () => setPanel('schedule') },
+    !secret && { icon: 'bell', label: urgent ? 'Обычное сообщение' : '⚡ Срочно — разбудит вне рабочего времени', run: () => setUrgent((v) => !v) },
   ].filter(Boolean)
 
   // Долгое нажатие / правый клик по кнопке отправки — «Отправить позже».
@@ -382,7 +406,40 @@ const Composer = ({
               <IconButton icon="x" label="Убрать файл" onClick={() => setAttachFile(null)} className="w-8 h-8" size="w-4 h-4" />
             </div>
           )}
-          {(visa || confidential) && (
+          {peerAway && !urgent && !editing && (
+            <p className="flex items-center gap-2 px-3 pt-2.5 text-[13px] text-muted">
+              <span>🌙</span>
+              <span className="flex-1">{peerAway.name} сейчас не работает (до {peerAway.back}) — уведомление не придёт до начала рабочего дня.</span>
+              <button type="button" onClick={() => setUrgent(true)} className="font-semibold text-accent-ink hover:underline cursor-pointer shrink-0">⚡ Срочно</button>
+            </p>
+          )}
+          {dlp && (
+            <div className="mx-2 mt-2 p-3 rounded-xl border border-accent/40 bg-accent-soft animate-pop" role="alert">
+              <p className="flex items-start gap-2 text-[13.5px] leading-snug">
+                <Icon name="shield" className="w-5 h-5 text-accent-ink shrink-0" />
+                <span>
+                  <b>Похоже, в сообщении {dlp.findings.map((f) => DLP_LABELS[f]).join(', ')}.</b>{' '}
+                  {dlpMode === 'block'
+                    ? 'Политика компании разрешает отправить такое только как конфиденциальное.'
+                    : 'Отправьте его как конфиденциальное: оно откроется по нажатию, его нельзя переслать, а каждое открытие попадёт в журнал.'}
+                </span>
+              </p>
+              <div className="flex flex-wrap gap-2 mt-2.5">
+                <button type="button" onClick={() => submit(dlp.scheduledAt, { confidential: true })} className="h-8 px-3 rounded-lg bg-accent text-accent-fg text-[13px] font-semibold cursor-pointer inline-flex items-center gap-1.5">
+                  <Icon name="lock" className="w-4 h-4" /> Отправить конфиденциально
+                </button>
+                {dlpMode !== 'block' && (
+                  <button type="button" onClick={() => submit(dlp.scheduledAt, { dlpAck: true })} className="h-8 px-3 rounded-lg border border-line bg-panel text-[13px] font-semibold cursor-pointer">
+                    Всё равно отправить
+                  </button>
+                )}
+                <button type="button" onClick={() => { setDlp(null); areaRef.current?.focus() }} className="h-8 px-3 rounded-lg text-[13px] font-semibold text-muted hover:text-fg cursor-pointer">
+                  Исправить
+                </button>
+              </div>
+            </div>
+          )}
+          {(visa || confidential || urgent) && (
             <div className="flex flex-wrap gap-1.5 px-3 pt-2.5">
               {visa && (
                 <span className="inline-flex items-center gap-1.5 h-7 pl-2 pr-1 rounded-full bg-accent-soft text-accent-ink text-[12.5px] font-semibold">
@@ -391,6 +448,14 @@ const Composer = ({
                   {visa.assignee ? ` → ${visa.assignee.display_name.split(' ')[0]}` : ''}
                   {visa.deadline ? `, ${deadlineLabel(visa.deadline.toISOString())}` : ''}
                   <button type="button" onClick={() => setVisa(null)} className="w-5 h-5 grid place-items-center rounded-full hover:bg-accent/15 cursor-pointer" aria-label="Убрать">
+                    <Icon name="x" className="w-3 h-3" />
+                  </button>
+                </span>
+              )}
+              {urgent && (
+                <span className="inline-flex items-center gap-1.5 h-7 pl-2 pr-1 rounded-full bg-accent text-accent-fg text-[12.5px] font-semibold">
+                  ⚡ Срочно
+                  <button type="button" onClick={() => setUrgent(false)} className="w-5 h-5 grid place-items-center rounded-full hover:bg-white/20 cursor-pointer" aria-label="Убрать">
                     <Icon name="x" className="w-3 h-3" />
                   </button>
                 </span>
@@ -455,7 +520,7 @@ const Composer = ({
             </div>
           ) : (
             <div className="flex items-end gap-0.5 px-1 py-1">
-              {!editing && (
+              {!editing && !secret && (
                 <IconButton icon="plus" label="Прикрепить" active={panel === 'menu'} onClick={() => setPanel(panel === 'menu' ? null : 'menu')} />
               )}
               <textarea
@@ -465,7 +530,7 @@ const Composer = ({
                 onChange={change}
                 onKeyDown={onKeyDown}
                 onPaste={onPaste}
-                placeholder={visa?.kind === 'task' ? 'Что нужно сделать?' : visa ? 'Что нужно согласовать или прочитать?' : confidential ? 'Конфиденциальное сообщение…' : 'Сообщение'}
+                placeholder={secret ? 'Секретное сообщение' : visa?.kind === 'task' ? 'Что нужно сделать?' : visa ? 'Что нужно согласовать или прочитать?' : confidential ? 'Конфиденциальное сообщение…' : 'Сообщение'}
                 className="flex-1 resize-none bg-transparent outline-none focus-visible:outline-none py-2.5 px-1 text-[15px] leading-[1.38] placeholder:text-faint max-h-[180px]"
                 aria-label="Текст сообщения"
               />
@@ -480,7 +545,7 @@ const Composer = ({
                   e.target.value = ''
                 }}
               />
-              {hasContent || editing ? (
+              {hasContent || editing || secret ? (
                 <button
                   type="button"
                   onPointerDown={editing ? undefined : sendPressStart}

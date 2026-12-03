@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import ChatList from '../components/chat/ChatList'
 import ChatView from '../components/chat/ChatView'
 import Icon from '../components/ui/Icon'
@@ -10,6 +10,8 @@ import ChatBackdrop from '../components/chat/ChatBackdrop'
 
 const Home = () => {
   const { chatId } = useParams()
+  const [params, setParams] = useSearchParams()
+  const jumpParam = params.get('m')
   const navigate = useNavigate()
   const { workspace, user } = useApp()
   const { pending } = useChats()
@@ -30,8 +32,11 @@ const Home = () => {
           <ChatView
             key={chatId}
             chatId={chatId}
-            jumpTo={jump?.chatId === chatId ? jump.messageId : null}
-            onJumpDone={() => setJump(null)}
+            jumpTo={jump?.chatId === chatId ? jump.messageId : jumpParam ? Number(jumpParam) : null}
+            onJumpDone={() => {
+              setJump(null)
+              if (jumpParam) setParams({}, { replace: true })
+            }}
           />
         ) : (
           <div className="flex-1 relative isolate grid place-items-center p-8">

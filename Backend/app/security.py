@@ -32,11 +32,12 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 # ---------- JWT ----------
 
-def create_access_token(user_id: str, token_version: int) -> str:
+def create_access_token(user_id: str, token_version: int, session_id: str) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "sub": user_id,
         "ver": token_version,
+        "sid": session_id,
         "iat": int(now.timestamp()),
         "exp": int((now + timedelta(minutes=settings.access_token_minutes)).timestamp()),
         "typ": "access",
@@ -113,3 +114,54 @@ def verify_file_link(file_id: str, user_id: str, expires: int, sig: str) -> bool
     if expires < int(time.time()):
         return False
     return hmac.compare_digest(_file_sig(file_id, user_id, expires), sig)
+
+
+# ---------- ссылки на аватары и фоны ----------
+# Ссылка неизменна, пока не сменилась картинка (v — отпечаток), поэтому браузер
+# кэширует её навсегда, а список чатов весит килобайты вместо мегабайт.
+
+def media_digest(data: str) -> str:
+    probe = f"{len(data)}:{data[:4096]}:{data[-4096:]}".encode()
+    return hashlib.blake2b(probe, digest_size=6).hexdigest()
+
+
+def _media_sig(kind: str, obj_id: str, version: str) -> str:
+    digest = hmac.new(settings.secret_key.encode(), f"media:{kind}:{obj_id}:{version}".encode(), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest[:12]).decode().rstrip("=")
+
+
+def media_link(kind: str, obj_id: str, version: str | None) -> str | None:
+    if not version:
+        return None
+    return f"/api/media/{kind}/{obj_id}?v={version}&s={_media_sig(kind, obj_id, version)}"
+
+
+def verify_media_link(kind: str, obj_id: str, version: str, sig: str) -> bool:
+    return hmac.compare_digest(_media_sig(kind, obj_id, version), sig)
+
+
+def new_refresh_token() -> tuple[str, str]:
+    """(токен для cookie, его sha256 для базы)."""
+    import secrets
+
+    token = secrets.token_urlsafe(48)
+    return token, hash_refresh_token(token)
+
+
+def hash_refresh_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def create_mfa_token(user_id: str) -> str:
+    """Короткий билет «пароль верный, ждём код» — без доступа к API."""
+    now = datetime.now(timezone.utc)
+    payload = {"sub": user_id, "typ": "mfa", "iat": int(now.timestamp()), "exp": int((now + timedelta(minutes=5)).timestamp())}
+    return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
+
+
+def decode_mfa_token(token: str) -> str | None:
+    try:
+        payload = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])
+    except jwt.PyJWTError:
+        return None
+    return payload.get("sub") if payload.get("typ") == "mfa" else None

@@ -4,6 +4,9 @@ import { ChatsProvider, useChats } from '../../context/ChatsContext'
 import { Avatar, Badge, Logo } from '../ui/kit'
 import Icon from '../ui/Icon'
 import SecureLayer from './SecureLayer'
+import CommandPalette from './CommandPalette'
+import CatchUp from './CatchUp'
+import TwoFactor from './TwoFactor'
 
 const NAV = [
   { to: '/', icon: 'chat', label: 'Чаты', end: true },
@@ -52,6 +55,15 @@ const Rail = () => {
       <div className="mt-auto flex flex-col items-center gap-3">
         <button
           type="button"
+          onClick={() => window.dispatchEvent(new Event('bastion:palette'))}
+          className="w-10 h-10 rounded-full grid place-items-center text-muted hover:text-fg hover:bg-hover cursor-pointer"
+          title="Быстрый переход (Ctrl+K)"
+          aria-label="Быстрый переход"
+        >
+          <Icon name="search" />
+        </button>
+        <button
+          type="button"
           onClick={() => updateProfile({ theme: dark ? 'light' : 'dark' })}
           className="w-10 h-10 rounded-full grid place-items-center text-muted hover:text-fg hover:bg-hover cursor-pointer"
           title={dark ? 'Светлая тема' : 'Тёмная тема'}
@@ -97,6 +109,31 @@ const BottomTabs = () => {
   )
 }
 
+// Политика компании требует 2FA, а у сотрудника её нет — работа доступна только после настройки.
+const Require2fa = () => {
+  const { user, workspace, logout } = useApp()
+  if (!workspace?.require_2fa || user?.totp_enabled) return null
+  return (
+    <div className="fixed inset-0 z-[99] bg-bg/95 backdrop-blur grid place-items-center p-4" role="dialog" aria-modal="true" aria-label="Нужна двухэтапная проверка">
+      <div className="w-full max-w-lg bg-panel rounded-3xl border border-line shadow-[var(--shadow)] p-6 animate-pop">
+        <p className="font-display font-bold text-xl">Защитите аккаунт</p>
+        <p className="text-sm text-muted mt-1 mb-5">Политика «{workspace.name}» требует двухэтапную проверку. Это займёт минуту.</p>
+        <TwoFactor forced />
+        <button type="button" onClick={logout} className="mt-5 text-sm text-muted hover:text-fg cursor-pointer">Выйти из аккаунта</button>
+      </div>
+    </div>
+  )
+}
+
+// Действия палитры, которые живут в списке чатов (создание группы/канала и т.п.).
+const paletteAction = (action) => {
+  if (window.location.pathname !== '/' && !window.location.pathname.startsWith('/c/')) {
+    window.history.pushState({}, '', '/')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  }
+  setTimeout(() => window.dispatchEvent(new CustomEvent('bastion:action', { detail: action })), 60)
+}
+
 const AppShell = () => (
   <ChatsProvider>
     <div className="h-dvh w-full flex flex-col md:flex-row overflow-hidden bg-bg">
@@ -107,6 +144,9 @@ const AppShell = () => (
       <BottomTabs />
     </div>
     <SecureLayer />
+    <CommandPalette onAction={paletteAction} />
+    <Require2fa />
+    <CatchUp />
   </ChatsProvider>
 )
 

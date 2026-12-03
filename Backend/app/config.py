@@ -46,15 +46,22 @@ class Settings:
     secret_key: str = field(default_factory=lambda: os.getenv("SECRET_KEY", "dev-secret-change-me-please-0123456789"))
     # Отдельный ключ для шифрования сообщений и файлов в базе. Если не задан — выводится из SECRET_KEY.
     encryption_key: str = field(default_factory=lambda: os.getenv("ENCRYPTION_KEY", ""))
-    access_token_minutes: int = field(default_factory=lambda: int(os.getenv("ACCESS_TOKEN_MINUTES", str(60 * 24 * 7))))
+    # Access-токен живёт только в памяти вкладки и недолго; длинный — refresh в httpOnly-cookie.
+    access_token_minutes: int = field(default_factory=lambda: int(os.getenv("ACCESS_TOKEN_MINUTES", "15")))
+    refresh_days: int = field(default_factory=lambda: int(os.getenv("REFRESH_DAYS", "30")))
     file_link_minutes: int = field(default_factory=lambda: int(os.getenv("FILE_LINK_MINUTES", "60")))
     max_file_mb: float = field(default_factory=lambda: float(os.getenv("MAX_FILE_MB", "4")))
+    # Большие файлы загружаются частями, поэтому лимит Vercel на запрос их не касается.
+    max_upload_mb: float = field(default_factory=lambda: float(os.getenv("MAX_UPLOAD_MB", "50")))
+    chunk_bytes: int = 3 * 1024 * 1024
     cors_origins: list[str] = field(
         default_factory=lambda: [o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",") if o.strip()]
     )
     # Код первичной настройки: если задан, первый (владелец) может зарегистрироваться только с ним.
     setup_code: str = field(default_factory=lambda: os.getenv("SETUP_CODE", ""))
     online_window_seconds: int = 60
+    audit_retention_days: int = field(default_factory=lambda: int(os.getenv("AUDIT_RETENTION_DAYS", "365")))
+    housekeeping_seconds: float = field(default_factory=lambda: float(os.getenv("HOUSEKEEPING_SECONDS", "8")))
     max_login_attempts: int = 5
     lock_minutes: int = 15
     debug: bool = field(default_factory=lambda: _bool("DEBUG", False))

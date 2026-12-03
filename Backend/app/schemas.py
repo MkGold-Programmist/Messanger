@@ -16,6 +16,8 @@ MAX_AVATAR_CHARS = 400_000  # ≈ 300 КБ картинки в base64
 def _check_avatar(value: str | None) -> str | None:
     if value in (None, ""):
         return value
+    if value.startswith("/api/media/"):
+        return value  # клиент вернул текущую ссылку — картинка не меняется
     if not value.startswith("data:image/"):
         raise ValueError("Аватар должен быть изображением")
     if len(value) > MAX_AVATAR_CHARS:
@@ -84,12 +86,32 @@ class ProfileUpdate(BaseModel):
     accent: str | None = Field(default=None, max_length=16)
     wallpaper: str | None = Field(default=None, max_length=32)
     show_last_seen: bool | None = None
+    work_enabled: bool | None = None
+    work_start: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    work_end: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    work_days: str | None = Field(default=None, pattern=r"^[1-7]{0,7}$")
+    timezone: str | None = Field(default=None, max_length=48)
+
+    @field_validator("timezone")
+    @classmethod
+    def _tz(cls, v: str | None) -> str | None:
+        if v in (None, ""):
+            return v
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+        try:
+            ZoneInfo(v)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError("Неизвестный часовой пояс")
+        return v
     wallpaper_image: str | None = None
 
     @field_validator("wallpaper_image")
     @classmethod
     def _wallpaper(cls, v: str | None) -> str | None:
         if v in (None, ""):
+            return v
+        if v.startswith("/api/media/"):
             return v
         if not v.startswith("data:image/"):
             raise ValueError("Фон должен быть изображением")
@@ -173,6 +195,8 @@ class MessageIn(BaseModel):
     request_assignee_id: str | None = None
     scheduled_at: datetime | None = None
     poll: "PollIn | None" = None
+    urgent: bool = False
+    dlp_ack: bool = False  # пользователь видел предупреждение DLP и всё равно отправляет
 
 
 class MessageEdit(BaseModel):
@@ -196,6 +220,9 @@ class WorkspaceUpdate(BaseModel):
     secure_mode: bool | None = None
     allow_copy: bool | None = None
     allowed_email_domain: str | None = Field(default=None, max_length=120)
+    push_previews: bool | None = None
+    dlp_mode: str | None = Field(default=None, pattern="^(off|warn|block)$")
+    require_2fa: bool | None = None
 
 
 class DecisionIn(BaseModel):
@@ -224,3 +251,33 @@ class VoteIn(BaseModel):
 
 
 MessageIn.model_rebuild()
+
+
+E2E_KEY = Field(min_length=80, max_length=120, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class SecretChatIn(BaseModel):
+    user_id: str
+    public_key: str = E2E_KEY
+
+
+class SecretAcceptIn(BaseModel):
+    public_key: str = E2E_KEY
+
+
+class RemindIn(BaseModel):
+    at: datetime
+
+
+class MfaLoginIn(BaseModel):
+    mfa_token: str = Field(min_length=10, max_length=2000)
+    code: str = Field(min_length=6, max_length=12)
+
+
+class CodeIn(BaseModel):
+    code: str = Field(min_length=6, max_length=12)
+
+
+class Disable2faIn(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+    code: str = Field(min_length=6, max_length=12)

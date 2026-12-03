@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime, timedelta
+import re
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.orm import Session, selectinload
@@ -10,12 +11,35 @@ from sqlalchemy.orm import Session, selectinload
 from .config import settings
 import json
 
-from .models import Chat, ChatMember, Message, MessageDecision, Poll, PollVote, Reaction, StoredFile, User, Workspace, utcnow
-from .security import decrypt_text, encrypt_text, sign_file_link
+from .models import ONE_TO_ONE, Chat, ChatMember, Message, MessageDecision, Poll, PollVote, Reaction, StoredFile, User, Workspace, utcnow
+from .security import decrypt_text, encrypt_text, media_digest, media_link, sign_file_link
 
 
 def iso(dt: datetime | None) -> str | None:
     return dt.isoformat() if dt else None
+
+
+def _version(obj, field: str, vfield: str) -> str:
+    """Отпечаток картинки; для старых записей вычисляется один раз и сохраняется."""
+    v = getattr(obj, vfield)
+    if v is None:
+        data = getattr(obj, field)
+        v = media_digest(data) if data else ""
+        setattr(obj, vfield, v)
+    return v
+
+
+def user_avatar(user: User | None) -> str | None:
+    return media_link("u", user.id, _version(user, "avatar", "avatar_v")) if user else None
+
+
+def chat_avatar(chat: Chat) -> str | None:
+    return media_link("c", chat.id, _version(chat, "avatar", "avatar_v"))
+
+
+def set_image(obj, field: str, vfield: str, data: str | None) -> None:
+    setattr(obj, field, data or None)
+    setattr(obj, vfield, media_digest(data) if data else "")
 
 
 def is_online(user: User) -> bool:
@@ -30,7 +54,7 @@ def public_user(user: User | None) -> dict | None:
         "id": user.id,
         "username": user.username,
         "display_name": user.display_name,
-        "avatar": user.avatar,
+        "avatar": user_avatar(user),
         "role": user.role,
         "position": user.position,
         "department": user.department,
@@ -41,7 +65,39 @@ def public_user(user: User | None) -> dict | None:
         "online": online if user.show_last_seen else None,
         "last_seen_at": iso(user.last_seen_at) if user.show_last_seen else None,
         "last_seen_hidden": not user.show_last_seen,
+        **availability(user),
     }
+
+
+def availability(user: User, at: datetime | None = None) -> dict:
+    """Рабочее время сотрудника: away — сейчас не работает, back_at — когда вернётся."""
+    if not user.work_enabled or not user.work_start or not user.work_end:
+        return {"away": False, "back_at": None}
+    from zoneinfo import ZoneInfo
+
+    try:
+        tz = ZoneInfo(user.timezone or "UTC")
+    except Exception:  # noqa: BLE001
+        tz = ZoneInfo("UTC")
+    now = (at or utcnow()).astimezone(tz)
+    days = set(user.work_days or "12345")
+    sh, sm = map(int, user.work_start.split(":"))
+    eh, em = map(int, user.work_end.split(":"))
+
+    def working(t: datetime) -> bool:
+        if str(t.isoweekday()) not in days:
+            return False
+        minutes = t.hour * 60 + t.minute
+        return sh * 60 + sm <= minutes < eh * 60 + em
+
+    if working(now):
+        return {"away": False, "back_at": None}
+    # Ближайшее начало рабочего дня (на неделю вперёд).
+    for add in range(0, 8):
+        day = (now + timedelta(days=add)).replace(hour=sh, minute=sm, second=0, microsecond=0)
+        if day > now and str(day.isoweekday()) in days:
+            return {"away": True, "back_at": iso(day.astimezone(timezone.utc))}
+    return {"away": True, "back_at": None}
 
 
 def me_user(user: User) -> dict:
@@ -51,7 +107,13 @@ def me_user(user: User) -> dict:
         theme=user.theme,
         accent=user.accent,
         wallpaper=user.wallpaper,
-        wallpaper_image=user.wallpaper_image,
+        totp_enabled=bool(user.totp_enabled),
+        work_enabled=bool(user.work_enabled),
+        work_start=user.work_start or "09:00",
+        work_end=user.work_end or "18:00",
+        work_days=user.work_days or "12345",
+        timezone=user.timezone,
+        wallpaper_image=media_link("w", user.id, _version(user, "wallpaper_image", "wallpaper_v")),
         show_last_seen=user.show_last_seen,
         online=True,
         created_at=iso(user.created_at),
@@ -66,6 +128,9 @@ def workspace_dict(ws: Workspace, user: User | None = None) -> dict:
         "allow_copy": ws.allow_copy,
         "registration_open": ws.registration_open,
         "allowed_email_domain": ws.allowed_email_domain,
+        "push_previews": ws.push_previews is not False,
+        "dlp_mode": ws.dlp_mode or "warn",
+        "require_2fa": bool(ws.require_2fa),
     }
     if user is not None and user.role in ("owner", "admin"):
         data["invite_code"] = ws.invite_code
@@ -75,16 +140,47 @@ def workspace_dict(ws: Workspace, user: User | None = None) -> dict:
 def file_dict(f: StoredFile | None, viewer_id: str) -> dict | None:
     if f is None:
         return None
-    return {"id": f.id, "name": f.name, "mime": f.mime, "size": f.size, "url": sign_file_link(f.id, viewer_id)}
+    return {
+        "id": f.id,
+        "name": f.name,
+        "mime": f.mime,
+        "size": f.size,
+        "url": sign_file_link(f.id, viewer_id),
+        "parts": f.parts or 1,  # > 1 — клиент скачивает части (?part=N) и собирает файл
+    }
 
 
 # ---------- сообщения ----------
 
-def purge_expired(db: Session) -> None:
+# Фоновые чистки не нужны на каждом запросе: раз в несколько секунд на экземпляр достаточно.
+_last_run: dict[str, float] = {}
+
+
+def _due(name: str, force: bool) -> bool:
+    import time
+
+    now = time.monotonic()
+    if not force and now - _last_run.get(name, -1e9) < settings.housekeeping_seconds:
+        return False
+    _last_run[name] = now
+    return True
+
+
+def purge_expired(db: Session, force: bool = False) -> None:
     """Самоуничтожение: окончательно удаляем истёкшие сообщения и их файлы."""
+    if not _due("purge", force):
+        return
     now = utcnow()
+    # Журнал аудита хранится ограниченный срок (по умолчанию год), отозванные сеансы — 30 дней.
+    from .models import AuditLog, UserSession
+
+    db.execute(delete(AuditLog).where(AuditLog.created_at < now - timedelta(days=settings.audit_retention_days)))
+    db.execute(delete(UserSession).where(UserSession.expires_at < now - timedelta(days=30)))
+    # Брошенные загрузки больших файлов (не завершены за сутки) удаляем вместе с частями.
+    db.execute(delete(StoredFile).where(StoredFile.complete.is_(False), StoredFile.created_at < now - timedelta(days=1)))
     expired = db.execute(select(Message.id, Message.file_id).where(Message.expires_at.is_not(None), Message.expires_at <= now)).all()
     if not expired:
+        db.commit()
         return
     ids = [row[0] for row in expired]
     file_ids = [row[1] for row in expired if row[1]]
@@ -100,16 +196,19 @@ def alive_filter(now: datetime | None = None):
     return and_(or_(Message.expires_at.is_(None), Message.expires_at > now), Message.scheduled_at.is_(None))
 
 
-def release_scheduled(db: Session) -> None:
+def release_scheduled(db: Session, force: bool = False) -> None:
     """Публикует отложенные сообщения, время которых наступило.
 
     Сообщение пересоздаётся с новым id, чтобы встать в ленту по времени отправки,
     а не по времени, когда его запланировали.
     """
+    if not _due("release", force):
+        return
     now = utcnow()
     due = list(db.execute(select(Message).where(Message.scheduled_at.is_not(None), Message.scheduled_at <= now).order_by(Message.scheduled_at)).scalars())
     if not due:
         return
+    released: list[Message] = []
     for old in due:
         chat = db.get(Chat, old.chat_id)
         fresh = Message(
@@ -124,6 +223,9 @@ def release_scheduled(db: Session) -> None:
             request_kind=old.request_kind,
             request_deadline=old.request_deadline,
             request_assignee_id=old.request_assignee_id,
+            urgent=old.urgent,
+            ref_chat_id=old.ref_chat_id,
+            ref_message_id=old.ref_message_id,
             created_at=now,
             updated_at=now,
             expires_at=now + timedelta(seconds=chat.ttl_seconds) if chat and chat.ttl_seconds else None,
@@ -140,12 +242,30 @@ def release_scheduled(db: Session) -> None:
             sender = db.execute(select(ChatMember).where(ChatMember.chat_id == chat.id, ChatMember.user_id == old.sender_id)).scalar_one_or_none()
             if sender:
                 sender.last_read_id = max(sender.last_read_id, fresh.id)
+        released.append(fresh)
     db.commit()
+    # Отложенное сообщение отправилось — уведомляем так же, как об обычном.
+    from . import notify
+    from .database import SessionLocal
+
+    jobs = []
+    for fresh in released:
+        jobs += notify.message_jobs(db, fresh)
+    notify.deliver(SessionLocal, jobs)
+
+
+E2E_PREFIX = "e2e:v1:"
+
+
+def is_e2e(text: str | None) -> bool:
+    return bool(text) and text.startswith(E2E_PREFIX)
 
 
 def preview_text(msg: Message) -> str:
     if msg.deleted_at:
         return "Сообщение удалено"
+    if (msg.text_enc and is_e2e(decrypt_text(msg.text_enc))):
+        return "🔒 Зашифрованное сообщение"
     if msg.is_confidential:
         return "🔒 Конфиденциальное сообщение"
     text = decrypt_text(msg.text_enc) or ""
@@ -218,7 +338,7 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
                 "chat_id": m.chat_id,
                 "kind": m.kind,
                 "sender": (
-                    {"id": m.sender.id, "display_name": m.sender.display_name, "avatar": m.sender.avatar, "username": m.sender.username}
+                    {"id": m.sender.id, "display_name": m.sender.display_name, "avatar": user_avatar(m.sender), "username": m.sender.username}
                     if m.sender
                     else None
                 ),
@@ -227,6 +347,8 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
                 "reply_to": reply,
                 "forwarded_from": m.forwarded_from,
                 "is_confidential": m.is_confidential,
+                "urgent": bool(m.urgent),
+                "ref": {"chat_id": m.ref_chat_id, "message_id": m.ref_message_id} if m.ref_message_id else None,
                 "created_at": iso(m.created_at),
                 "updated_at": iso(m.updated_at),
                 "edited_at": iso(m.edited_at),
@@ -259,7 +381,7 @@ def poll_dict(p: Poll, votes: list[PollVote], names: dict, viewer: User, m: Mess
                 mine.append(v.option)
             if not p.anonymous and v.user_id in names:
                 u = names[v.user_id]
-                voters[v.option].append({"id": u.id, "display_name": u.display_name, "avatar": u.avatar})
+                voters[v.option].append({"id": u.id, "display_name": u.display_name, "avatar": user_avatar(u)})
     return {
         "options": [{"text": t, "count": c, "voters": voters[i]} for i, (t, c) in enumerate(zip(options, counts))],
         "total_voters": len(people),
@@ -285,14 +407,14 @@ def request_dict(m: Message, decisions: list[MessageDecision], members: list[Cha
             {
                 "user_id": d.user_id,
                 "display_name": u.display_name if u else "Бывший участник",
-                "avatar": u.avatar if u else None,
+                "avatar": user_avatar(u),
                 "decision": d.decision,
                 "comment": d.comment,
                 "decided_at": iso(d.decided_at),
             }
         )
     waiting = [
-        {"user_id": uid, "display_name": names[uid].display_name, "avatar": names[uid].avatar}
+        {"user_id": uid, "display_name": names[uid].display_name, "avatar": user_avatar(names[uid])}
         for uid in required
         if uid not in by_user and uid in names
     ]
@@ -314,7 +436,7 @@ def request_dict(m: Message, decisions: list[MessageDecision], members: list[Cha
         "waiting": waiting,
         "my_decision": mine.decision if mine else None,
         "assignee": (
-            {"id": m.request_assignee_id, "display_name": names[m.request_assignee_id].display_name, "avatar": names[m.request_assignee_id].avatar}
+            {"id": m.request_assignee_id, "display_name": names[m.request_assignee_id].display_name, "avatar": user_avatar(names[m.request_assignee_id])}
             if m.request_kind == "task" and m.request_assignee_id in names
             else None
         ),
@@ -385,11 +507,31 @@ def summarize_chats(db: Session, user: User, chat_ids: list[str] | None = None) 
         ).all()
     )
 
+    # @упоминания среди непрочитанного (тексты зашифрованы — проверяем после расшифровки).
+    mention_re = re.compile(rf"@{re.escape(user.username)}(?![\w.])", re.IGNORECASE)
+    mentions: dict[str, int] = defaultdict(int)
+    if unread:
+        for chat_id, enc in db.execute(
+            select(Message.chat_id, Message.text_enc)
+            .join(ChatMember, and_(ChatMember.chat_id == Message.chat_id, ChatMember.user_id == user.id))
+            .where(
+                Message.chat_id.in_([c for c, n in unread.items() if n]),
+                Message.id > ChatMember.last_read_id,
+                or_(Message.sender_id.is_(None), Message.sender_id != user.id),
+                Message.text_enc.is_not(None),
+                Message.deleted_at.is_(None),
+            )
+            .order_by(Message.id.desc())
+            .limit(400)
+        ).all():
+            if mention_re.search(decrypt_text(enc) or ""):
+                mentions[chat_id] += 1
+
     result = []
     for chat, me in rows:
         mems = members.get(chat.id, [])
         peer = None
-        if chat.type == "direct":
+        if chat.type in ONE_TO_ONE:
             others = [cm.user for cm in mems if cm.user_id != user.id]
             peer = others[0] if others else user  # «Избранное» — чат с самим собой
         typing = [
@@ -410,20 +552,21 @@ def summarize_chats(db: Session, user: User, chat_ids: list[str] | None = None) 
                 "created_at": iso(last.created_at),
                 "is_read": bool(others_read) and max(others_read) >= last.id,
             }
-        is_saved = chat.type == "direct" and peer is not None and peer.id == user.id
+        is_saved = chat.type in ONE_TO_ONE and peer is not None and peer.id == user.id
         result.append(
             {
                 "id": chat.id,
                 "type": chat.type,
                 "is_saved": is_saved,
-                "title": ("Избранное" if is_saved else peer.display_name) if chat.type == "direct" else chat.title,
+                "title": ("Избранное" if is_saved else peer.display_name) if chat.type in ONE_TO_ONE else chat.title,
                 "description": chat.description,
-                "avatar": (peer.avatar if peer and not is_saved else None) if chat.type == "direct" else chat.avatar,
+                "avatar": (user_avatar(peer) if peer and not is_saved else None) if chat.type in ONE_TO_ONE else chat_avatar(chat),
                 "peer": public_user(peer) if peer and not is_saved else None,
                 "members_count": len(mems),
                 "online_count": sum(1 for cm in mems if is_online(cm.user) and cm.user.show_last_seen),
                 "last_message": last_dict,
                 "unread_count": int(unread.get(chat.id, 0)),
+                "mentions": mentions.get(chat.id, 0),
                 "last_read_id": me.last_read_id,
                 "is_pinned": me.is_pinned,
                 "is_muted": me.is_muted,
@@ -431,8 +574,13 @@ def summarize_chats(db: Session, user: User, chat_ids: list[str] | None = None) 
                 "my_role": me.role,
                 "ttl_seconds": chat.ttl_seconds,
                 "only_admins_post": chat.only_admins_post,
-                "can_post": chat.type == "direct" or (not chat.only_admins_post and chat.type != "channel") or me.role in ("owner", "admin"),
+                "can_post": chat.type in ONE_TO_ONE or (not chat.only_admins_post and chat.type != "channel") or me.role in ("owner", "admin"),
                 "auto_join": bool(chat.auto_join),
+                "secret": (
+                    {"initiator_id": chat.created_by, "init_key": chat.e2e_init_key, "peer_key": chat.e2e_peer_key}
+                    if chat.type == "secret"
+                    else None
+                ),
                 "typing": typing,
                 "pinned_message_id": chat.pinned_message_id,
                 "last_activity_at": iso(chat.last_activity_at),

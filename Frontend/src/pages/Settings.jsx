@@ -3,6 +3,9 @@ import { api } from '../lib/api'
 import { imageToDataUrl, imageToWallpaper } from '../lib/format'
 import { WALLPAPERS, findWallpaper } from '../lib/wallpapers'
 import ChatBackdrop from '../components/chat/ChatBackdrop'
+import PushSettings from '../components/layout/PushSettings'
+import SessionsList from '../components/layout/SessionsList'
+import TwoFactor from '../components/layout/TwoFactor'
 import { useApp } from '../context/AppContext'
 import { Avatar, Button, Field, inputClass, Toggle } from '../components/ui/kit'
 import Icon from '../components/ui/Icon'
@@ -20,6 +23,50 @@ const STATUSES = [
   { emoji: '🤒', text: 'На больничном' },
   { emoji: '🎯', text: 'Не беспокоить' },
 ]
+
+const DAYS = [['1', 'Пн'], ['2', 'Вт'], ['3', 'Ср'], ['4', 'Чт'], ['5', 'Пт'], ['6', 'Сб'], ['7', 'Вс']]
+
+const WorkHours = ({ user, save }) => {
+  const tz = user.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone
+  const days = user.work_days || '12345'
+  const toggleDay = (d) => {
+    const next = days.includes(d) ? days.replace(d, '') : [...days, d].sort().join('')
+    save({ work_days: next }, null)
+  }
+  return (
+    <div>
+      <div className="flex items-center gap-4">
+        <div className="flex-1">
+          <p className="font-semibold">Не беспокоить вне рабочего времени</p>
+          <p className="text-sm text-muted">Часовой пояс: {tz}</p>
+        </div>
+        <Toggle checked={!!user.work_enabled} onChange={(v) => save({ work_enabled: v, timezone: tz }, v ? 'Рабочее время включено' : null)} />
+      </div>
+      {user.work_enabled && (
+        <div className="mt-4 space-y-3">
+          <div className="flex items-center gap-2">
+            <input type="time" value={user.work_start} onChange={(e) => e.target.value && save({ work_start: e.target.value }, null)} className={`${inputClass} w-32`} aria-label="Начало" />
+            <span className="text-muted">—</span>
+            <input type="time" value={user.work_end} onChange={(e) => e.target.value && save({ work_end: e.target.value }, null)} className={`${inputClass} w-32`} aria-label="Конец" />
+          </div>
+          <div className="flex gap-1.5" role="group" aria-label="Рабочие дни">
+            {DAYS.map(([d, label]) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => toggleDay(d)}
+                className={`w-10 h-10 rounded-xl text-[13px] font-semibold cursor-pointer transition ${days.includes(d) ? 'bg-accent text-accent-fg' : 'bg-raised text-muted hover:bg-hover'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {user.away && <p className="text-sm text-muted">🌙 Сейчас нерабочее время — уведомления приходят только о срочном.</p>}
+        </div>
+      )}
+    </div>
+  )
+}
 
 const Section = ({ title, children, description }) => (
   <section className="mb-6">
@@ -42,7 +89,6 @@ const Settings = () => {
   const [saving, setSaving] = useState(false)
   const [pwd, setPwd] = useState({ current_password: '', new_password: '' })
   const [pwdSaving, setPwdSaving] = useState(false)
-  const [notif, setNotif] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'))
   const fileRef = useRef(null)
   const wallRef = useRef(null)
 
@@ -73,27 +119,12 @@ const Settings = () => {
     try {
       acceptAuth(await api.post('/api/auth/change-password', pwd))
       setPwd({ current_password: '', new_password: '' })
-      toast('Пароль изменён. Другие устройства отключены.')
+      toast('Пароль изменён. Другие сеансы завершены.')
     } catch (err) {
       toast(err.message, 'error')
     } finally {
       setPwdSaving(false)
     }
-  }
-
-  const logoutAll = async () => {
-    if (!window.confirm('Завершить все сеансы на других устройствах?')) return
-    try {
-      acceptAuth(await api.post('/api/auth/logout-all'))
-      toast('Все другие сеансы завершены')
-    } catch (e) {
-      toast(e.message, 'error')
-    }
-  }
-
-  const askNotifications = async () => {
-    if (!('Notification' in window)) return
-    setNotif(await Notification.requestPermission())
   }
 
   return (
@@ -236,6 +267,10 @@ const Settings = () => {
           )}
         </Section>
 
+        <Section title="Рабочее время" description="Вне рабочего времени уведомления приходят только о срочном, @упоминаниях и адресованных вам визах. Коллеги увидят, когда вы снова на связи.">
+          <WorkHours user={user} save={save} />
+        </Section>
+
         <Section title="Приватность и уведомления">
           <div className="flex items-center gap-4">
             <div className="flex-1">
@@ -244,15 +279,7 @@ const Settings = () => {
             </div>
             <Toggle checked={user.show_last_seen} onChange={(v) => save({ show_last_seen: v }, null)} />
           </div>
-          <div className="flex items-center gap-4 mt-5">
-            <div className="flex-1">
-              <p className="font-semibold">Уведомления на этом устройстве</p>
-              <p className="text-sm text-muted">
-                {notif === 'granted' ? 'Включены: придут, когда вкладка в фоне.' : notif === 'denied' ? 'Запрещены в настройках браузера.' : notif === 'unsupported' ? 'Браузер не поддерживает уведомления.' : 'Сейчас выключены.'}
-              </p>
-            </div>
-            {notif === 'default' && <Button variant="soft" onClick={askNotifications}>Включить</Button>}
-          </div>
+          <PushSettings />
         </Section>
 
         <Section title="Безопасность" description={workspace?.secure_mode ? 'В компании включён защитный режим: на экране есть водяной знак с вашим именем.' : undefined}>
@@ -266,12 +293,18 @@ const Settings = () => {
               </Field>
             </div>
             <div className="flex flex-wrap justify-between gap-2">
-              <Button type="button" variant="soft" onClick={logoutAll}>
-                <Icon name="logout" className="w-4 h-4" /> Выйти на других устройствах
-              </Button>
+<span />
               <Button type="submit" loading={pwdSaving} disabled={!pwd.current_password || pwd.new_password.length < 8}>Сменить пароль</Button>
             </div>
           </form>
+        </Section>
+
+        <Section title="Двухэтапная проверка">
+          <TwoFactor />
+        </Section>
+
+        <Section title="Активные сеансы" description="Если видите незнакомое устройство — завершите сеанс и смените пароль.">
+          <SessionsList />
         </Section>
 
         <Button variant="danger" className="w-full mb-10 border border-line bg-panel" onClick={logout}>

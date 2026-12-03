@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { absoluteUrl, api } from '../../lib/api'
+import { fetchFileBlob, saveBlob } from '../../lib/files'
 import { avatarColor, fileSize, timeHM } from '../../lib/format'
 import { Avatar } from '../ui/kit'
 import Icon from '../ui/Icon'
@@ -23,7 +24,77 @@ const Countdown = ({ expiresAt }) => {
   )
 }
 
-const FileBlock = ({ file, mine }) => {
+const Progress = ({ value, mine }) => (
+  <span className={`block h-1 mt-1.5 rounded-full overflow-hidden ${mine ? 'bg-white/30' : 'bg-line'}`}>
+    <span className={`block h-full transition-[width] ${mine ? 'bg-white' : 'bg-accent'}`} style={{ width: `${Math.round(value * 100)}%` }} />
+  </span>
+)
+
+// Большой файл собирается в браузере из частей; для картинок — автоматически.
+const BigFile = ({ file, mine }) => {
+  const [state, setState] = useState({ url: null, progress: 0, busy: false, error: null })
+  const isImage = file.mime?.startsWith('image/')
+  const isMedia = file.mime?.startsWith('video/') || file.mime?.startsWith('audio/')
+
+  const load = async (thenSave = false) => {
+    if (state.busy) return
+    setState((st) => ({ ...st, busy: true, error: null }))
+    try {
+      const blob = await fetchFileBlob(file, (p) => setState((st) => ({ ...st, progress: p })))
+      if (thenSave) {
+        saveBlob(blob, file.name)
+        setState((st) => ({ ...st, busy: false, progress: 0 }))
+      } else {
+        setState({ url: URL.createObjectURL(blob), progress: 1, busy: false, error: null })
+      }
+    } catch (e) {
+      setState((st) => ({ ...st, busy: false, error: e.message }))
+    }
+  }
+
+  useEffect(() => {
+    if (isImage) load(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file.id])
+  useEffect(() => () => state.url && URL.revokeObjectURL(state.url), [state.url])
+
+  if (state.url && isImage)
+    return <img src={state.url} alt={file.name} className="block -mx-1.5 -mt-1 mb-1 rounded-xl max-h-80 w-[calc(100%+12px)] object-cover" />
+  if (state.url && file.mime?.startsWith('video/')) return <VideoPlayer src={state.url} />
+  if (state.url && file.mime?.startsWith('audio/')) return <VoicePlayer src={state.url} name={file.name} mine={mine} />
+
+  return (
+    <button type="button" onClick={(e) => { e.stopPropagation(); load(!isMedia && !isImage) }} className="w-full flex items-center gap-3 py-1 pr-2 mb-1 text-left cursor-pointer group">
+      <span className={`w-11 h-11 rounded-full grid place-items-center shrink-0 ${mine ? 'bg-white text-accent-ink' : 'bg-accent text-accent-fg'}`}>
+        {state.busy ? <span className="w-5 h-5 rounded-full border-2 border-current border-t-transparent animate-spin" /> : <Icon name={isMedia ? 'play' : 'download'} className="w-5 h-5" />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold text-[14px] truncate max-w-[220px]">{file.name}</span>
+        <span className="block text-xs opacity-70">
+          {state.error || (state.busy ? `Скачивание… ${Math.round(state.progress * 100)}%` : `${fileSize(file.size)}${isMedia ? ' · нажмите, чтобы открыть' : ''}`)}
+        </span>
+        {state.busy && <Progress value={state.progress} mine={mine} />}
+      </span>
+    </button>
+  )
+}
+
+const FileBlock = ({ file, mine, progress }) => {
+  if (progress !== undefined && progress < 1) {
+    return (
+      <div className="flex items-center gap-3 py-1 pr-2 mb-1">
+        <span className={`w-11 h-11 rounded-full grid place-items-center shrink-0 ${mine ? 'bg-white text-accent-ink' : 'bg-accent text-accent-fg'}`}>
+          <span className="w-5 h-5 rounded-full border-2 border-current border-t-transparent animate-spin" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-[14px] truncate max-w-[220px]">{file.name}</span>
+          <span className="block text-xs opacity-70">Загрузка… {Math.round(progress * 100)}% из {fileSize(file.size)}</span>
+          <Progress value={progress} mine={mine} />
+        </span>
+      </div>
+    )
+  }
+  if ((file.parts || 1) > 1) return <BigFile file={file} mine={mine} />
   const url = absoluteUrl(file.url)
   if (file.mime?.startsWith('audio/') && file.url) return <VoicePlayer src={url} name={file.name} mine={mine} />
   if (file.mime?.startsWith('video/') && file.url) return <VideoPlayer src={url} />
@@ -52,11 +123,13 @@ const FileBlock = ({ file, mine }) => {
   )
 }
 
-const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, showAvatar, readCount, members, secure, highlighted, onContext, onReact, onJump, onReply, onDecide, onVote, onClosePoll }) => {
+const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, showAvatar, readCount, members, secure, highlighted, onContext, onReact, onJump, onReply, onDecide, onVote, onClosePoll, onRetry, onOpenRef }) => {
   const [revealed, setRevealed] = useState(false)
   const timer = useRef(null)
   const longPress = useRef(null)
   const touchStart = useRef(null)
+  const touchedAt = useRef(0)
+  const fired = useRef(false)
   const [swipe, setSwipe] = useState(0)
 
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -78,19 +151,27 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
     timer.current = setTimeout(() => setRevealed(false), 20000)
   }
 
+  // Долгое нажатие на телефоне. Важно: Android после него сам шлёт contextmenu,
+  // а при отпускании пальца — «призрачный» click. Оба события попадали в фон
+  // только что открытого меню и закрывали его. Теперь они гасятся.
   const openMenu = (e) => {
     e.preventDefault()
-    const point = e.touches?.[0] || e
-    onContext(msg, { x: point.clientX, y: point.clientY })
+    if (Date.now() - touchedAt.current < 1200) return // это касание — меню откроет таймер
+    onContext(msg, { x: e.clientX, y: e.clientY })
   }
 
   const onTouchStart = (e) => {
     const t = e.touches[0]
+    touchedAt.current = Date.now()
+    fired.current = false
     touchStart.current = { x: t.clientX, y: t.clientY }
+    clearTimeout(longPress.current)
     longPress.current = setTimeout(() => {
       touchStart.current = null
-      onContext(msg, { x: t.clientX, y: t.clientY })
-    }, 450)
+      fired.current = true
+      navigator.vibrate?.(12) // лёгкий отклик, как в нативных мессенджерах
+      onContext(msg, { x: t.clientX, y: t.clientY, touch: true })
+    }, 420)
   }
   const onTouchMove = (e) => {
     if (!touchStart.current) return
@@ -100,9 +181,19 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
     // Свайп влево — ответить (как в Telegram).
     if (dx < 0 && dy < 30) setSwipe(Math.max(dx, -70))
   }
-  const onTouchEnd = () => {
+  const onTouchEnd = (e) => {
     clearTimeout(longPress.current)
+    touchedAt.current = Date.now()
+    if (fired.current) {
+      e.preventDefault() // не даём браузеру сгенерировать click после долгого нажатия
+      fired.current = false
+    }
     if (swipe <= -55) onReply(msg)
+    setSwipe(0)
+    touchStart.current = null
+  }
+  const onTouchCancel = () => {
+    clearTimeout(longPress.current)
     setSwipe(0)
     touchStart.current = null
   }
@@ -123,7 +214,14 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
         msg.pending ? (
           <Icon name="timer" className="w-3.5 h-3.5" />
         ) : msg.failed ? (
-          <span className="text-danger font-bold">!</span>
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onRetry?.(msg) }}
+            className="ml-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-white text-danger font-bold cursor-pointer"
+            title="Не отправлено — нажмите, чтобы повторить"
+          >
+            <Icon name="refresh" className="w-3 h-3" /> Повторить
+          </button>
         ) : (
           <Icon name={readCount > 0 ? 'checks' : 'check'} className={`w-4 h-4 ${readCount > 0 ? 'text-bubble-out-fg' : ''}`} strokeWidth={2.2} />
         )
@@ -145,14 +243,18 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
+        onTouchCancel={onTouchCancel}
         onDoubleClick={() => !msg.deleted && onReact(msg, '👍')}
-        className={`relative max-w-[min(84%,560px)] px-3 pt-1.5 pb-2 rounded-[18px] shadow-[var(--bubble-shadow)] text-[15px] leading-[1.4] break-words ${
+        className={`bubble relative max-w-[min(84%,560px)] px-3 pt-1.5 pb-2 rounded-[18px] shadow-[var(--bubble-shadow)] text-[15px] leading-[1.4] break-words ${
           mine ? 'bg-bubble-out text-bubble-out-fg' : 'bg-bubble-in text-bubble-in-fg'
         } ${showAvatar ? (mine ? 'rounded-br-[5px] bubble-tail-out' : 'rounded-bl-[5px] bubble-tail-in') : ''} ${sealed ? 'sealed cursor-pointer' : ''} ${secure ? 'no-copy' : ''}`}
         onClick={reveal}
       >
         {showAuthor && isGroup && !isChannel && !mine && msg.sender && (
           <p className="text-[13px] font-bold mb-0.5" style={{ color: nameColor }}>{msg.sender.display_name}</p>
+        )}
+        {msg.urgent && !msg.deleted && (
+          <p className={`inline-flex items-center gap-1 text-[12px] font-bold mb-0.5 ${mine ? 'text-white/90' : 'text-accent-ink'}`}>⚡ Срочно</p>
         )}
         {msg.forwarded_from && (
           <p className={`text-[13px] mb-1 ${mine ? 'opacity-80' : 'text-accent-ink'}`}>
@@ -185,7 +287,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
                 <Icon name="lock" className="w-3.5 h-3.5" /> Только для глаз{mine ? '' : ' · закроется через 20 с'}
               </p>
             )}
-            {msg.file && <FileBlock file={msg.file} mine={mine} />}
+            {msg.file && <FileBlock file={msg.file} mine={mine} progress={msg.uploadProgress} />}
             {msg.poll ? (
               <>
                 <PollCard poll={msg.poll} question={msg.text} mine={mine} onVote={(options) => onVote(msg, options)} onClose={() => onClosePoll(msg)} />
@@ -206,6 +308,15 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
               <p className="h-3">{meta}</p>
             )}
           </>
+        )}
+        {msg.ref && !msg.deleted && (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onOpenRef?.(msg.ref) }}
+            className={`mt-1.5 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[12.5px] font-semibold cursor-pointer ${mine ? 'bg-white/20 hover:bg-white/30' : 'bg-accent-soft text-accent-ink'}`}
+          >
+            <Icon name="reply" className="w-3.5 h-3.5" /> Перейти к сообщению
+          </button>
         )}
         {msg.reactions?.length > 0 && !msg.deleted && (
           <div className="flex flex-wrap gap-1 mt-1.5 clear-both">

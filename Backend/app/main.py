@@ -1,13 +1,17 @@
 """Bastion — корпоративный мессенджер. FastAPI-бэкенд."""
 from __future__ import annotations
 
+import time
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
 from .config import settings
-from .routers import admin, auth, chats, files, messages, users
+from . import realtime  # noqa: F401  регистрирует события мгновенного пробуждения
+from .routers import admin, auth, chats, files, media, messages, push, users
 
 app = FastAPI(
     title="Bastion Messenger API",
@@ -28,13 +32,19 @@ app.add_middleware(
 )
 
 
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
+    started = time.perf_counter()
     response = await call_next(request)
+    # Server-Timing видно во вкладке Network браузера — удобно ловить медленные запросы.
+    response.headers["Server-Timing"] = f"app;dur={(time.perf_counter() - started) * 1000:.0f}"
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     response.headers.setdefault("X-Frame-Options", "DENY")
-    if request.url.path.startswith("/api/") and not request.url.path.startswith("/api/files/"):
+    if request.url.path.startswith("/api/") and not request.url.path.startswith(("/api/files/", "/api/media/")):
         response.headers.setdefault("Cache-Control", "no-store")
     return response
 
@@ -64,8 +74,18 @@ def health():
         init_db()
     except Exception as exc:  # noqa: BLE001 — нужен понятный ответ, а не 500
         db_status = f"error: {type(exc).__name__}"
-    return {"status": "ok" if db_status == "ok" else "degraded", "database": db_status, "dialect": engine.dialect.name, "service": "bastion-messenger", "version": app.version}
+    # Канал мгновенной доставки: listen — сигналы Postgres работают, fallback — частая проверка базы.
+    realtime.ensure_listener()
+    live = "listen" if realtime.listener_healthy() else ("fallback" if engine.dialect.name == "postgresql" else "local")
+    return {
+        "status": "ok" if db_status == "ok" else "degraded",
+        "database": db_status,
+        "dialect": engine.dialect.name,
+        "realtime": live,
+        "service": "bastion-messenger",
+        "version": app.version,
+    }
 
 
-for module in (auth, users, chats, messages, files, admin):
+for module in (auth, users, chats, messages, files, media, push, admin):
     app.include_router(module.router)

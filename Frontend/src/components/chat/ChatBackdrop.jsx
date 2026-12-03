@@ -1,11 +1,12 @@
 import { findWallpaper } from '../../lib/wallpapers'
+import { absoluteUrl } from '../../lib/api'
 
 // Фон чата: мягкий градиент + узор-маска, либо своя фотография пользователя.
 const ChatBackdrop = ({ wallpaper, image, className = '', preview = false }) => {
   if (wallpaper === 'custom' && image) {
     return (
       <div className={`absolute inset-0 overflow-hidden ${className}`} aria-hidden="true">
-        <img src={image} alt="" className="w-full h-full object-cover" draggable={false} />
+        <img src={absoluteUrl(image)} alt="" className="w-full h-full object-cover" draggable={false} decoding="async" />
         <div className="absolute inset-0 bg-white/25 dark:bg-black/45" />
       </div>
     )

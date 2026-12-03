@@ -2,20 +2,23 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import or_, select
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, status
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from ..database import get_db
-from ..deps import audit, get_current_user, get_membership
+from .. import dlp, notify, realtime
+from ..database import SessionLocal, get_db
+from ..deps import audit, get_current_user, get_membership, get_workspace
+import asyncio
 import json
 
-from ..models import Chat, ChatMember, Message, MessageDecision, MessageView, Poll, PollVote, Reaction, StoredFile, User, utcnow
-from ..schemas import DecisionIn, MessageEdit, MessageIn, ReactionIn, VoteIn
+from ..models import ONE_TO_ONE, Chat, ChatMember, Message, MessageDecision, MessageView, Poll, PollVote, Reaction, StoredFile, User, utcnow
+from ..schemas import DecisionIn, MessageEdit, MessageIn, ReactionIn, RemindIn, VoteIn
 from ..security import decrypt_text, encrypt_text
 from ..services import (
     alive_filter,
     chat_members,
+    is_e2e,
     iso,
     load_messages_query,
     public_user,
@@ -105,12 +108,26 @@ def chat_updates(
 
 
 @router.post("/chats/{chat_id}/messages", status_code=201)
-def send_message(chat_id: str, data: MessageIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def send_message(
+    chat_id: str,
+    data: MessageIn,
+    request: Request,
+    background: BackgroundTasks,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     chat, member = get_membership(db, chat_id, user)
-    if chat.type != "direct" and chat.only_admins_post and member.role not in ("owner", "admin"):
+    if chat.type not in ONE_TO_ONE and chat.only_admins_post and member.role not in ("owner", "admin"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "В этой группе пишут только администраторы")
     if chat.type == "channel" and member.role not in ("owner", "admin"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "В канале публикуют только администраторы")
+
+    # Антиспам и защита от зацикленных скриптов: не больше 30 сообщений за 10 секунд.
+    burst = db.scalar(
+        select(func.count(Message.id)).where(Message.sender_id == user.id, Message.created_at > utcnow() - timedelta(seconds=10))
+    ) or 0
+    if burst >= 30:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Слишком много сообщений подряд. Подождите несколько секунд.")
 
     text = (data.text or "").strip() or None
     file_id = data.file_id
@@ -124,6 +141,8 @@ def send_message(chat_id: str, data: MessageIn, request: Request, user: User = D
         get_membership(db, src.chat_id, user)  # доступ к исходному чату
         if src.is_confidential:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Конфиденциальные сообщения нельзя пересылать")
+        if is_e2e(decrypt_text(src.text_enc)) or chat.type == "secret":
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Сообщения секретных чатов нельзя пересылать")
         text = decrypt_text(src.text_enc)
         file_id = src.file_id
         forwarded_from = src.forwarded_from or (src.sender.display_name if src.sender else None)
@@ -132,10 +151,20 @@ def send_message(chat_id: str, data: MessageIn, request: Request, user: User = D
         f = db.get(StoredFile, file_id)
         if f is None or f.owner_id != user.id:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Файл не найден")
+        if f.complete is False:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Файл ещё загружается")
 
     if not text and not file_id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Пустое сообщение")
     is_saved = chat.direct_key == f"{user.id}:{user.id}"
+    if chat.type == "secret":
+        # Сервер принимает в секретный чат только шифротекст — открытый текст сюда не попадёт.
+        if not is_e2e(text) or file_id or data.poll or data.request_kind:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "В секретный чат можно отправлять только зашифрованный текст")
+        if not chat.e2e_peer_key:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Собеседник ещё не открыл секретный чат на своём устройстве")
+    elif is_e2e(text):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Некорректное сообщение")
     if data.request_kind and is_saved:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "В «Избранном» запрашивать визу не у кого")
     if data.poll and (not text or data.forward_message_id is not None):
@@ -143,10 +172,23 @@ def send_message(chat_id: str, data: MessageIn, request: Request, user: User = D
     if data.poll and data.request_kind:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Опрос нельзя совместить с визой")
 
+    # DLP: чувствительные данные в открытом (не секретном и не конфиденциальном) сообщении.
+    findings = [] if (is_confidential or chat.type == "secret" or is_saved) else dlp.scan(text)
+    if findings:
+        mode = get_workspace(db).dlp_mode or "warn"
+        labels = ", ".join(dlp.LABELS[f] for f in findings)
+        if mode == "block":
+            raise HTTPException(
+                422,
+                f"Политика компании: в сообщении {labels}. Отправьте его как конфиденциальное или в секретном чате.",
+            )
+        if mode == "warn":
+            audit(db, request, user, "dlp.sent_anyway" if data.dlp_ack else "dlp.detected", f"{labels} · чат {chat.title or chat.id}")
+
     assignee_id = None
     if data.request_kind == "task":
         assignee_id = data.request_assignee_id
-        if not assignee_id and chat.type == "direct":
+        if not assignee_id and chat.type in ONE_TO_ONE:
             assignee_id = next((cm.user_id for cm in chat.members if cm.user_id != user.id), None)
         if not assignee_id or assignee_id == user.id or not any(cm.user_id == assignee_id for cm in chat.members):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Исполнитель должен быть участником чата")
@@ -170,6 +212,7 @@ def send_message(chat_id: str, data: MessageIn, request: Request, user: User = D
         chat_id=chat.id,
         sender_id=user.id,
         kind="poll" if data.poll else "text",
+        urgent=data.urgent,
         request_assignee_id=assignee_id,
         scheduled_at=scheduled_at,
         text_enc=encrypt_text(text),
@@ -204,6 +247,8 @@ def send_message(chat_id: str, data: MessageIn, request: Request, user: User = D
             cm.is_archived = False
     db.commit()
     msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
+    # Push уходит после ответа клиенту — отправитель не ждёт push-сервисы.
+    background.add_task(notify.deliver_message, SessionLocal, msg.id)
     return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
 
 
@@ -216,6 +261,8 @@ def edit_message(message_id: int, data: MessageEdit, user: User = Depends(get_cu
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Пересланные сообщения нельзя редактировать")
     if utcnow() - msg.created_at > EDIT_WINDOW:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Сообщение старше 48 часов нельзя изменить")
+    if (chat.type == "secret") != is_e2e(data.text.strip()):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Некорректное сообщение")
     now = utcnow()
     msg.text_enc = encrypt_text(data.text.strip())
     msg.edited_at = now
@@ -228,7 +275,7 @@ def edit_message(message_id: int, data: MessageEdit, user: User = Depends(get_cu
 @router.delete("/messages/{message_id}")
 def delete_message(message_id: int, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     msg, chat, member = _own_message(db, message_id, user)
-    is_moderator = chat.type != "direct" and member.role in ("owner", "admin")
+    is_moderator = chat.type not in ONE_TO_ONE and member.role in ("owner", "admin")
     if msg.sender_id != user.id and not is_moderator and user.role not in ("owner", "admin"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Нельзя удалить чужое сообщение")
     now = utcnow()
@@ -264,7 +311,14 @@ def toggle_reaction(message_id: int, data: ReactionIn, user: User = Depends(get_
 
 
 @router.post("/messages/{message_id}/decision")
-def decide(message_id: int, data: DecisionIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def decide(
+    message_id: int,
+    data: DecisionIn,
+    request: Request,
+    background: BackgroundTasks,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Поставить визу: «Ознакомлен» на запросе ознакомления, «Согласовано»/«Отклонено» на запросе согласования."""
     msg, chat, _ = _own_message(db, message_id, user)
     if not msg.request_kind:
@@ -287,6 +341,7 @@ def decide(message_id: int, data: DecisionIn, request: Request, user: User = Dep
     audit(db, request, user, f"visa.{data.decision}", f"{labels[data.decision]} · чат {chat.title or chat.id} · msg {msg.id}")
     db.commit()
     msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
+    background.add_task(notify.deliver_decision, SessionLocal, msg.id, user.id, data.decision)
     return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
 
 
@@ -294,6 +349,11 @@ def decide(message_id: int, data: DecisionIn, request: Request, user: User = Dep
 def pending_requests(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Входящие «визы»: запросы во всех моих чатах, на которых я ещё не отметился."""
     release_scheduled(db)
+    return pending_for(db, user)
+
+
+def pending_for(db: Session, user: User, chats_by_id: dict | None = None) -> list[dict]:
+    """Ждущие моей визы запросы. chats_by_id — уже посчитанный список чатов (из /sync), чтобы не считать его заново."""
     my_chats = select(ChatMember.chat_id).where(ChatMember.user_id == user.id)
     decided = select(MessageDecision.message_id).where(MessageDecision.user_id == user.id)
     rows = list(
@@ -311,16 +371,105 @@ def pending_requests(user: User = Depends(get_current_user), db: Session = Depen
             .limit(100)
         ).scalars()
     )
-    titles = {c["id"]: c for c in summarize_chats(db, user, list({m.chat_id for m in rows}))} if rows else {}
+    if not rows:
+        return []
+    if chats_by_id is None:
+        chats_by_id = {c["id"]: c for c in summarize_chats(db, user, list({m.chat_id for m in rows}))}
+    members = chat_members(db, list({m.chat_id for m in rows}))
     out = []
     for m in rows:
-        chat = titles.get(m.chat_id)
+        chat = chats_by_id.get(m.chat_id)
         if not chat:
             continue
-        item = serialize_messages(db, [m], user, _members(db, m.chat_id))[0]
+        item = serialize_messages(db, [m], user, members.get(m.chat_id, []))[0]
         if item["request"] and item["request"]["can_decide"]:
             out.append({**item, "chat_title": chat["title"], "chat_avatar": chat["avatar"], "chat_type": chat["type"]})
     return out
+
+
+def change_version(db: Session, user_id: str) -> str:
+    """Отпечаток всего, что видит пользователь: сообщения, прочтения, «печатает…», состав чатов."""
+    # Один запрос с тремя подзапросами вместо трёх отдельных обращений к базе.
+    mine = select(ChatMember.chat_id).where(ChatMember.user_id == user_id).scalar_subquery()
+    row = db.execute(
+        select(
+            select(func.max(Message.updated_at)).where(Message.chat_id.in_(mine)).scalar_subquery(),
+            select(func.max(ChatMember.updated_at)).where(ChatMember.chat_id.in_(mine)).scalar_subquery(),
+            select(func.count(ChatMember.id)).where(ChatMember.user_id == user_id).scalar_subquery(),
+        )
+    ).one()
+    return f"{row[0]}|{row[1]}|{row[2]}"
+
+
+def _sync_payload(user_id: str, chat_id: str | None, since: str | None) -> dict:
+    with SessionLocal() as db:
+        user = db.get(User, user_id)
+        purge_expired(db)
+        release_scheduled(db)
+        chats = summarize_chats(db, user)
+        result = {"chats": chats, "pending": pending_for(db, user, {c["id"]: c for c in chats}), "chat": None}
+        if chat_id and since:
+            try:
+                result["chat"] = chat_updates(chat_id=chat_id, since=since, user=user, db=db)
+            except HTTPException as exc:
+                if exc.status_code != 404:
+                    raise
+                result["chat"] = {"gone": True}
+        result["version"] = change_version(db, user.id)
+        result["server_time"] = iso(utcnow())
+        if db.dirty:
+            db.commit()  # сохраняем вычисленные один раз отпечатки аватаров, чтобы не считать их снова
+        return result
+
+
+def _current_version(user_id: str) -> str:
+    with SessionLocal() as db:
+        release_scheduled(db)
+        return change_version(db, user_id)
+
+
+@router.get("/sync")
+async def sync(
+    request: Request,
+    chat_id: str | None = Query(None, description="Открытый чат — вернуть его изменения"),
+    since: str | None = Query(None),
+    known: str | None = Query(None, description="version из прошлого ответа"),
+    wait: int = Query(0, ge=0, le=25, description="Сколько секунд ждать изменений (long-poll)"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Синхронизация одним запросом: чаты, входящие визы и изменения открытого чата.
+
+    С параметрами wait и known работает как long-poll: сервер отвечает, как только
+    что-то изменилось (или по таймауту). Так новые сообщения приходят меньше чем
+    за секунду без WebSocket, которых нет на Vercel.
+    """
+    user_id = user.id
+    my_chats = {c for (c,) in db.execute(select(ChatMember.chat_id).where(ChatMember.user_id == user_id)).all()}
+    db.commit()  # отпускаем соединение с базой на время ожидания
+    if wait and known:
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + wait
+        waiter = realtime.register(user_id, my_chats)
+        try:
+            # Сначала сверяемся с базой: изменения могли случиться между запросами.
+            while await asyncio.to_thread(_current_version, user_id) == known:
+                left = deadline - loop.time()
+                if left <= 0 or await request.is_disconnected():
+                    break
+                # Ждём сигнала (NOTIFY или локальная шина). Если слушатель Postgres
+                # исправен — база проверяется лишь раз в 3 с как страховка.
+                step = 3.0 if realtime.listener_healthy() else 0.7
+                try:
+                    await asyncio.wait_for(waiter.event.wait(), timeout=min(step, left))
+                except asyncio.TimeoutError:
+                    pass
+                waiter.event.clear()
+        finally:
+            realtime.unregister(waiter)
+        if await request.is_disconnected():
+            return Response(status_code=204)
+    return await asyncio.to_thread(_sync_payload, user_id, chat_id, since)
 
 
 @router.get("/requests/outgoing")
@@ -368,8 +517,42 @@ def send_now(message_id: int, user: User = Depends(get_current_user), db: Sessio
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Отложенное сообщение не найдено")
     msg.scheduled_at = utcnow() - timedelta(seconds=1)
     db.commit()
-    release_scheduled(db)
+    release_scheduled(db, force=True)
     return {"ok": True}
+
+
+@router.post("/messages/{message_id}/remind", status_code=201)
+def remind(message_id: int, data: RemindIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """«Напомнить»: копия сообщения придёт в «Избранное» в нужное время со ссылкой на оригинал."""
+    msg, chat, _ = _own_message(db, message_id, user)
+    text = decrypt_text(msg.text_enc)
+    if msg.is_confidential or is_e2e(text):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Для конфиденциальных и секретных сообщений напоминание недоступно")
+    at = data.at if data.at.tzinfo else data.at.replace(tzinfo=timezone.utc)
+    if at <= utcnow() + timedelta(seconds=30) or at > utcnow() + timedelta(days=365):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Выберите время в будущем")
+    saved = db.execute(select(Chat).where(Chat.direct_key == f"{user.id}:{user.id}")).scalar_one_or_none()
+    if saved is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Не найдено «Избранное»")
+    sender = msg.sender.display_name if msg.sender else "Сообщение"
+    where = chat.title or (sender if chat.type in ONE_TO_ONE else "чат")
+    note = f"🔔 Напоминание · {where}\n{text or (msg.file.name if msg.file else '')}"
+    reminder = Message(
+        chat_id=saved.id,
+        sender_id=user.id,
+        kind="text",
+        text_enc=encrypt_text(note.strip()),
+        file_id=msg.file_id,
+        forwarded_from=sender,
+        ref_chat_id=chat.id,
+        ref_message_id=msg.id,
+        scheduled_at=at,
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    db.add(reminder)
+    db.commit()
+    return {"ok": True, "at": iso(at)}
 
 
 @router.post("/messages/{message_id}/vote")
@@ -482,6 +665,8 @@ def search(
         ).scalars()
         for m in rows:
             text = decrypt_text(m.text_enc) or ""
+            if is_e2e(text):
+                continue
             haystack = (text + " " + (m.file.name if m.file else "")).lower()
             if term in haystack:
                 found_messages.append(

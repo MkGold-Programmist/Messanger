@@ -8,11 +8,17 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..deps import audit, get_current_user, get_workspace, require_admin
-from ..models import AuditLog, Chat, Message, StoredFile, User, new_invite_code, utcnow
+from ..models import ONE_TO_ONE, AuditLog, Chat, Message, StoredFile, User, UserSession, new_invite_code, utcnow
 from ..schemas import AdminUserUpdate, WorkspaceUpdate
 from ..services import iso, me_user, public_user, workspace_dict
 
 router = APIRouter(prefix="/api", tags=["admin"])
+
+
+def _revoke_all(db: Session, target: User) -> None:
+    now = utcnow()
+    for s in db.execute(select(UserSession).where(UserSession.user_id == target.id, UserSession.revoked_at.is_(None))).scalars():
+        s.revoked_at = now
 
 
 @router.get("/workspace")
@@ -51,7 +57,7 @@ def overview(_: User = Depends(require_admin), db: Session = Depends(get_db)):
         "active_users": db.scalar(select(func.count(User.id)).where(User.is_active.is_(True))) or 0,
         "online": db.scalar(select(func.count(User.id)).where(User.last_seen_at > now - timedelta(seconds=60))) or 0,
         "chats": db.scalar(select(func.count(Chat.id))) or 0,
-        "groups": db.scalar(select(func.count(Chat.id)).where(Chat.type != "direct")) or 0,
+        "groups": db.scalar(select(func.count(Chat.id)).where(Chat.type.not_in(ONE_TO_ONE))) or 0,
         "messages": db.scalar(select(func.count(Message.id)).where(Message.deleted_at.is_(None))) or 0,
         "messages_today": db.scalar(select(func.count(Message.id)).where(Message.created_at > now - timedelta(days=1))) or 0,
         "files": db.scalar(select(func.count(StoredFile.id))) or 0,
@@ -86,6 +92,7 @@ def admin_update_user(user_id: str, data: AdminUserUpdate, request: Request, adm
             setattr(target, key, value)
     if changes.get("is_active") is False:
         target.token_version += 1  # блокировка мгновенно завершает все сеансы
+        _revoke_all(db, target)
     audit(db, request, admin, "admin.user_updated", f"{target.username}: " + ", ".join(f"{k}={v}" for k, v in changes.items()))
     db.commit()
     return {**me_user(target), "online": public_user(target)["online"]}
@@ -99,6 +106,7 @@ def revoke_sessions(user_id: str, request: Request, admin: User = Depends(requir
     if target.role == "owner" and admin.role != "owner":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Недостаточно прав")
     target.token_version += 1
+    _revoke_all(db, target)
     audit(db, request, admin, "admin.sessions_revoked", target.username)
     db.commit()
     return {"ok": True}

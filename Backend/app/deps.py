@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .database import get_db
-from .models import AuditLog, Chat, ChatMember, User, Workspace, utcnow
+from .models import AuditLog, Chat, ChatMember, User, UserSession, Workspace, utcnow
 from .security import decode_access_token
 
 bearer = HTTPBearer(auto_error=False)
@@ -26,6 +26,10 @@ def get_workspace(db: Session) -> Workspace:
 def client_ip(request: Request | None) -> str | None:
     if request is None:
         return None
+    # Vercel сам выставляет x-real-ip (клиент не может его подделать) — он в приоритете.
+    real = request.headers.get("x-real-ip")
+    if real:
+        return real.strip()[:64]
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
         return forwarded.split(",")[0].strip()[:64]
@@ -59,10 +63,18 @@ def get_current_user(
     user = db.get(User, payload.get("sub"))
     if user is None or not user.is_active or user.token_version != payload.get("ver"):
         raise unauthorized
-
+    session = db.get(UserSession, payload.get("sid") or "")
     now = utcnow()
+    if session is None or session.user_id != user.id or session.revoked_at is not None or session.expires_at <= now:
+        raise unauthorized
+    request.state.session = session
+    if now - session.last_used_at > timedelta(minutes=2):
+        session.last_used_at = now
+        session.ip = client_ip(request)
+
     if user.last_seen_at is None or now - user.last_seen_at > timedelta(seconds=20):
         user.last_seen_at = now
+    if db.dirty:
         db.commit()
     return user
 

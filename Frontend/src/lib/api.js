@@ -1,13 +1,26 @@
-// Клиент API Bastion. Токен хранится в localStorage; при 401 — событие выхода.
+// Клиент API Bastion.
+//
+// Безопасность сеанса:
+// • access-токен живёт ~15 минут и хранится только в памяти вкладки (не в localStorage,
+//   поэтому внедрённый скрипт не унесёт долгоживущий доступ);
+// • refresh-токен — в httpOnly-cookie, JavaScript его вообще не видит;
+// • при 401 клиент один раз тихо обновляет токен и повторяет запрос.
 const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
-const TOKEN_KEY = 'bastion.token'
+
+let accessToken = null
+let refreshing = null
+
+// Старые версии хранили токен в localStorage — убираем следы.
+try {
+  localStorage.removeItem('bastion.token')
+} catch {
+  /* приватный режим */
+}
 
 export const tokenStore = {
-  get: () => {
-    try { return localStorage.getItem(TOKEN_KEY) } catch { return null }
-  },
+  get: () => accessToken,
   set: (token) => {
-    try { token ? localStorage.setItem(TOKEN_KEY, token) : localStorage.removeItem(TOKEN_KEY) } catch { /* приватный режим */ }
+    accessToken = token || null
   },
 }
 
@@ -20,7 +33,27 @@ export class ApiError extends Error {
 
 export const absoluteUrl = (path) => (path && path.startsWith('/') ? `${BASE}${path}` : path)
 
-async function request(method, path, { body, query, signal, form } = {}) {
+// Состояние сети для баннера «Нет соединения».
+const emitNet = (online) => window.dispatchEvent(new CustomEvent('bastion:net', { detail: online }))
+
+// Обновление access-токена по cookie. Параллельные вызовы ждут один и тот же запрос.
+export const refreshSession = () => {
+  if (!refreshing) {
+    refreshing = fetch(`${BASE}/api/auth/refresh`, { method: 'POST', headers: { 'X-Bastion': '1' }, credentials: 'include' })
+      .then(async (res) => {
+        if (!res.ok) throw new ApiError('Сеанс завершён', res.status)
+        const data = await res.json()
+        accessToken = data.access_token
+        return data
+      })
+      .finally(() => {
+        refreshing = null
+      })
+  }
+  return refreshing
+}
+
+async function request(method, path, { body, query, signal, form, raw, retried = false } = {}) {
   let url = `${BASE}${path}`
   if (query) {
     const params = new URLSearchParams()
@@ -29,30 +62,40 @@ async function request(method, path, { body, query, signal, form } = {}) {
     if (qs) url += `?${qs}`
   }
   const headers = {}
-  const token = tokenStore.get()
-  if (token) headers.Authorization = `Bearer ${token}`
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`
   let payload
   if (form) payload = form
-  else if (body !== undefined) {
+  else if (raw !== undefined) {
+    headers['Content-Type'] = 'application/octet-stream'
+    payload = raw
+  } else if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
     payload = JSON.stringify(body)
   }
 
   let res
   try {
-    res = await fetch(url, { method, headers, body: payload, signal })
+    res = await fetch(url, { method, headers, body: payload, signal, credentials: 'include' })
   } catch (err) {
     if (err.name === 'AbortError') throw err
+    emitNet(false)
     throw new ApiError('Нет связи с сервером. Проверьте подключение.', 0)
+  }
+  emitNet(true)
+
+  if (res.status === 401 && !retried && !path.startsWith('/api/auth/login') && !path.startsWith('/api/auth/register')) {
+    try {
+      await refreshSession()
+      return request(method, path, { body, query, signal, form, raw, retried: true })
+    } catch {
+      accessToken = null
+      window.dispatchEvent(new Event('bastion:logout'))
+    }
   }
 
   if (res.status === 204) return null
   const data = await res.json().catch(() => null)
   if (!res.ok) {
-    if (res.status === 401 && token) {
-      tokenStore.set(null)
-      window.dispatchEvent(new Event('bastion:logout'))
-    }
     const detail = data?.detail
     const message = typeof detail === 'string' ? detail : Array.isArray(detail) ? detail[0]?.msg : `Ошибка ${res.status}`
     throw new ApiError(message || 'Неизвестная ошибка', res.status)
@@ -62,7 +105,8 @@ async function request(method, path, { body, query, signal, form } = {}) {
 
 export const api = {
   get: (path, query, opts) => request('GET', path, { query, ...opts }),
-  post: (path, body) => request('POST', path, { body }),
+  post: (path, body, opts) => request('POST', path, { body, ...opts }),
+  put: (path, raw, opts) => request('PUT', path, { raw, ...opts }),
   patch: (path, body) => request('PATCH', path, { body }),
   del: (path) => request('DELETE', path),
   upload: (file) => {

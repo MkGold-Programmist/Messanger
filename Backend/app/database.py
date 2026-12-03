@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import os
 from collections.abc import Iterator
 
 from sqlalchemy import create_engine, event
@@ -25,12 +27,28 @@ def make_engine(url: str):
             cursor.close()
 
         return engine
-    # Serverless (Vercel): соединения не переживают вызов, поэтому пул не держим.
-    # prepare_threshold=None — иначе пулер в режиме transaction (Supabase :6543, Neon pooler) ломает prepared statements.
-    return create_engine(url, poolclass=NullPool, pool_pre_ping=True, connect_args={"prepare_threshold": None})
+    # Vercel Fluid переиспользует экземпляр функции между запросами, поэтому держим
+    # маленький пул: новое TLS-соединение с Postgres стоит 100–300 мс на каждый запрос.
+    # pool_recycle — пулеры (Supabase/Neon) сами закрывают простаивающие соединения.
+    # prepare_threshold=None — иначе пулер в режиме transaction ломает prepared statements.
+    if os.getenv("DB_NULLPOOL") == "1":
+        return create_engine(url, poolclass=NullPool, connect_args={"prepare_threshold": None})
+    return create_engine(
+        url,
+        pool_size=3,
+        max_overflow=4,
+        pool_recycle=240,
+        pool_pre_ping=True,
+        pool_timeout=10,
+        connect_args={"prepare_threshold": None, "connect_timeout": 10},
+    )
 
 
 engine = make_engine(settings.database_url)
+
+if os.getenv("VERCEL"):
+    # Для диагностики задержек: только хост и регион функции, без логина и пароля.
+    print(f"[bastion] db_host={engine.url.host} function_region={os.getenv('VERCEL_REGION', '?')}", flush=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 _initialized = False
@@ -42,9 +60,32 @@ def init_db() -> None:
         return
     from . import models  # noqa: F401  регистрируем модели
 
+    # Быстрый старт: схема описывается отпечатком (таблицы + колонки). Если в базе
+    # записан тот же отпечаток, пропускаем create_all и инспекцию — это одна
+    # строка вместо десятков служебных запросов на каждом «холодном» старте.
+    from sqlalchemy import text
+
+    fingerprint = schema_fingerprint()
+    try:
+        with engine.connect() as conn:
+            row = conn.execute(text("SELECT value FROM bastion_meta WHERE key = 'schema'")).first()
+        if row and row[0] == fingerprint:
+            _initialized = True
+            return
+    except Exception:  # noqa: BLE001 — таблицы ещё нет
+        pass
+
     Base.metadata.create_all(bind=engine)
     _add_missing_columns()
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM bastion_meta WHERE key = 'schema'"))
+        conn.execute(text("INSERT INTO bastion_meta (key, value) VALUES ('schema', :v)"), {"v": fingerprint})
     _initialized = True
+
+
+def schema_fingerprint() -> str:
+    parts = [f"{t.name}:{','.join(sorted(c.name for c in t.columns))}" for t in sorted(Base.metadata.sorted_tables, key=lambda t: t.name)]
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()[:32]
 
 
 def _add_missing_columns() -> None:
