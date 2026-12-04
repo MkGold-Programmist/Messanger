@@ -45,7 +45,7 @@ const PostComposer = ({ onPosted }) => {
     { id: 'thanks', label: 'Поблагодарить', icon: 'heart' },
     ...(isAdmin ? [{ id: 'announce', label: 'Объявление', icon: 'megaphone' }] : []),
   ]
-  const placeholder = kind === 'thanks' ? 'За что благодарите? Например: «Спасибо за помощь с отчётом в выходные!»' : kind === 'announce' ? 'Важное для всей компании — его закрепят наверху ленты' : 'Чем хотите поделиться с командой?'
+  const placeholder = kind === 'thanks' ? 'За что благодарите? Например: «Спасибо за помощь с отчётом в выходные!»' : kind === 'announce' ? 'Важное для всей компании — его закрепят наверху ленты' : 'Что нового?'
   const ready = text.trim() && (kind !== 'thanks' || people.length)
 
   const submit = async () => {

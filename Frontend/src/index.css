@@ -109,10 +109,12 @@ body {
   letter-spacing: -0.01em;
 }
 
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 8px;
+/* В слое base, чтобы outline-none у полей ввода (сообщение, поиск) мог его отключить. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 }
 
 ::selection {
@@ -201,8 +203,16 @@ body {
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
-.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
-.safe-top { padding-top: env(safe-area-inset-top); }
+/* Отступ под «чёлку» и полоску жестов. Прозрачная рамка добавляется к собственному
+   padding элемента (pt-3, py-5…), а не затирает его, как раньше делал padding. */
+.safe-bottom { border-bottom: env(safe-area-inset-bottom, 0px) solid transparent; }
+.safe-top { border-top: env(safe-area-inset-top, 0px) solid transparent; }
+/* Шапки фиксированной высоты: вырастают на величину выреза, а не сжимают содержимое. */
+.safe-top.h-12 { height: calc(3rem + env(safe-area-inset-top, 0px)); }
+.safe-top.h-14 { height: calc(3.5rem + env(safe-area-inset-top, 0px)); }
+@media (min-width: 40rem) {
+  .safe-top.sm\:h-16 { height: calc(4rem + env(safe-area-inset-top, 0px)); }
+}
 
 @keyframes pop-in {
   from { opacity: 0; transform: translateY(6px) scale(0.98); }

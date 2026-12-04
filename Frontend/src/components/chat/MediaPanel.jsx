@@ -202,7 +202,7 @@ const GifTab = ({ onGif, onError }) => {
     <div className="max-h-72 overflow-y-auto px-2 pb-2">
       <div className="sticky top-0 z-[1] bg-panel/95 backdrop-blur flex gap-1.5 py-1.5">
         {data?.search_enabled ? (
-          <label className="flex-1 flex items-center gap-2 h-9 px-3 rounded-xl bg-hover">
+          <label className="flex-1 min-w-0 flex items-center gap-2 h-9 px-3 rounded-xl bg-hover">
             <Icon name="search" className="w-4 h-4 text-faint" />
             <input value={q} onChange={(e) => { setQ(e.target.value); if (!klipy && !e.target.value.trim()) setResults(null) }} placeholder={klipy ? 'Search KLIPY' : 'Поиск GIF'} className="flex-1 min-w-0 bg-transparent outline-none text-[16px] sm:text-[14px]" aria-label="Поиск GIF" />
             {searching && <Spinner className="w-4 h-4 shrink-0" />}

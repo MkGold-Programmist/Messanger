@@ -159,9 +159,9 @@ export const Pill = ({ color, children, solid = false, className = '' }) => (
 )
 
 export const Stat = ({ label, value, hint, tone }) => (
-  <div className="rounded-2xl bg-panel border border-line p-4 min-w-0">
-    <p className="text-[12px] font-semibold text-muted truncate">{label}</p>
-    <p className={`font-display font-bold text-[22px] leading-tight mt-1 truncate ${tone === 'ok' ? 'text-ok' : tone === 'bad' ? 'text-danger' : ''}`}>{value}</p>
+  <div className="rounded-2xl bg-panel border border-line p-3 sm:p-4 min-w-0">
+    <p className="text-[12px] font-semibold text-muted leading-tight line-clamp-2">{label}</p>
+    <p className={`font-display font-bold text-[18px] sm:text-[22px] leading-tight mt-1 break-words ${tone === 'ok' ? 'text-ok' : tone === 'bad' ? 'text-danger' : ''}`}>{value}</p>
     {hint && <p className="text-[12px] text-faint mt-0.5 truncate">{hint}</p>}
   </div>
 )

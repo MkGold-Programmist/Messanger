@@ -210,7 +210,7 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
                 value={details.ttl_seconds}
                 disabled={!isAdmin}
                 onChange={(e) => run(() => api.patch(`/api/chats/${chat.id}`, { ttl_seconds: Number(e.target.value) }))}
-                className="h-9 px-2 rounded-lg bg-raised border border-line text-sm font-semibold outline-none disabled:opacity-60 cursor-pointer"
+                className="h-9 px-2 rounded-lg bg-raised border border-line text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-60 cursor-pointer"
               >
                 {ttlOptions.map((o) => (
                   <option key={o.value} value={o.value}>{o.label}</option>
@@ -228,7 +228,7 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
               <select
                 value={details.slow_mode_seconds || 0}
                 onChange={(e) => run(() => api.patch(`/api/chats/${chat.id}`, { slow_mode_seconds: Number(e.target.value) }))}
-                className="h-9 px-2 rounded-lg bg-raised border border-line text-sm font-semibold outline-none cursor-pointer"
+                className="h-9 px-2 rounded-lg bg-raised border border-line text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent/40 cursor-pointer"
                 aria-label="Медленный режим"
               >
                 {SLOW_OPTIONS.map((o) => (

@@ -162,13 +162,13 @@ const Admin = () => {
               ))}
             </div>
 
-            <div className="grid lg:grid-cols-2 gap-6 mb-6">
+            <div className="grid lg:grid-cols-2 gap-6 mb-6 [&>*]:min-w-0">
               <section className="bg-panel border border-line rounded-2xl p-5">
                 <h2 className="font-bold mb-1">Приглашение сотрудников</h2>
                 <p className="text-sm text-muted mb-4">Без этого кода зарегистрироваться нельзя. Передавайте его только по внутренним каналам.</p>
                 <div className="flex items-center gap-2 mb-3">
-                  <code className="flex-1 h-12 grid place-items-center rounded-xl bg-raised border border-line text-xl font-extrabold tracking-[0.25em]">{workspace?.invite_code}</code>
-                  <Button variant="soft" className="h-12" onClick={() => navigator.clipboard?.writeText(workspace.invite_code).then(() => toast('Код скопирован'))}>
+                  <code className="flex-1 min-w-0 h-12 grid place-items-center rounded-xl bg-raised border border-line text-lg sm:text-xl font-extrabold tracking-[0.12em] sm:tracking-[0.25em] truncate">{workspace?.invite_code}</code>
+                  <Button variant="soft" className="h-12 shrink-0" aria-label="Скопировать код" onClick={() => navigator.clipboard?.writeText(workspace.invite_code).then(() => toast('Код скопирован'))}>
                     <Icon name="copy" className="w-4 h-4" />
                   </Button>
                 </div>
@@ -210,7 +210,7 @@ const Admin = () => {
                   onChange={(v) => updateWs({ allow_copy: v })}
                 />
                 <div className="flex items-start gap-4 py-3.5">
-                  <div className="flex-1">
+                  <div className="flex-1 min-w-0">
                     <p className="font-semibold">Страж утечек (DLP)</p>
                     <p className="text-sm text-muted mt-0.5">
                       Номера карт и счетов, пароли, ключи доступа и паспортные данные в обычных сообщениях: предупреждать отправителя или требовать «конфиденциально».
@@ -219,7 +219,7 @@ const Admin = () => {
                   <select
                     value={workspace?.dlp_mode || 'warn'}
                     onChange={(e) => updateWs({ dlp_mode: e.target.value })}
-                    className="h-9 px-2 rounded-lg bg-raised border border-line text-sm font-semibold outline-none cursor-pointer"
+                    className="shrink-0 max-w-[45%] h-9 px-2 rounded-lg bg-raised border border-line text-sm font-semibold outline-none cursor-pointer"
                     aria-label="Режим DLP"
                   >
                     <option value="warn">Предупреждать</option>
@@ -248,7 +248,7 @@ const Admin = () => {
               </section>
             </div>
 
-            <div className="grid lg:grid-cols-2 gap-6 mb-6">
+            <div className="grid lg:grid-cols-2 gap-6 mb-6 [&>*]:min-w-0">
               <AssistantSettings updateWs={updateWs} />
               <StickerPacks />
             </div>
@@ -261,8 +261,8 @@ const Admin = () => {
                   return (
                     <li key={u.id} className={`flex flex-wrap items-center gap-3 px-5 py-3 ${u.is_active ? '' : 'opacity-60'}`}>
                       <Avatar src={u.avatar} name={u.display_name} id={u.id} size={40} online={u.online} />
-                      <div className="flex-1 min-w-[160px]">
-                        <p className="flex items-center gap-2 font-semibold">
+                      <div className="flex-1 min-w-0 basis-[160px]">
+                        <p className="flex flex-wrap items-center gap-x-2 font-semibold break-words">
                           {u.display_name} <RoleTag role={u.role} />
                           {!u.is_active && <span className="text-[11px] font-bold text-danger">заблокирован</span>}
                         </p>
@@ -280,7 +280,7 @@ const Admin = () => {
                         />
                       </label>
                       {editable && (
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5 max-w-full">
                           {isOwner && (
                             <select
                               value={u.role}
@@ -292,7 +292,7 @@ const Admin = () => {
                               <option value="admin">Администратор</option>
                             </select>
                           )}
-                          <Button variant="soft" className="h-9 px-3" onClick={() => revoke(u)} title="Завершить сеансы">
+                          <Button variant="soft" className="h-9 px-3" onClick={() => revoke(u)} title="Завершить сеансы" aria-label="Завершить сеансы">
                             <Icon name="logout" className="w-4 h-4" />
                           </Button>
                           <Button variant={u.is_active ? 'danger' : 'soft'} className="h-9 px-3" onClick={() => updateUser(u, { is_active: !u.is_active })}>

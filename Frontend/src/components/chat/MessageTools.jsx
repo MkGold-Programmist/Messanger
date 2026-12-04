@@ -86,7 +86,7 @@ export const QuoteModal = ({ message, onClose, onQuote }) => {
         onKeyUp={read}
         onTouchEnd={() => setTimeout(read, 50)}
         rows={Math.min(12, Math.max(4, text.split('\n').length + 1))}
-        className="w-full rounded-xl bg-hover px-3 py-2 text-[14px] leading-relaxed outline-none resize-none selection:bg-accent/30"
+        className="w-full rounded-xl bg-hover px-3 py-2 text-[14px] leading-relaxed outline-none focus:ring-2 focus:ring-accent/30 resize-none selection:bg-accent/30"
       />
       {sel && (
         <blockquote className="mt-3 border-l-[3px] border-accent pl-3 text-[13.5px] text-muted line-clamp-4 whitespace-pre-wrap">«{sel.slice(0, 600)}»</blockquote>
@@ -258,7 +258,7 @@ export const AiModal = ({ open, chat, onClose, onInsert, toast }) => {
                 onKeyDown={(e) => e.key === 'Enter' && !busy && doDraft()}
                 maxLength={500}
                 placeholder="Например: вежливо согласиться и предложить пятницу"
-                className="flex-1 h-10 px-3 rounded-xl bg-hover outline-none text-[14px]"
+                className="flex-1 h-10 px-3 rounded-xl bg-hover outline-none focus:ring-2 focus:ring-accent/30 text-[14px]"
               />
               <Button loading={busy} onClick={doDraft}>Написать</Button>
             </div>
@@ -266,7 +266,7 @@ export const AiModal = ({ open, chat, onClose, onInsert, toast }) => {
               <AiWaiting />
             ) : draft ? (
               <>
-                <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={6} className="w-full rounded-xl bg-hover px-3 py-2 text-[14px] leading-relaxed outline-none resize-y" />
+                <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={6} className="w-full rounded-xl bg-hover px-3 py-2 text-[14px] leading-relaxed outline-none focus:ring-2 focus:ring-accent/30 resize-y" />
                 <div className="flex justify-end gap-2 mt-2">
                   <Button variant="ghost" onClick={doDraft} disabled={busy}>Ещё вариант</Button>
                   <Button onClick={() => { onInsert(draft); onClose() }}>Вставить в поле ввода</Button>
