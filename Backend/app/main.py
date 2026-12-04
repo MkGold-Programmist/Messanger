@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 
 from .config import settings
 from . import realtime  # noqa: F401  регистрирует события мгновенного пробуждения
-from .routers import admin, auth, calendar, chats, crm, files, media, messages, push, tasks, timeman, users
+from .routers import admin, ai, auth, bots, calendar, calls, chats, crm, extras, files, media, messages, push, social, tasks, timeman, users
 
 app = FastAPI(
     title="Bastion Messenger API",
@@ -87,5 +87,5 @@ def health():
     }
 
 
-for module in (auth, users, chats, messages, files, media, push, admin, tasks, crm, calendar, timeman):
+for module in (auth, users, chats, messages, files, media, push, admin, tasks, crm, calendar, timeman, extras, social, bots, calls, ai):
     app.include_router(module.router)

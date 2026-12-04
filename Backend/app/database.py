@@ -58,7 +58,7 @@ def init_db() -> None:
     global _initialized
     if _initialized:
         return
-    from . import models, models_work  # noqa: F401  регистрируем модели
+    from . import models, models_extra, models_work  # noqa: F401  регистрируем модели
 
     # Быстрый старт: схема описывается отпечатком (таблицы + колонки). Если в базе
     # записан тот же отпечаток, пропускаем create_all и инспекцию — это одна

@@ -8,6 +8,7 @@ import SessionsList from '../components/layout/SessionsList'
 import TwoFactor from '../components/layout/TwoFactor'
 import { useApp } from '../context/AppContext'
 import { Avatar, Button, Field, inputClass, Toggle } from '../components/ui/kit'
+import { BirthdaySettings, DigestSettings, QuickReplies } from '../components/social/SettingsExtras'
 import Icon from '../components/ui/Icon'
 
 const THEMES = [
@@ -269,6 +270,18 @@ const Settings = () => {
 
         <Section title="Рабочее время" description="Вне рабочего времени уведомления приходят только о срочном, @упоминаниях и адресованных вам визах. Коллеги увидят, когда вы снова на связи.">
           <WorkHours user={user} save={save} />
+        </Section>
+
+        <Section title="Праздники" description="Дни рождения и годовщины работы видны коллегам в ленте и утренней сводке — команда сможет поздравить.">
+          <BirthdaySettings save={save} />
+        </Section>
+
+        <Section title="Утренняя сводка">
+          <DigestSettings save={save} />
+        </Section>
+
+        <Section title="Быстрые ответы" description="Шаблоны для частых сообщений: реквизиты, адрес, ответы клиентам.">
+          <QuickReplies />
         </Section>
 
         <Section title="Приватность и уведомления">

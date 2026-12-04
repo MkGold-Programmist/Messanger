@@ -7,6 +7,7 @@ import { useChats } from '../../context/ChatsContext'
 import { Avatar, Button, Field, IconButton, inputClass, Modal, RoleTag, Toggle } from '../ui/kit'
 import Icon from '../ui/Icon'
 import UserPicker from './UserPicker'
+import BotsModal from './BotsModal'
 import { SecretFingerprint, useStartSecretChat } from './SecretChat'
 
 const Row = ({ icon, label, children, onClick }) => {
@@ -40,6 +41,7 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
   const [picked, setPicked] = useState([])
   const [form, setForm] = useState({ title: details.title || '', description: details.description || '', avatar: details.avatar })
   const [memberMenu, setMemberMenu] = useState(null)
+  const [botsOpen, setBotsOpen] = useState(false)
   const fileRef = useRef(null)
 
   const isChannel = chat.type === 'channel'
@@ -205,6 +207,11 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
               </select>
             </Row>
           )}
+          {isGroup && (isAdmin || isCompanyAdmin) && (
+            <Row icon="bot" onClick={() => setBotsOpen(true)} label={<><span className="block">Боты и вебхуки</span><span className="block text-xs text-muted">уведомления из CI, CRM, мониторинга</span></>}>
+              <Icon name="chevron" className="w-4 h-4 text-faint" />
+            </Row>
+          )}
           {chat.type === 'group' && isAdmin && (
             <Row icon="shield" label={<><span className="block">Пишут только админы</span><span className="block text-xs text-muted">режим объявлений</span></>}>
               <Toggle checked={details.only_admins_post} onChange={(v) => run(() => api.patch(`/api/chats/${chat.id}`, { only_admins_post: v }))} />
@@ -368,6 +375,7 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
       >
         <UserPicker selected={picked} exclude={details.members.map((m) => m.id)} onToggle={(u) => setPicked((p) => (p.includes(u.id) ? p.filter((x) => x !== u.id) : [...p, u.id]))} />
       </Modal>
+      {botsOpen && <BotsModal chat={chat} onClose={() => setBotsOpen(false)} />}
     </aside>
   )
 }

@@ -3,6 +3,7 @@ import { api } from '../lib/api'
 import { dayLabel, fileSize, lastSeen, timeHM } from '../lib/format'
 import { useApp } from '../context/AppContext'
 import { Avatar, Button, inputClass, RoleTag, Spinner, Toggle } from '../components/ui/kit'
+import { AssistantSettings, StickerPacks } from '../components/social/AdminExtras'
 import Icon from '../components/ui/Icon'
 
 const ACTIONS = {
@@ -15,6 +16,17 @@ const ACTIONS = {
   'user.email_changed': ['Смена email', 'edit'],
   'workspace.create': ['Создание компании', 'shield'],
   'workspace.updated': ['Изменены настройки безопасности', 'settings'],
+  'ai.summary': ['ИИ: пересказ чата', 'sparkle'],
+  'ai.tasks': ['ИИ: задачи из переписки', 'sparkle'],
+  'ai.translate': ['ИИ: перевод', 'globe'],
+  'ai.draft': ['ИИ: черновик ответа', 'sparkle'],
+  'bot.created': ['Создан бот / вебхук', 'bot'],
+  'bot.updated': ['Изменён бот', 'bot'],
+  'bot.rotated': ['Перевыпущен токен бота', 'key'],
+  'bot.deleted': ['Удалён бот', 'bot'],
+  'stickers.pack_created': ['Создан набор стикеров', 'sticker'],
+  'stickers.pack_deleted': ['Удалён набор стикеров', 'sticker'],
+  'gif.imported': ['GIF из поиска', 'image'],
   'workspace.invite_rotated': ['Выпущен новый код приглашения', 'refresh'],
   'admin.user_updated': ['Администратор изменил сотрудника', 'user'],
   'admin.sessions_revoked': ['Принудительный выход сотрудника', 'logout'],
@@ -82,8 +94,10 @@ const Admin = () => {
     try {
       setWorkspace(await api.patch('/api/admin/workspace', patch))
       toast(msg)
+      return true
     } catch (e) {
       toast(e.message, 'error')
+      return false
     }
   }
 
@@ -234,6 +248,11 @@ const Admin = () => {
               </section>
             </div>
 
+            <div className="grid lg:grid-cols-2 gap-6 mb-6">
+              <AssistantSettings updateWs={updateWs} />
+              <StickerPacks />
+            </div>
+
             <section className="bg-panel border border-line rounded-2xl mb-6 overflow-hidden">
               <h2 className="font-bold px-5 pt-5 pb-3">Сотрудники · {users.length}</h2>
               <ul className="divide-y divide-line">
@@ -249,6 +268,17 @@ const Admin = () => {
                         </p>
                         <p className="text-[13px] text-muted truncate">@{u.username} · {u.email} · {lastSeen({ ...u, online: u.online, last_seen_hidden: false })}</p>
                       </div>
+                      <label className="flex items-center gap-1.5 text-[12px] text-muted" title="Дата приёма на работу — для годовщин в ленте">
+                        в компании с
+                        <input
+                          type="date"
+                          defaultValue={u.hired_at || ''}
+                          max={new Date().toISOString().slice(0, 10)}
+                          onBlur={(e) => e.target.value !== (u.hired_at || '') && updateUser(u, { hired_at: e.target.value })}
+                          className="h-8 px-2 rounded-lg bg-raised border border-line text-[13px] outline-none"
+                          aria-label={`Дата приёма: ${u.display_name}`}
+                        />
+                      </label>
                       {editable && (
                         <div className="flex items-center gap-1.5">
                           {isOwner && (

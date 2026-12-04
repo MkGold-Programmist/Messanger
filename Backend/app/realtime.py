@@ -80,6 +80,7 @@ def _parse(payload: str) -> tuple[set[str], set[str]]:
 
 def _collect(session: Session) -> tuple[set[str], set[str]]:
     from .models import Chat, ChatMember, Message
+    from .models_extra import Call, CallSignal
 
     chats: set[str] = session.info.setdefault("rt_chats", set())
     users: set[str] = session.info.setdefault("rt_users", set())
@@ -92,6 +93,10 @@ def _collect(session: Session) -> tuple[set[str], set[str]]:
                 users.add(obj.user_id)  # человек вступил/вышел — его список чатов изменился
         elif isinstance(obj, Chat):
             chats.add(obj.id)
+        elif isinstance(obj, Call):
+            users.update((obj.caller_id, obj.callee_id))  # звонок начался/ответили/завершён
+        elif isinstance(obj, CallSignal):
+            users.add(obj.to_user)
     return chats, users
 
 

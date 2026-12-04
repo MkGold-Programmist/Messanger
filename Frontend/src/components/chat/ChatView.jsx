@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
 import { dayLabel, isSameDay, lastSeen, membersLabel, plural, scheduleLabel, timeHM, ttlShort } from '../../lib/format'
 import { useApp } from '../../context/AppContext'
@@ -17,6 +17,10 @@ import TaskForm from '../work/TaskForm'
 import { decryptFor, encryptFor, isCipher, secretState } from '../../lib/e2e'
 import { MAX_UPLOAD_MB, uploadFile } from '../../lib/files'
 import { getCachedChat, rememberChat } from '../../lib/chatCache'
+import { stickerFromCache } from '../../lib/stickers'
+import { AI_LANGS, setGifs } from '../../lib/extras'
+import { startCall } from '../../lib/calls'
+import { AiModal, HistoryModal, LangPicker, QuoteModal } from './MessageTools'
 
 const SECRET_HINT = {
   waiting: 'Ждём, пока собеседник откроет секретный чат на своём устройстве',
@@ -32,6 +36,15 @@ const mergeMessages = (list, incoming) => {
   return [...map.values()].sort((a, b) => (typeof a.id === 'string' ? Infinity : a.id) - (typeof b.id === 'string' ? Infinity : b.id))
 }
 
+// Превью ответа в оптимистичном сообщении — как его потом пришлёт сервер.
+const replyPreview = (r) => ({
+  id: r.id,
+  sender_name: r.sender?.display_name,
+  text: r.kind === 'sticker' ? 'Стикер' : r.text || r.file?.name,
+  quote: r._quote || null,
+  ...(r._fromChat ? { chat_id: r.chat_id, chat_title: r._fromChat } : {}),
+})
+
 const TypingDots = () => (
   <span className="inline-flex gap-0.5 mr-1 align-middle">
     <span className="typing-dot w-1 h-1 rounded-full bg-current" />
@@ -42,8 +55,9 @@ const TypingDots = () => (
 
 const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const { user, workspace, toast } = useApp()
-  const { chats, patchChat, refresh: refreshChats, attachChat, detachChat, refreshPending } = useChats()
+  const { chats, patchChat, upsertChat, refresh: refreshChats, attachChat, detachChat, refreshPending } = useChats()
   const navigate = useNavigate()
+  const location = useLocation()
   const summary = chats.find((c) => c.id === chatId)
 
   const [details, setDetails] = useState(null)
@@ -74,6 +88,12 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const [threadOf, setThreadOf] = useState(null)
   const [selected, setSelected] = useState(null) // null — обычный режим, Set — выбор сообщений
   const [slowLocal, setSlowLocal] = useState(0)
+  const [historyFor, setHistoryFor] = useState(null)
+  const [quoting, setQuoting] = useState(null)
+  const [langFor, setLangFor] = useState(null)
+  const [translations, setTranslations] = useState({})
+  const [aiOpen, setAiOpen] = useState(false)
+  const [insert, setInsert] = useState(null)
 
   const scrollRef = useRef(null)
   const syncRef = useRef(null)
@@ -180,6 +200,15 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatId])
+
+  // «Ответить лично»: пришли из группы с сообщением, на которое отвечаем.
+  const privateReply = location.state?.privateReply
+  useEffect(() => {
+    if (loading || !privateReply) return
+    setEditing(null)
+    setReplyTo(privateReply)
+    navigate(location.pathname + location.search, { replace: true, state: null })
+  }, [loading, privateReply, navigate, location.pathname, location.search])
 
   // Держим кэш чата актуальным (последние 150 сообщений).
   useEffect(() => {
@@ -412,6 +441,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           text,
           file_id: fileId,
           reply_to_id: replyTo?.id,
+          quote: replyTo?._quote,
           is_confidential: confidential,
           request_kind: visa?.kind,
           request_deadline: visa?.deadline ? visa.deadline.toISOString() : undefined,
@@ -438,7 +468,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       sender: { id: user.id, display_name: user.display_name, avatar: user.avatar },
       text: plainText || null,
       file: file ? { name: file.name, size: file.size, mime: 'application/x-uploading', url: '' } : null,
-      reply_to: replyTo ? { id: replyTo.id, sender_name: replyTo.sender?.display_name, text: replyTo.text || replyTo.file?.name } : null,
+      reply_to: replyTo ? replyPreview(replyTo) : null,
       is_confidential: confidential,
       urgent,
       silent,
@@ -460,6 +490,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         text,
         file_id: fileId,
         reply_to_id: reply?.id,
+        quote: reply?._quote,
         is_confidential: confidential,
         request_kind: visa?.kind,
         request_deadline: visa?.deadline ? visa.deadline.toISOString() : undefined,
@@ -483,6 +514,45 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       toast(e.message, 'error')
     }
   }
+
+  // Стикер или GIF — отправляются сразу, без поля ввода.
+  const sendQuick = async (payload, optimisticExtra) => {
+    const tempId = `tmp-${Date.now()}`
+    const reply = replyTo
+    setReplyTo(null)
+    stickRef.current = true
+    setMessages((list) => [
+      ...list,
+      {
+        id: tempId,
+        chat_id: chatId,
+        kind: 'text',
+        pending: true,
+        sender: { id: user.id, display_name: user.display_name, avatar: user.avatar },
+        text: null,
+        file: null,
+        reply_to: reply ? replyPreview(reply) : null,
+        created_at: new Date().toISOString(),
+        reactions: [],
+        ...optimisticExtra,
+      },
+    ])
+    try {
+      const saved = await api.post(`/api/chats/${chatId}/messages`, { ...payload, reply_to_id: reply?.id, quote: reply?._quote })
+      if (slowMode) setSlowLocal(Date.now() + chat.slow_mode_seconds * 1000)
+      setMessages((list) => mergeMessages(list.filter((m) => m.id !== tempId), [saved]))
+      readRef.current = Math.max(readRef.current, saved.id)
+      patchChat(chatId, {
+        last_message: { id: saved.id, text: saved.kind === 'sticker' ? 'Стикер' : 'GIF', sender_id: user.id, created_at: saved.created_at, is_read: false, kind: saved.kind },
+        last_activity_at: saved.created_at,
+      })
+    } catch (e) {
+      setMessages((list) => list.filter((m) => m.id !== tempId))
+      toast(e.message, 'error')
+    }
+  }
+  const sendSticker = (ref) => sendQuick({ sticker: ref }, { kind: 'sticker', sticker: ref, file: stickerFromCache(ref)?.file || null })
+  const sendGif = (file) => sendQuick({ file_id: file.id }, { file })
 
   const decide = useCallback(async (msg, decision, comment) => {
     try {
@@ -570,8 +640,108 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
 
   const openContext = useCallback((msg, point) => {
     if (msg.deleted || typeof msg.id !== 'number') return
-    setMenu({ msg, ...point })
+    // Выделенный в сообщении текст — готовая цитата.
+    let selection = ''
+    const sel = window.getSelection?.()
+    const el = document.getElementById(`m-${msg.id}`)
+    if (sel && !sel.isCollapsed && el?.contains(sel.anchorNode) && el.contains(sel.focusNode)) selection = sel.toString().trim().slice(0, 600)
+    setMenu({ msg, selection, ...point })
   }, [setMenu])
+
+  // ----- новые действия меню -----
+  const quoteReply = (msg, text) => {
+    setEditing(null)
+    setQuoting(null)
+    setReplyTo({ ...msg, _quote: text })
+  }
+  const replyPrivately = async (msg) => {
+    try {
+      const dm = await api.post('/api/chats/direct', { user_id: msg.sender.id })
+      upsertChat(dm)
+      navigate(`/c/${dm.id}`, { state: { privateReply: { ...msg, _fromChat: chat.title } } })
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+  const saveToFavorites = async (msg) => {
+    try {
+      await api.post(`/api/messages/${msg.id}/save`)
+      toast('Сохранено в «Избранное»')
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+  const copyLink = (msg) =>
+    navigator.clipboard?.writeText(`${window.location.origin}/c/${chatId}?m=${msg.id}`).then(() => toast('Ссылка на сообщение скопирована — откроется у участников чата'))
+  const meetingFrom = (msg) => {
+    const others = chat.type === 'direct' ? (chat.peer ? [chat.peer] : []) : (details?.members || []).filter((m) => m.id !== user.id).slice(0, 30)
+    const text = msg.text || msg.file?.name || ''
+    navigate('/calendar', {
+      state: {
+        eventDraft: {
+          title: text.split('\n')[0].slice(0, 120) || `Встреча: ${chat.title}`,
+          description: `${msg.sender?.display_name || ''} в «${chat.title}»:\n${text}`.slice(0, 4000),
+          people: others,
+        },
+      },
+    })
+  }
+  const markUnread = async (msg) => {
+    try {
+      await api.post(`/api/chats/${chatId}/unread`, { message_id: msg.id })
+      const count = messages.filter((m) => typeof m.id === 'number' && m.id >= msg.id && m.sender && m.sender.id !== user.id && !m.deleted).length
+      patchChat(chatId, { unread_count: Math.max(1, count), last_read_id: msg.id - 1 })
+      navigate('/')
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+  const saveGif = async (msg) => {
+    try {
+      const r = await api.post('/api/gifs', { file_id: msg.file.id })
+      setGifs(r.items)
+      toast('GIF сохранён — он в панели стикеров, вкладка GIF')
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+  const favSticker = async (msg) => {
+    try {
+      const r = await api.post('/api/stickers/favorites', { ref: msg.sticker })
+      toast(r.favorite ? 'Стикер добавлен в избранные' : 'Стикер убран из избранных')
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+  const translate = async (msg, lang) => {
+    setLangFor(null)
+    try {
+      localStorage.setItem('bastion.translate.lang', lang)
+    } catch { /* приватный режим */ }
+    const label = AI_LANGS.find(([c]) => c === lang)?.[1] || lang
+    setTranslations((t) => ({ ...t, [msg.id]: { loading: true, label } }))
+    try {
+      const r = await api.post('/api/ai/translate', { message_id: msg.id, lang })
+      setTranslations((t) => ({ ...t, [msg.id]: { text: r.text, label } }))
+    } catch (e) {
+      setTranslations((t) => ({ ...t, [msg.id]: { error: e.message, label } }))
+    }
+  }
+  const closeTranslation = useCallback((msg) => setTranslations((t) => {
+    const next = { ...t }
+    delete next[msg.id]
+    return next
+  }), [])
+  const openForeign = useCallback((reply) => navigate(`/c/${reply.chat_id}?m=${reply.id}`), [navigate])
+  const call = async (video) => {
+    try {
+      await startCall(chatId, video)
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+
+  const openHistory = useCallback((msg) => setHistoryFor(msg.id), [])
 
   const openThread = useCallback((msg) => {
     setInfoOpen(false)
@@ -625,28 +795,43 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     return () => window.removeEventListener('keydown', onKey)
   }, [selected])
 
-  const menuActions = (msg) => {
+  const menuActions = (msg, selection) => {
     const mine = msg.sender?.id === user.id
     const isModerator = !isGroup || ['owner', 'admin'].includes(chat?.my_role)
+    const open = !msg.is_confidential && !isSecret
+    const canRead = !(msg.is_confidential && !mine)
     const list = []
     if (chat?.can_post) list.push({ label: 'Ответить', icon: 'reply', run: () => { setEditing(null); setReplyTo(msg) } })
+    if (isGroup && !mine && msg.sender && msg.sender.id !== user.id && open && !msg.bot_name)
+      list.push({ label: 'Ответить лично', icon: 'user', run: () => replyPrivately(msg) })
+    if (chat?.can_post && msg.text && open && msg.kind !== 'poll')
+      list.push({ label: selection ? 'Цитировать выделенное' : 'Цитировать фрагмент', icon: 'quote', run: () => (selection ? quoteReply(msg, selection) : setQuoting(msg)) })
     if (chat?.type === 'group') list.push({ label: msg.reply_count ? 'Открыть обсуждение' : 'Обсудить в ветке', icon: 'chat', run: () => openThread(msg) })
-    if (msg.text && (!secure || mine) && !(msg.is_confidential && !mine))
+    if (msg.text && (!secure || mine) && canRead)
       list.push({ label: 'Копировать текст', icon: 'copy', run: () => navigator.clipboard?.writeText(msg.text).then(() => toast('Текст скопирован')) })
-    if (mine && msg.text && !msg.forwarded_from) list.push({ label: 'Изменить', icon: 'edit', run: () => { setReplyTo(null); setEditing(msg) } })
-    if (!msg.is_confidential && !isSecret) list.push({ label: 'Переслать', icon: 'forward', run: () => setForwarding(msg) })
-    if (!msg.is_confidential && !isSecret && msg.kind !== 'poll') list.push({ label: 'Напомнить', icon: 'bell', run: () => setReminding(msg) })
-    if (!msg.is_confidential && !isSecret && (msg.text || msg.file)) list.push({ label: 'Создать задачу', icon: 'tasks', run: () => setTaskFrom(msg) })
+    if (!isSecret) list.push({ label: 'Ссылка на сообщение', icon: 'link', run: () => copyLink(msg) })
+    if (mine && msg.text && !msg.forwarded_from && msg.kind !== 'sticker') list.push({ label: 'Изменить', icon: 'edit', run: () => { setReplyTo(null); setEditing(msg) } })
+    if (open) list.push({ label: 'Переслать', icon: 'forward', run: () => setForwarding(msg) })
+    if (open && !chat?.is_saved) list.push({ label: 'В Избранное', icon: 'bookmark', run: () => saveToFavorites(msg) })
+    if (workspace?.ai_enabled && msg.text && open && msg.kind !== 'sticker') list.push({ label: 'Перевести', icon: 'globe', run: () => setLangFor(msg) })
+    if (open && msg.kind !== 'poll') list.push({ label: 'Напомнить', icon: 'bell', run: () => setReminding(msg) })
+    if (open && (msg.text || msg.file)) list.push({ label: 'Создать задачу', icon: 'tasks', run: () => setTaskFrom(msg) })
+    if (open && (msg.text || msg.file) && !chat?.is_saved) list.push({ label: 'Создать встречу', icon: 'calendar', run: () => meetingFrom(msg) })
+    if (open && msg.file?.id && (msg.file.mime === 'image/gif' || (/^video\/(mp4|webm)$/.test(msg.file.mime) && msg.file.size <= 8 * 1024 * 1024)) && msg.kind !== 'sticker')
+      list.push({ label: 'Сохранить GIF', icon: 'image', run: () => saveGif(msg) })
+    if (msg.kind === 'sticker' && msg.sticker) list.push({ label: 'Стикер в избранные', icon: 'sticker', run: () => favSticker(msg) })
     if (isModerator)
       list.push(
         details?.pinned?.id === msg.id
           ? { label: 'Открепить', icon: 'pin', run: () => pin(null) }
           : { label: 'Закрепить', icon: 'pin', run: () => pin(msg) },
       )
+    if (msg.edited_at && !isSecret) list.push({ label: 'История правок', icon: 'history', run: () => setHistoryFor(msg.id) })
     if (mine && (isGroup || msg.is_confidential)) list.push({ label: 'Кто прочитал', icon: 'eye', run: () => setViewsFor(msg.id) })
+    if (!mine && !chat?.is_saved) list.push({ label: 'Отметить непрочитанным', icon: 'eyeOff', run: () => markUnread(msg) })
+    if (!isSecret) list.push({ label: 'Выбрать', icon: 'check', run: () => setSelected(new Set([msg.id])) })
     if (mine || (isGroup && ['owner', 'admin'].includes(chat?.my_role)) || ['owner', 'admin'].includes(user.role))
       list.push({ label: 'Удалить', icon: 'trash', danger: true, run: () => remove(msg) })
-    if (!isSecret) list.push({ label: 'Выбрать', icon: 'check', run: () => setSelected(new Set([msg.id])) })
     return list
   }
 
@@ -727,6 +912,13 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
               <span className="block text-[13px] text-muted truncate">{subtitle}</span>
             </span>
           </button>
+          {chat.type === 'direct' && !chat.is_saved && chat.peer && (
+            <>
+              <IconButton icon="phone" label="Аудиозвонок" onClick={() => call(false)} />
+              <IconButton icon="video" label="Видеозвонок" onClick={() => call(true)} className="hidden sm:grid" />
+            </>
+          )}
+          {workspace?.ai_enabled && !isSecret && <IconButton icon="sparkle" label="ИИ-помощник" onClick={() => setAiOpen(true)} className="text-accent-ink" />}
           <IconButton icon="search" label="Поиск в чате" onClick={() => setSearchOpen(true)} />
           <IconButton icon="info" label="Информация о чате" active={infoOpen} onClick={() => { setThreadOf(null); setInfoOpen((v) => !v) }} />
         </header>
@@ -799,6 +991,10 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
                       onReply={setReplyTo}
                       onDecide={decide}
                       onOpenThread={chat.type === 'group' ? openThread : undefined}
+                      onHistory={isSecret ? undefined : openHistory}
+                      translation={translations[m.id]}
+                      onCloseTranslation={closeTranslation}
+                      onOpenForeign={openForeign}
                       selectMode={!!selected}
                       selected={!!selected?.has(m.id)}
                       onSelect={toggleSelect}
@@ -848,6 +1044,11 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           editing={editing}
           onCancel={() => { setReplyTo(null); setEditing(null) }}
           onSend={send}
+          onSticker={isSecret ? undefined : sendSticker}
+          onGif={isSecret ? undefined : sendGif}
+          serverDraft={summary?.draft}
+          serverDraftAt={summary?.draft_at}
+          insert={insert}
           onEdit={saveEdit}
           onTyping={() => api.post(`/api/chats/${chatId}/typing`).catch(() => {})}
           attachFile={attachFile}
@@ -915,8 +1116,12 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         />
       )}
 
-      {menu && <ContextMenu state={menu} actions={menuActions(menu.msg)} onReact={(e) => react(menu.msg, e)} onClose={() => setMenu(null)} />}
+      {menu && <ContextMenu state={menu} actions={menuActions(menu.msg, menu.selection)} onReact={(e) => react(menu.msg, e)} onClose={() => setMenu(null)} />}
       <ViewsModal messageId={viewsFor} onClose={() => setViewsFor(null)} />
+      <HistoryModal messageId={historyFor} onClose={() => setHistoryFor(null)} />
+      <QuoteModal message={quoting} onClose={() => setQuoting(null)} onQuote={quoteReply} />
+      <LangPicker open={!!langFor} onClose={() => setLangFor(null)} onPick={(lang) => translate(langFor, lang)} />
+      {aiOpen && <AiModal open chat={chat} onClose={() => setAiOpen(false)} toast={toast} onInsert={(text) => setInsert({ text, n: Date.now() })} />}
       <ForwardModal
         message={forwarding}
         onClose={() => setForwarding(null)}

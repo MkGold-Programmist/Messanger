@@ -841,5 +841,247 @@ def test_timeman_and_absences():
     assert client.delete(f"/api/absences/{rows[0]['id']}", headers=auth("bob")).status_code == 204
 
 
+def _group(title: str, *members: str) -> str:
+    r = client.post("/api/chats/group", json={"title": title, "member_ids": [STATE[m]["id"] for m in members]}, headers=auth("alice"))
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def _send(name: str, chat_id: str, **body):
+    return client.post(f"/api/chats/{chat_id}/messages", json=body, headers=auth(name))
+
+
+def _cool_down() -> None:
+    """Антиспам считает сообщения за 10 секунд — сдвигаем прошлые сообщения в прошлое."""
+    with SessionLocal() as db:
+        for m in db.query(Message).filter(Message.created_at > utcnow() - timedelta(seconds=15)):
+            m.created_at = m.created_at - timedelta(minutes=1)
+        db.commit()
+
+
+def test_message_menu_features():
+    _relogin("bob")
+    _cool_down()
+    gid = _group("Меню сообщений", "bob")
+    m = _send("bob", gid, text="Отчёт будет к пятнице, цифры в таблице").json()
+    # Цитата фрагмента
+    q = _send("alice", gid, text="А точнее?", reply_to_id=m["id"], quote="к пятнице").json()
+    assert "reply_to" in q, q
+    assert q["reply_to"]["quote"] == "к пятнице" and q["reply_to"]["text"].startswith("Отчёт")
+    # Ответить лично: ответ в личном чате на сообщение из группы
+    dm = client.post("/api/chats/direct", json={"user_id": STATE["bob"]["id"]}, headers=auth("alice")).json()
+    p = _send("alice", dm["id"], text="Лично: успеешь?", reply_to_id=m["id"]).json()
+    assert p["reply_to"]["chat_id"] == gid and p["reply_to"]["chat_title"] == "Меню сообщений"
+    # carol не в группе: личный ответ ей на сообщение из группы запрещён
+    dm_c = client.post("/api/chats/direct", json={"user_id": STATE["carol"]["id"]}, headers=auth("alice")).json()
+    assert _send("alice", dm_c["id"], text="x", reply_to_id=m["id"]).status_code == 400
+    # История правок
+    assert client.patch(f"/api/messages/{m['id']}", json={"text": "Отчёт будет в четверг"}, headers=auth("bob")).status_code == 200
+    client.patch(f"/api/messages/{m['id']}", json={"text": "Отчёт будет в среду"}, headers=auth("bob"))
+    h = client.get(f"/api/messages/{m['id']}/history", headers=auth("alice")).json()
+    assert [v["text"] for v in h["versions"]] == ["Отчёт будет к пятнице, цифры в таблице", "Отчёт будет в четверг", "Отчёт будет в среду"]
+    assert h["versions"][-1]["current"] is True
+    # В «Избранное»
+    sv = client.post(f"/api/messages/{m['id']}/save", headers=auth("alice"))
+    assert sv.status_code == 201, sv.text
+    saved_msgs = client.get(f"/api/chats/{sv.json()['chat_id']}/messages", headers=auth("alice")).json()
+    items = saved_msgs if isinstance(saved_msgs, list) else saved_msgs.get("messages", saved_msgs)
+    assert any(x["ref"] and x["ref"]["message_id"] == m["id"] for x in items)
+    # Отметить непрочитанным
+    client.post(f"/api/chats/{gid}/read", json={"message_id": q["id"]}, headers=auth("bob"))
+    r = client.post(f"/api/chats/{gid}/unread", json={"message_id": m["id"]}, headers=auth("bob")).json()
+    assert r["last_read_id"] == m["id"] - 1
+    chat = next(c for c in client.get("/api/chats", headers=auth("bob")).json() if c["id"] == gid)
+    assert chat["unread_count"] >= 1
+    # Черновик синхронизируется
+    assert client.put(f"/api/chats/{gid}/draft", json={"text": "  набираю ответ  "}, headers=auth("bob")).status_code == 200
+    chat = next(c for c in client.get("/api/chats", headers=auth("bob")).json() if c["id"] == gid)
+    assert chat["draft"] == "набираю ответ"
+    client.put(f"/api/chats/{gid}/draft", json={"text": ""}, headers=auth("bob"))
+    chat = next(c for c in client.get("/api/chats", headers=auth("bob")).json() if c["id"] == gid)
+    assert chat["draft"] is None
+    STATE["menu_group"] = gid
+
+
+def test_stickers_gifs_quick_replies():
+    _cool_down()
+    gid = STATE["menu_group"]
+    st = _send("bob", gid, sticker="bastion/thumbs").json()
+    assert st["kind"] == "sticker" and st["sticker"] == "bastion/thumbs"
+    assert _send("bob", gid, sticker="../evil").status_code == 422
+    # Корпоративный набор: создаёт админ
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 100
+    assert client.post("/api/stickers/packs", json={"title": "Наши"}, headers=auth("bob")).status_code == 403
+    pack = client.post("/api/stickers/packs", json={"title": "Наши"}, headers=auth("alice")).json()
+    f = client.post("/api/files", files={"file": ("cat.png", png, "image/png")}, headers=auth("alice")).json()
+    s = client.post(f"/api/stickers/packs/{pack['id']}/stickers", json={"file_id": f["id"], "emoji": "😺"}, headers=auth("alice"))
+    assert s.status_code == 201, s.text
+    ref = s.json()["ref"]
+    lst = client.get("/api/stickers", headers=auth("bob")).json()
+    assert lst["packs"][0]["stickers"][0]["ref"] == ref
+    sent = _send("bob", gid, sticker=ref).json()  # файл стикера чужой, но отправить можно
+    assert sent["file"]["id"] == f["id"]
+    assert client.post("/api/stickers/favorites", json={"ref": ref}, headers=auth("bob")).json()["favorite"] is True
+    assert client.get("/api/stickers", headers=auth("bob")).json()["favorites"] == [ref]
+    # GIF: сохранить чужой GIF из чата и отправить его
+    gif = client.post("/api/files", files={"file": ("fun.gif", b"GIF89a" + b"0" * 50, "image/gif")}, headers=auth("alice")).json()
+    _send("alice", gid, file_id=gif["id"])
+    assert _send("bob", gid, file_id=gif["id"]).status_code == 400  # ещё не в коллекции
+    assert client.post("/api/gifs", json={"file_id": gif["id"]}, headers=auth("bob")).status_code == 201
+    assert _send("bob", gid, file_id=gif["id"]).status_code == 201
+    assert client.post("/api/gifs", json={"file_id": gif["id"]}, headers=auth("carol")).status_code == 404  # carol не видит файл
+    assert client.get("/api/gifs/search?q=cat", headers=auth("bob")).status_code == 403  # поиск выключен
+    # Быстрые ответы
+    r = client.post("/api/quick-replies", json={"shortcut": "спасибо", "text": "Спасибо, принято!"}, headers=auth("bob"))
+    assert r.status_code == 201, r.text
+    assert client.post("/api/quick-replies", json={"shortcut": "спасибо", "text": "x"}, headers=auth("bob")).status_code == 409
+    assert client.post("/api/quick-replies", json={"shortcut": "адрес", "text": "Офис", "company": True}, headers=auth("bob")).status_code == 403
+    assert client.post("/api/quick-replies", json={"shortcut": "адрес", "text": "Офис: ул. Ленина, 1", "company": True}, headers=auth("alice")).status_code == 201
+    mine = client.get("/api/quick-replies", headers=auth("bob")).json()
+    assert {q["shortcut"] for q in mine} == {"спасибо", "адрес"}
+    assert next(q for q in mine if q["shortcut"] == "адрес")["can_edit"] is False
+
+
+def test_feed_wiki_celebrations_digest_search():
+    p = client.post("/api/feed", json={"text": "Запустили новый сайт!"}, headers=auth("bob")).json()
+    assert client.post("/api/feed", json={"text": "Всем важное", "kind": "announce"}, headers=auth("bob")).status_code == 403
+    ann = client.post("/api/feed", json={"text": "Пятница — короткий день", "kind": "announce"}, headers=auth("alice")).json()
+    assert ann["pinned"] is True
+    t = client.post("/api/feed", json={"text": "За помощь с релизом", "kind": "thanks", "thanks_to": [STATE["carol"]["id"]], "badge": "🚀"}, headers=auth("bob")).json()
+    assert t["thanks_to"][0]["id"] == STATE["carol"]["id"] and t["badge"] == "🚀"
+    assert client.get("/api/feed/unread", headers=auth("carol")).json()["count"] >= 3
+    liked = client.post(f"/api/feed/{p['id']}/like", headers=auth("carol")).json()
+    assert liked["likes"] == 1 and liked["liked"] is True
+    c = client.post(f"/api/feed/{p['id']}/comments", json={"text": "Красота"}, headers=auth("carol")).json()
+    assert c["comments_count"] == 1
+    feed = client.get("/api/feed", headers=auth("carol")).json()
+    assert feed["pinned"][0]["id"] == ann["id"] and feed["leaders"][0]["user"]["id"] == STATE["carol"]["id"]
+    assert client.get("/api/feed/unread", headers=auth("carol")).json()["count"] == 0
+    assert client.delete(f"/api/feed/{p['id']}", headers=auth("carol")).status_code == 403
+
+    root = client.post("/api/wiki", json={"title": "Онбординг", "body": "Добро пожаловать в компанию"}, headers=auth("alice")).json()
+    child = client.post("/api/wiki", json={"title": "VPN", "body": "Настройка VPN: шаг 1", "parent_id": root["id"]}, headers=auth("bob")).json()
+    upd = client.patch(f"/api/wiki/{child['id']}", json={"body": "Настройка VPN: шаг 1, шаг 2"}, headers=auth("carol")).json()
+    assert upd["revisions"] == 1 and upd["updated_by"]["id"] == STATE["carol"]["id"]
+    assert client.patch(f"/api/wiki/{root['id']}", json={"parent_id": child["id"]}, headers=auth("alice")).status_code == 400
+    assert client.get(f"/api/wiki/{root['id']}", headers=auth("carol")).json()["children"][0]["id"] == child["id"]
+    assert client.get(f"/api/wiki/{child['id']}/history", headers=auth("bob")).json()[0]["body"] == "Настройка VPN: шаг 1"
+
+    today = utcnow().date()
+    bday = today.replace(year=1990).isoformat() if not (today.month == 2 and today.day == 29) else "1990-02-28"
+    assert client.patch("/api/users/me", json={"birthday": bday}, headers=auth("carol")).status_code == 200
+    assert client.patch("/api/users/me", json={"birthday": "2999-01-01"}, headers=auth("carol")).status_code == 422
+    cel = client.get("/api/people/celebrations", headers=auth("bob")).json()
+    assert any(x["kind"] == "birthday" and x["user"]["id"] == STATE["carol"]["id"] and x["in_days"] == 0 for x in cel)
+
+    d = client.get("/api/digest", headers=auth("bob")).json()
+    assert d["greeting"] and any(c["user"]["id"] == STATE["carol"]["id"] for c in d["celebrations"])
+    assert d["my_celebration"] is None
+    assert client.get("/api/digest", headers=auth("carol")).json()["my_celebration"]["kind"] == "birthday"
+    client.post("/api/digest/seen", headers=auth("bob"))
+    assert client.get("/api/digest", headers=auth("bob")).json()["seen"] is True
+
+    found = client.get("/api/search/work?q=vpn", headers=auth("bob")).json()
+    assert found["wiki"][0]["id"] == child["id"]
+    assert client.get("/api/search/work?q=сайт", headers=auth("carol")).json()["posts"]
+
+
+def test_bots_and_webhooks(monkeypatch):
+    _cool_down()
+    gid = STATE["menu_group"]
+    assert client.post(f"/api/chats/{gid}/bots", json={"name": "CI"}, headers=auth("bob")).status_code == 403
+    dm = client.post("/api/chats/direct", json={"user_id": STATE["bob"]["id"]}, headers=auth("alice")).json()
+    assert client.post(f"/api/chats/{dm['id']}/bots", json={"name": "CI"}, headers=auth("alice")).status_code == 400
+    assert client.post(f"/api/chats/{gid}/bots", json={"name": "CI", "outgoing_url": "http://127.0.0.1/x"}, headers=auth("alice")).status_code == 400
+    b = client.post(f"/api/chats/{gid}/bots", json={"name": "CI"}, headers=auth("alice")).json()
+    assert b["token"] and b["hook_path"].endswith(b["token"])
+    r = client.post(b["hook_path"], json={"text": "✅ Сборка #42 прошла"})
+    assert r.status_code == 201, r.text
+    msgs = client.get(f"/api/chats/{gid}/messages", headers=auth("bob")).json()
+    items = msgs if isinstance(msgs, list) else msgs.get("messages", msgs)
+    last = items[-1]
+    assert last["bot_name"] == "CI" and last["sender"] is None and last["text"] == "✅ Сборка #42 прошла"
+    assert client.post("/api/hooks/wrong-token", json={"text": "x"}).status_code == 404
+    assert "token" not in client.get(f"/api/chats/{gid}/bots", headers=auth("alice")).json()[0]
+    rot = client.post(f"/api/bots/{b['id']}/rotate", headers=auth("alice")).json()
+    assert client.post(b["hook_path"], json={"text": "old"}).status_code == 404
+    assert client.post(rot["hook_path"], json={"text": "new"}).status_code == 201
+
+    # Исходящий вебхук: подпись HMAC и ответ бота в чат
+    from app import outbound
+    from app.routers import bots as bots_mod
+
+    calls = []
+
+    def fake_request(url, **kw):
+        calls.append((url, kw))
+        return 200, b'{"text": "pong"}', {}
+
+    monkeypatch.setattr(outbound, "check_public_https", lambda url: url)
+    monkeypatch.setattr(outbound, "request", fake_request)
+    client.patch(f"/api/bots/{b['id']}", json={"outgoing_url": "https://hooks.example.com/in"}, headers=auth("alice"))
+    _send("bob", gid, text="ping")
+    assert calls and calls[0][0] == "https://hooks.example.com/in"
+    body, headers = calls[0][1]["body"], calls[0][1]["headers"]
+    assert headers["X-Bastion-Signature"] == bots_mod.sign(rot["secret"], body)
+    msgs = client.get(f"/api/chats/{gid}/messages", headers=auth("bob")).json()
+    items = msgs if isinstance(msgs, list) else msgs.get("messages", msgs)
+    assert items[-1]["text"] == "pong" and items[-1]["bot_name"] == "CI"
+
+
+def test_calls_signaling():
+    _cool_down()
+    dm = client.post("/api/chats/direct", json={"user_id": STATE["bob"]["id"]}, headers=auth("alice")).json()
+    c = client.post("/api/calls", json={"chat_id": dm["id"], "video": True}, headers=auth("alice"))
+    assert c.status_code == 201, c.text
+    call = c.json()
+    assert call["status"] == "ringing" and call["ice_servers"]
+    assert client.post("/api/calls", json={"chat_id": dm["id"]}, headers=auth("bob")).status_code == 409
+    sync = client.get("/api/sync", headers=auth("bob")).json()
+    assert sync["call"]["id"] == call["id"] and sync["call"]["incoming"] is True
+    assert client.post(f"/api/calls/{call['id']}/answer", headers=auth("alice")).status_code == 403
+    assert client.post(f"/api/calls/{call['id']}/answer", headers=auth("bob")).json()["status"] == "active"
+    client.post(f"/api/calls/{call['id']}/signal", json={"kind": "offer", "payload": "{\"sdp\":\"v=0\"}"}, headers=auth("alice"))
+    got = client.get(f"/api/calls/{call['id']}/poll?after=0", headers=auth("bob")).json()
+    assert got["signals"][0]["kind"] == "offer"
+    assert client.get(f"/api/calls/{call['id']}/poll?after=0", headers=auth("alice")).json()["signals"] == []
+    assert client.get(f"/api/calls/{call['id']}/poll", headers=auth("carol")).status_code == 404
+    assert client.post(f"/api/calls/{call['id']}/hangup", headers=auth("bob")).json()["status"] == "ended"
+    msgs = client.get(f"/api/chats/{dm['id']}/messages", headers=auth("alice")).json()
+    items = msgs if isinstance(msgs, list) else msgs.get("messages", msgs)
+    assert items[-1]["kind"] == "system" and "Видеозвонок" in items[-1]["text"]
+
+
+def test_ai_assistant(monkeypatch):
+    _cool_down()
+    gid = STATE["menu_group"]
+    assert client.post(f"/api/ai/chats/{gid}/summary", json={}, headers=auth("bob")).status_code == 403
+    r = client.patch("/api/admin/workspace", json={"ai_enabled": True, "ai_key": "sk-ant-test-key"}, headers=auth("alice"))
+    assert r.status_code == 200 and r.json()["ai_enabled"] is True
+    logs = client.get("/api/admin/audit", headers=auth("alice")).json()
+    assert "sk-ant-test-key" not in str(logs)
+
+    from app.routers import ai as ai_mod
+
+    prompts = []
+
+    def fake_ask(_client, prompt, **kw):
+        prompts.append(prompt)
+        if kw.get("schema"):
+            return '{"tasks": [{"title": "Подготовить отчёт", "description": "К среде", "assignee": "bob", "deadline": ""}]}'
+        return "Готово"
+
+    monkeypatch.setattr(ai_mod, "_ask", fake_ask)
+    _send("alice", gid, text="Секрет", is_confidential=True)
+    s = client.post(f"/api/ai/chats/{gid}/summary", json={"scope": "recent"}, headers=auth("bob"))
+    assert s.status_code == 200, s.text
+    assert "Секрет" not in prompts[-1] and "Отчёт будет" in prompts[-1]
+    t = client.post(f"/api/ai/chats/{gid}/tasks", headers=auth("bob")).json()
+    assert t["tasks"][0]["responsible"]["id"] == STATE["bob"]["id"]
+    assert client.post("/api/ai/translate", json={"text": "Hello", "lang": "ru"}, headers=auth("bob")).json()["text"] == "Готово"
+    assert client.post("/api/ai/translate", json={"text": "Hello", "lang": "xx"}, headers=auth("bob")).status_code == 400
+    assert client.post(f"/api/ai/chats/{gid}/draft", json={"instruction": "вежливо"}, headers=auth("bob")).json()["text"] == "Готово"
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

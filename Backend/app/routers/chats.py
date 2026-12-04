@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..deps import audit, get_current_user, get_membership
 from ..models import ONE_TO_ONE, Chat, ChatMember, Message, User, utcnow
-from ..schemas import ChatPrefs, ChatUpdate, DirectChatIn, GroupChatIn, MemberRoleIn, MembersIn, PinIn, ReadIn, SecretAcceptIn, SecretChatIn
+from ..schemas import ChatPrefs, ChatUpdate, DirectChatIn, GroupChatIn, DraftIn, MemberRoleIn, MembersIn, PinIn, ReadIn, SecretAcceptIn, SecretChatIn
+from ..security import decrypt_text, encrypt_text
 from ..services import add_system_message, chat_details, purge_expired, release_scheduled, set_image, summarize_chats
 
 router = APIRouter(prefix="/api/chats", tags=["chats"])
@@ -277,6 +278,30 @@ def mark_read(chat_id: str, data: ReadIn, user: User = Depends(get_current_user)
         member.last_read_id = data.message_id
         db.commit()
     return {"last_read_id": member.last_read_id}
+
+
+@router.post("/{chat_id}/unread")
+def mark_unread(chat_id: str, data: ReadIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """«Отметить непрочитанным»: чат снова покажет счётчик, начиная с выбранного сообщения."""
+    _, member = get_membership(db, chat_id, user)
+    member.last_read_id = max(0, min(member.last_read_id, data.message_id - 1))
+    db.commit()
+    return {"last_read_id": member.last_read_id}
+
+
+@router.put("/{chat_id}/draft")
+def save_draft(chat_id: str, data: DraftIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Черновик хранится на сервере (зашифрованным) и появляется на всех устройствах."""
+    chat, member = get_membership(db, chat_id, user)
+    text = (data.text or "").strip()
+    if chat.type == "secret":
+        text = ""  # открытый текст секретного чата не покидает устройство
+    new = encrypt_text(text) if text else None
+    if (decrypt_text(member.draft_enc) if member.draft_enc else "") != text:
+        member.draft_enc = new
+        member.draft_at = utcnow() if text else None
+        db.commit()
+    return {"ok": True}
 
 
 @router.post("/{chat_id}/typing")

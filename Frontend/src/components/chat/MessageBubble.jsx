@@ -8,6 +8,7 @@ import VisaCard from './VisaCard'
 import RichText from './RichText'
 import PollCard from './PollCard'
 import { VideoPlayer, VoicePlayer } from './MediaPlayer'
+import { StickerView } from './Sticker'
 
 const Countdown = ({ expiresAt }) => {
   const [left, setLeft] = useState(() => Math.max(0, Math.round((new Date(expiresAt) - Date.now()) / 1000)))
@@ -123,7 +124,50 @@ const FileBlock = ({ file, mine, progress }) => {
   )
 }
 
-const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, showAvatar, readCount, members, secure, highlighted, onContext, onReact, onJump, onReply, onDecide, onVote, onClosePoll, onRetry, onOpenRef, onOpenThread, selectMode = false, selected = false, onSelect }) => {
+const ReplyBlock = ({ reply, mine, onJump, onOpenForeign, compact = false }) => {
+  const foreign = !!reply.chat_id
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation()
+        if (foreign) onOpenForeign?.(reply)
+        else onJump(reply.id)
+      }}
+      className={`block ${compact ? 'max-w-[220px]' : 'w-full'} text-left mb-1 pl-2 pr-2 py-1 rounded-lg border-l-[3px] cursor-pointer ${mine ? 'border-bubble-out-fg/70 bg-black/12' : 'border-accent bg-accent-soft'}`}
+    >
+      <span className={`flex items-center gap-1 text-[13px] font-bold truncate ${mine ? '' : 'text-accent-ink'}`}>
+        {foreign && <Icon name="reply" className="w-3 h-3 shrink-0" />}
+        <span className="truncate">{reply.sender_name}{foreign ? ` · ${reply.chat_title}` : ''}</span>
+      </span>
+      {reply.quote ? (
+        <span className="block text-[13px] opacity-90 italic line-clamp-3 whitespace-pre-wrap">«{reply.quote}»</span>
+      ) : (
+        <span className="block text-[13px] opacity-80 truncate">{reply.text}</span>
+      )}
+    </button>
+  )
+}
+
+// Стикер — без «пузыря», как в Telegram: картинка и время в полупрозрачной плашке.
+const StickerBody = ({ msg, mine, isGroup, showAuthor, nameColor, meta, onJump, onOpenForeign }) => (
+  <>
+    {showAuthor && isGroup && !mine && msg.sender && (
+      <p className="text-[13px] font-bold mb-0.5 px-2 py-0.5 rounded-full bg-panel/85 backdrop-blur" style={{ color: nameColor }}>{msg.sender.display_name}</p>
+    )}
+    {msg.reply_to && (
+      <div className={`rounded-xl px-1 pt-1 ${mine ? 'bg-bubble-out text-bubble-out-fg' : 'bg-bubble-in text-bubble-in-fg'}`}>
+        <ReplyBlock reply={msg.reply_to} mine={mine} onJump={onJump} onOpenForeign={onOpenForeign} compact />
+      </div>
+    )}
+    <span className="block drop-shadow-sm" title="Стикер">
+      <StickerView sticker={msg.sticker} file={msg.file} size={150} />
+    </span>
+    <span className={`-mt-1 px-2 py-1 rounded-full text-[11px] bg-black/30 text-white backdrop-blur-sm [&_*]:!text-white [&>span]:!static [&>span]:!m-0`}>{meta}</span>
+  </>
+)
+
+const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, showAvatar, readCount, members, secure, highlighted, onContext, onReact, onJump, onReply, onDecide, onVote, onClosePoll, onRetry, onOpenRef, onOpenThread, onHistory, translation, onCloseTranslation, onOpenForeign, selectMode = false, selected = false, onSelect }) => {
   const [revealed, setRevealed] = useState(false)
   const timer = useRef(null)
   const longPress = useRef(null)
@@ -199,6 +243,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
   }
 
   const nameColor = msg.sender ? avatarColor(msg.sender.id) : undefined
+  const isSticker = msg.kind === 'sticker' && !!msg.sticker && !msg.deleted
   const meta = (
     <span className={`float-right relative top-1.5 ml-2.5 -mr-0.5 inline-flex items-center gap-1 text-[11px] leading-none select-none ${mine ? 'text-bubble-out-fg/65' : 'text-muted'}`}>
       {msg.expires_at && <Countdown expiresAt={msg.expires_at} />}
@@ -209,7 +254,9 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
         </span>
       )}
       {msg.silent && !msg.deleted && <span title="Отправлено без звука"><Icon name="bellOff" className="w-3 h-3" /></span>}
-      {msg.edited_at && !msg.deleted && <span>изм.</span>}
+      {msg.edited_at && !msg.deleted && (onHistory ? (
+        <button type="button" onClick={(e) => { e.stopPropagation(); onHistory(msg) }} className="underline decoration-dotted underline-offset-2 cursor-pointer hover:opacity-100" title="История изменений">изм.</button>
+      ) : <span>изм.</span>)}
       {timeHM(msg.created_at)}
       {mine && !msg.deleted && !isChannel && (
         msg.pending ? (
@@ -265,12 +312,23 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
         onTouchEnd={onTouchEnd}
         onTouchCancel={onTouchCancel}
         onDoubleClick={() => !msg.deleted && onReact(msg, '👍')}
-        className={`bubble relative max-w-[min(84%,560px)] px-3 pt-1.5 pb-2 rounded-[18px] shadow-[var(--bubble-shadow)] text-[15px] leading-[1.4] break-words ${
-          mine ? 'bg-bubble-out text-bubble-out-fg' : 'bg-bubble-in text-bubble-in-fg'
-        } ${showAvatar ? (mine ? 'rounded-br-[5px] bubble-tail-out' : 'rounded-bl-[5px] bubble-tail-in') : ''} ${sealed ? 'sealed cursor-pointer' : ''} ${secure ? 'no-copy' : ''}`}
+        className={
+          isSticker
+            ? `relative max-w-[min(84%,560px)] flex flex-col ${mine ? 'items-end' : 'items-start'} select-none`
+            : `bubble relative max-w-[min(84%,560px)] px-3 pt-1.5 pb-2 rounded-[18px] shadow-[var(--bubble-shadow)] text-[15px] leading-[1.4] break-words ${
+                mine ? 'bg-bubble-out text-bubble-out-fg' : 'bg-bubble-in text-bubble-in-fg'
+              } ${showAvatar ? (mine ? 'rounded-br-[5px] bubble-tail-out' : 'rounded-bl-[5px] bubble-tail-in') : ''} ${sealed ? 'sealed cursor-pointer' : ''} ${secure ? 'no-copy' : ''}`
+        }
         onClick={reveal}
       >
-        {showAuthor && isGroup && !isChannel && !mine && msg.sender && (
+        {isSticker ? (
+          <StickerBody msg={msg} mine={mine} isGroup={isGroup && !isChannel} showAuthor={showAuthor} nameColor={nameColor} meta={meta} onJump={onJump} onOpenForeign={onOpenForeign} />
+        ) : (
+        <>
+        {msg.bot_name && (
+          <p className={`inline-flex items-center gap-1 text-[13px] font-bold mb-0.5 ${mine ? '' : 'text-accent-ink'}`}>🤖 {msg.bot_name}<span className={`text-[10px] font-bold uppercase px-1 rounded ${mine ? 'bg-white/20' : 'bg-accent-soft'}`}>бот</span></p>
+        )}
+        {showAuthor && isGroup && !isChannel && !mine && msg.sender && !msg.bot_name && (
           <p className="text-[13px] font-bold mb-0.5" style={{ color: nameColor }}>{msg.sender.display_name}</p>
         )}
         {msg.urgent && !msg.deleted && (
@@ -282,16 +340,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
             Переслано от <b>{msg.forwarded_from}</b>
           </p>
         )}
-        {msg.reply_to && (
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); onJump(msg.reply_to.id) }}
-            className={`block w-full text-left mb-1 pl-2 pr-2 py-1 rounded-lg border-l-[3px] cursor-pointer ${mine ? 'border-bubble-out-fg/70 bg-black/12' : 'border-accent bg-accent-soft'}`}
-          >
-            <span className={`block text-[13px] font-bold truncate ${mine ? '' : 'text-accent-ink'}`}>{msg.reply_to.sender_name}</span>
-            <span className="block text-[13px] opacity-80 truncate">{msg.reply_to.text}</span>
-          </button>
-        )}
+        {msg.reply_to && <ReplyBlock reply={msg.reply_to} mine={mine} onJump={onJump} onOpenForeign={onOpenForeign} />}
         {msg.deleted ? (
           <p className="italic opacity-60 flex items-center gap-1.5"><Icon name="trash" className="w-4 h-4" />Сообщение удалено{meta}</p>
         ) : sealed ? (
@@ -328,6 +377,23 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
               <p className="h-3">{meta}</p>
             )}
           </>
+        )}
+        {translation && !msg.deleted && !sealed && (
+          <div className={`mt-1.5 pt-1.5 border-t clear-both ${mine ? 'border-white/25' : 'border-line'}`}>
+            <p className={`flex items-center gap-1 text-[11.5px] font-bold mb-0.5 ${mine ? 'opacity-80' : 'text-accent-ink'}`}>
+              🌐 {translation.loading ? 'Перевожу…' : translation.error ? 'Не удалось перевести' : `Перевод · ${translation.label}`}
+              <button type="button" onClick={(e) => { e.stopPropagation(); onCloseTranslation?.(msg) }} className="ml-auto opacity-70 hover:opacity-100 cursor-pointer" aria-label="Скрыть перевод">
+                <Icon name="x" className="w-3.5 h-3.5" />
+              </button>
+            </p>
+            {translation.loading ? (
+              <span className="block h-3 w-2/3 rounded bg-current opacity-15 animate-pulse" />
+            ) : (
+              <p className="whitespace-pre-wrap text-[14.5px]">{translation.error || translation.text}</p>
+            )}
+          </div>
+        )}
+        </>
         )}
         {msg.ref && !msg.deleted && (
           <button

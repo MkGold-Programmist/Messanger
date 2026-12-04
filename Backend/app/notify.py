@@ -79,7 +79,7 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
 
     ws = db.get(Workspace, 1)
     previews = ws is None or ws.push_previews is not False
-    who = sender.display_name if sender else "Bastion"
+    who = sender.display_name if sender else (msg.bot_name or "Bastion")
     if text.startswith("e2e:v1:"):
         body = "🔒 Новое секретное сообщение"
     elif msg.is_confidential:
@@ -88,6 +88,8 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
         body = "Новое сообщение"
     elif msg.kind == "poll":
         body = f"📊 Опрос: {text}"
+    elif msg.kind == "sticker":
+        body = "Стикер"
     elif msg.file_id and not text:
         body = "🎤 Голосовое сообщение" if msg.file and msg.file.mime.startswith("audio/") else f"📎 {msg.file.name if msg.file else 'Файл'}"
     else:

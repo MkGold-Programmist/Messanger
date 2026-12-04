@@ -15,6 +15,8 @@ const Tasks = lazy(() => import('./pages/Tasks'))
 const Crm = lazy(() => import('./pages/Crm'))
 const Calendar = lazy(() => import('./pages/Calendar'))
 const Timeman = lazy(() => import('./pages/Timeman'))
+const Feed = lazy(() => import('./pages/Feed'))
+const Wiki = lazy(() => import('./pages/Wiki'))
 
 const Page = ({ children }) => (
   <Suspense fallback={<div className="flex-1 grid place-items-center"><Spinner /></div>}>{children}</Suspense>
@@ -57,6 +59,8 @@ const router = createBrowserRouter([
           { path: 'crm/:dealId?', element: <Page><Crm /></Page> },
           { path: 'calendar', element: <Page><Calendar /></Page> },
           { path: 'timeman', element: <Page><Timeman /></Page> },
+          { path: 'feed', element: <Page><Feed /></Page> },
+          { path: 'wiki/:pageId?', element: <Page><Wiki /></Page> },
           { path: 'people', element: <Page><People /></Page> },
           { path: 'settings', element: <Page><Settings /></Page> },
           { path: 'admin', element: <AdminOnly><Page><Admin /></Page></AdminOnly> },
