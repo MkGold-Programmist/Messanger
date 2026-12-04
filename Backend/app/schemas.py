@@ -186,6 +186,8 @@ class ChatPrefs(BaseModel):
     is_pinned: bool | None = None
     is_muted: bool | None = None
     is_archived: bool | None = None
+    # «Не беспокоить» на время, в секундах. 0 — включить уведомления, -1 — навсегда.
+    mute_for: int | None = Field(default=None, ge=-1, le=366 * 86400)
 
 
 class MembersIn(BaseModel):
@@ -224,6 +226,37 @@ class MessageIn(BaseModel):
     dlp_ack: bool = False  # пользователь видел предупреждение DLP и всё равно отправляет
     quote: str | None = Field(default=None, max_length=600)  # фрагмент исходного сообщения
     sticker: str | None = Field(default=None, max_length=64, pattern=r"^(bastion/[a-z0-9_-]{1,40}|pack/\d{1,10})$")
+    media: str | None = Field(default=None, pattern="^round$")  # «кружок» — видеосообщение
+    location: "LocationIn | None" = None
+    contact_user_id: str | None = Field(default=None, max_length=36)
+
+
+class LocationIn(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    accuracy: float | None = Field(default=None, ge=0, le=100000)
+    title: str | None = Field(default=None, max_length=120)
+
+
+class FolderIn(BaseModel):
+    title: str = Field(min_length=1, max_length=32)
+    emoji: str | None = Field(default=None, max_length=16)
+    chat_ids: list[str] = Field(default_factory=list, max_length=500)
+    include: list[str] = Field(default_factory=list, max_length=4)
+
+    @field_validator("include")
+    @classmethod
+    def _include(cls, v: list[str]) -> list[str]:
+        allowed = ("direct", "group", "channel", "unread")
+        return [x for x in dict.fromkeys(v) if x in allowed]
+
+
+class FolderOrderIn(BaseModel):
+    ids: list[int] = Field(max_length=50)
+
+
+class ReadAllIn(BaseModel):
+    chat_ids: list[str] | None = Field(default=None, max_length=1000)  # None — все чаты
 
 
 class MessageEdit(BaseModel):
@@ -255,6 +288,7 @@ class WorkspaceUpdate(BaseModel):
     ai_key: str | None = Field(default=None, max_length=300)  # пустая строка — удалить ключ
     gif_search_enabled: bool | None = None
     gif_key: str | None = Field(default=None, max_length=200)
+    gif_provider: str | None = Field(default=None, pattern="^(klipy|giphy)$")
     transcribe_enabled: bool | None = None
 
 

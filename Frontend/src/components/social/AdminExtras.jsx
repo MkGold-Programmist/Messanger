@@ -67,8 +67,32 @@ export const AssistantSettings = ({ updateWs }) => {
         title="Поиск GIF в интернете"
         text={
           <>
-            Без ключа сотрудники пользуются своей коллекцией GIF. С ключом Tenor появится поиск — запросы уходят в Google Tenor через сервер компании.
-            <KeyField label="Ключ Tenor API" isSet={workspace?.gif_key_set} placeholder="AIza…" onSave={saveKey('gif_key', 'Ключ Tenor API')} />
+            Без ключа сотрудники пользуются своей коллекцией GIF. С ключом появится поиск по каталогу. Запросы идут через сервер компании, каталог не видит сотрудников. Tenor закрыл API 30 июня 2026 года, поэтому доступны Klipy и GIPHY.
+            <span className="flex gap-1.5 mt-2" role="radiogroup" aria-label="Каталог GIF">
+              {[['klipy', 'Klipy'], ['giphy', 'GIPHY']].map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={(workspace?.gif_provider || 'klipy') === id}
+                  onClick={() => updateWs({ gif_provider: id }, `Каталог GIF: ${label}`)}
+                  className={`h-8 px-3 rounded-full text-[13px] font-semibold border cursor-pointer ${(workspace?.gif_provider || 'klipy') === id ? 'bg-accent text-accent-fg border-accent' : 'border-line text-muted hover:text-fg'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </span>
+            <KeyField
+              label={workspace?.gif_provider === 'giphy' ? 'Ключ GIPHY API' : 'Ключ Klipy API'}
+              isSet={workspace?.gif_key_set}
+              placeholder="Вставьте ключ"
+              onSave={saveKey('gif_key', 'Ключ каталога GIF')}
+              help={
+                workspace?.gif_provider === 'giphy'
+                  ? 'developers.giphy.com → Create an App → API → скопируйте API Key. Бесплатный ключ ограничен по числу запросов; для работы всей компании подайте заявку на production-ключ.'
+                  : 'klipy.com → раздел для разработчиков (API) → зарегистрируйтесь и создайте приложение, затем скопируйте API key. При смене каталога вставьте ключ нового каталога.'
+              }
+            />
           </>
         }
       >

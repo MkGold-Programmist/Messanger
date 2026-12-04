@@ -278,3 +278,27 @@ body {
 .animate-slide-left { animation: slide-left 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .kanban-col[data-over="true"] { background: var(--accent-soft); outline: 2px dashed var(--accent); outline-offset: -2px; }
 .dragging { opacity: 0.45; }
+
+/* Спойлер ||текст||: мерцающий «шум» вместо букв, как в Telegram. */
+.spoiler {
+  background-color: color-mix(in srgb, currentColor 14%, transparent);
+  background-image:
+    radial-gradient(circle at 20% 30%, currentColor 0.6px, transparent 1.2px),
+    radial-gradient(circle at 70% 60%, currentColor 0.6px, transparent 1.2px),
+    radial-gradient(circle at 45% 80%, currentColor 0.5px, transparent 1.1px);
+  background-size: 7px 7px, 9px 9px, 5px 5px;
+  animation: spoiler-shimmer 1.6s linear infinite;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.spoiler-open {
+  animation: fade-in 0.35s ease;
+}
+@keyframes spoiler-shimmer {
+  0% { background-position: 0 0, 0 0, 0 0; opacity: 0.85; }
+  50% { opacity: 1; }
+  100% { background-position: 7px -7px, -9px 9px, 5px 5px; opacity: 0.85; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spoiler { animation: none; }
+}

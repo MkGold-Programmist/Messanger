@@ -72,6 +72,24 @@ class SavedGif(Base):
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
 
 
+# ---------- Свои папки чатов ----------
+
+
+class ChatFolder(Base):
+    """Папка в списке чатов, как в Telegram: свой набор чатов и/или правила (все личные, все группы…)."""
+
+    __tablename__ = "chat_folders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(32))
+    emoji: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    chat_ids: Mapped[str] = mapped_column(Text, default="[]")  # JSON-список id чатов
+    include: Mapped[str | None] = mapped_column(String(64), nullable=True)  # «direct,group,channel,unread»
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+
+
 # ---------- Быстрые ответы ----------
 
 

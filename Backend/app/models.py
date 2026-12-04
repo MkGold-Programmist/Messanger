@@ -83,6 +83,8 @@ class Workspace(Base):
     ai_key_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
     gif_search_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
     gif_key_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Каталог GIF: klipy (по умолчанию) или giphy. Tenor закрыл API 30.06.2026.
+    gif_provider: Mapped[str | None] = mapped_column(String(16), nullable=True, default="klipy")
     # Расшифровка голосовых средствами браузера (может обращаться к облаку производителя браузера).
     transcribe_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
@@ -180,6 +182,8 @@ class ChatMember(Base):
     typing_until: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
     is_pinned: Mapped[bool] = mapped_column(Boolean, default=False)
     is_muted: Mapped[bool] = mapped_column(Boolean, default=False)
+    # «Не беспокоить» на время: после этого момента уведомления снова включаются.
+    muted_until: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
     is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
     joined_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
     # Черновик синхронизируется между устройствами (зашифрован, как и сообщения).
@@ -217,7 +221,7 @@ class Message(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     chat_id: Mapped[str] = mapped_column(ForeignKey("chats.id", ondelete="CASCADE"))
     sender_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    kind: Mapped[str] = mapped_column(String(16), default="text")  # text | system
+    kind: Mapped[str] = mapped_column(String(16), default="text")  # text | system | poll | sticker | round | location | contact
     text_enc: Mapped[str | None] = mapped_column(Text, nullable=True)  # зашифрованный текст
     file_id: Mapped[str | None] = mapped_column(ForeignKey("files.id", ondelete="SET NULL"), nullable=True)
     reply_to_id: Mapped[int | None] = mapped_column(Integer, nullable=True)

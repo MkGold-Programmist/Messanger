@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from '../ui/Icon'
+import { getRate, nextRate, rateLabel } from '../../lib/rich'
 
 const fmt = (s) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00')
 
@@ -22,6 +23,7 @@ export const VoicePlayer = ({ src, name, mine }) => {
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
   const [duration, setDuration] = useState(0)
+  const [rate, setRate] = useState(getRate)
   const bars = useBars(name || src)
 
   useEffect(() => {
@@ -55,7 +57,8 @@ export const VoicePlayer = ({ src, name, mine }) => {
     const a = audio.current
     if (playing) a.pause()
     else {
-      document.querySelectorAll('audio').forEach((x) => x !== a && x.pause())
+      document.querySelectorAll('audio, video').forEach((x) => x !== a && !x.muted && x.pause())
+      a.playbackRate = rate
       a.play()
     }
     setPlaying(!playing)
@@ -90,7 +93,24 @@ export const VoicePlayer = ({ src, name, mine }) => {
             />
           ))}
         </div>
-        <p className={`text-[12px] mt-0.5 tabular-nums ${mine ? 'opacity-75' : 'text-muted'}`}>{fmt(playing || time ? time : duration)}</p>
+        <p className={`flex items-center gap-2 text-[12px] mt-0.5 tabular-nums ${mine ? 'opacity-75' : 'text-muted'}`}>
+          {fmt(playing || time ? time : duration)}
+          {(playing || time > 0) && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                const r = nextRate(rate)
+                setRate(r)
+                if (audio.current) audio.current.playbackRate = r
+              }}
+              className={`h-[18px] px-1.5 rounded-full text-[11px] font-bold cursor-pointer ${mine ? 'bg-white/25' : 'bg-accent-soft text-accent-ink'}`}
+              aria-label="Скорость воспроизведения"
+            >
+              {rateLabel(rate)}
+            </button>
+          )}
+        </p>
       </div>
     </div>
   )

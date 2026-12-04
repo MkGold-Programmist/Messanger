@@ -4,6 +4,7 @@ import { useApp } from '../../context/AppContext'
 import { quickRepliesChanged } from '../../lib/extras'
 import { Button, Field, IconButton, inputClass, Spinner, Toggle } from '../ui/kit'
 import Icon from '../ui/Icon'
+import { getQuickReaction, QUICK_REACTIONS, setQuickReaction } from '../../lib/rich'
 
 // День рождения: дата (год можно скрыть) — коллеги увидят праздник в ленте и сводке.
 export const BirthdaySettings = ({ save }) => {
@@ -139,6 +140,33 @@ export const QuickReplies = () => {
       ) : (
         <Button variant="soft" onClick={() => setForm({ shortcut: '', text: '', company: false })}><Icon name="plus" className="w-4 h-4" /> Быстрый ответ</Button>
       )}
+    </div>
+  )
+}
+
+// Быстрая реакция: двойной клик или двойное касание по сообщению.
+export const QuickReactionSettings = () => {
+  const [current, setCurrent] = useState(getQuickReaction)
+  return (
+    <div>
+      <p className="text-sm text-muted mb-2">Двойной клик (или двойное касание) по сообщению ставит эту реакцию.</p>
+      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Быстрая реакция">
+        {QUICK_REACTIONS.map((e) => (
+          <button
+            key={e}
+            type="button"
+            role="radio"
+            aria-checked={current === e}
+            onClick={() => {
+              setQuickReaction(e)
+              setCurrent(e)
+            }}
+            className={`w-11 h-11 rounded-xl text-2xl cursor-pointer transition ${current === e ? 'bg-accent-soft ring-2 ring-accent scale-105' : 'bg-hover hover:scale-105'}`}
+          >
+            {e}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }

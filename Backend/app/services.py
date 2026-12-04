@@ -6,7 +6,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import and_, delete, func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, object_session, selectinload
 
 from .config import settings
 import json
@@ -148,6 +148,7 @@ def workspace_dict(ws: Workspace, user: User | None = None) -> dict:
         "require_2fa": bool(ws.require_2fa),
         "ai_enabled": bool(ws.ai_enabled and ws.ai_key_enc),
         "gif_search_enabled": bool(ws.gif_search_enabled and ws.gif_key_enc),
+        "gif_provider": ws.gif_provider or "klipy",
         "transcribe_enabled": bool(ws.transcribe_enabled),
     }
     if user is not None and user.role in ("owner", "admin"):
@@ -283,6 +284,28 @@ def is_e2e(text: str | None) -> bool:
     return bool(text) and text.startswith(E2E_PREFIX)
 
 
+SPOILER_RE = re.compile(r"\|\|(.+?)\|\|", re.S)
+
+
+def is_muted(cm: ChatMember) -> bool:
+    """Уведомления выключены — навсегда или до времени muted_until."""
+    return bool(cm.is_muted) and (cm.muted_until is None or cm.muted_until > utcnow())
+
+
+def special_preview(kind: str, text: str | None) -> str | None:
+    if kind == "round":
+        return "⭕ Видеосообщение"
+    if kind == "location":
+        try:
+            title = json.loads(text or "{}").get("title")
+        except ValueError:
+            title = None
+        return f"📍 {title}" if title else "📍 Геопозиция"
+    if kind == "contact":
+        return "👤 Контакт"
+    return None
+
+
 def preview_text(msg: Message) -> str:
     if msg.deleted_at:
         return "Сообщение удалено"
@@ -293,13 +316,26 @@ def preview_text(msg: Message) -> str:
     if msg.kind == "sticker":
         return "Стикер"
     text = decrypt_text(msg.text_enc) or ""
+    special = special_preview(msg.kind, text)
+    if special:
+        if msg.kind == "contact":
+            try:
+                person = object_session(msg).get(User, json.loads(text).get("user_id"))
+            except (ValueError, AttributeError):
+                person = None
+            return f"👤 {person.display_name}" if person else special
+        return special
+    text = SPOILER_RE.sub("▒▒▒", text)
     if msg.kind == "poll":
         return f"Опрос: {text}"
     if msg.request_kind:
         label = {"approve": "Согласовать", "ack": "Ознакомиться", "task": "Поручение"}.get(msg.request_kind, "Виза")
         text = f"{label}: {text}"
     if msg.file is not None:
-        icon = "🖼" if msg.file.mime.startswith("image/") else "📎"
+        mime = msg.file.mime
+        if mime.startswith("audio/") and not text:
+            return "🎤 Голосовое сообщение"
+        icon = "🖼" if mime.startswith("image/") else ("🎬" if mime.startswith("video/") else "📎")
         return f"{icon} {text or msg.file.name}"
     return text
 
@@ -316,6 +352,21 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
         bucket["user_ids"].append(r.user_id)
         if r.user_id == viewer.id:
             bucket["mine"] = True
+
+    # Карточки «Контакт»: профиль коллеги подставляем свежим (имя, должность, аватар).
+    contacts: dict[int, dict] = {}
+    contact_msgs = {m.id: m for m in messages if m.kind == "contact" and not m.deleted_at}
+    if contact_msgs:
+        wanted: dict[int, str] = {}
+        for mid, m in contact_msgs.items():
+            try:
+                wanted[mid] = json.loads(decrypt_text(m.text_enc) or "{}").get("user_id")
+            except ValueError:
+                continue
+        people = {u.id: u for u in db.execute(select(User).where(User.id.in_([v for v in wanted.values() if v]))).scalars()}
+        for mid, uid in wanted.items():
+            if uid in people:
+                contacts[mid] = public_user(people[uid])
 
     decisions: dict[int, list[MessageDecision]] = defaultdict(list)
     request_ids = [m.id for m in messages if m.request_kind]
@@ -392,6 +443,7 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
                 "file": None if deleted else file_dict(m.file, viewer.id),
                 "reply_to": reply,
                 "sticker": None if deleted else m.sticker,
+                "contact": contacts.get(m.id),
                 "bot_name": m.bot_name,
                 "forwarded_from": m.forwarded_from,
                 "is_confidential": m.is_confidential,
@@ -620,7 +672,8 @@ def summarize_chats(db: Session, user: User, chat_ids: list[str] | None = None) 
                 "mentions": mentions.get(chat.id, 0),
                 "last_read_id": me.last_read_id,
                 "is_pinned": me.is_pinned,
-                "is_muted": me.is_muted,
+                "is_muted": is_muted(me),
+                "muted_until": iso(me.muted_until) if is_muted(me) else None,
                 "is_archived": me.is_archived,
                 "my_role": me.role,
                 "draft": decrypt_text(me.draft_enc) if me.draft_enc else None,

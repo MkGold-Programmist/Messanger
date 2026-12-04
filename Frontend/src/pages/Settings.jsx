@@ -8,7 +8,7 @@ import SessionsList from '../components/layout/SessionsList'
 import TwoFactor from '../components/layout/TwoFactor'
 import { useApp } from '../context/AppContext'
 import { Avatar, Button, Field, inputClass, Toggle } from '../components/ui/kit'
-import { BirthdaySettings, DigestSettings, QuickReplies } from '../components/social/SettingsExtras'
+import { BirthdaySettings, DigestSettings, QuickReactionSettings, QuickReplies } from '../components/social/SettingsExtras'
 import Icon from '../components/ui/Icon'
 
 const THEMES = [
@@ -278,6 +278,10 @@ const Settings = () => {
 
         <Section title="Утренняя сводка">
           <DigestSettings save={save} />
+        </Section>
+
+        <Section title="Быстрая реакция">
+          <QuickReactionSettings />
         </Section>
 
         <Section title="Быстрые ответы" description="Шаблоны для частых сообщений: реквизиты, адрес, ответы клиентам.">

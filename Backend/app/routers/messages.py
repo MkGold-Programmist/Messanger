@@ -21,6 +21,7 @@ from ..services import (
     alive_filter,
     chat_members,
     is_e2e,
+    is_muted,
     iso,
     load_messages_query,
     public_user,
@@ -37,6 +38,9 @@ from .social import kick_digest
 router = APIRouter(prefix="/api", tags=["messages"])
 
 EDIT_WINDOW = timedelta(hours=48)
+# Особые сообщения: кружок, геопозиция, контакт. Их нельзя редактировать, при пересылке тип сохраняется.
+SPECIAL_KINDS = ("round", "location", "contact")
+MAX_ROUND = 20 * 1024 * 1024
 
 
 def _members(db: Session, chat_id: str) -> list[ChatMember]:
@@ -172,6 +176,7 @@ def send_message(
     text = (data.text or "").strip() or None
     file_id = data.file_id
     sticker = None
+    special = None
     forwarded_from = None
     is_confidential = data.is_confidential
 
@@ -187,11 +192,25 @@ def send_message(
         text = decrypt_text(src.text_enc)
         file_id = src.file_id
         sticker = src.sticker
+        special = src.kind if src.kind in SPECIAL_KINDS else None
         forwarded_from = src.forwarded_from or (src.sender.display_name if src.sender else None)
         audit(db, request, user, "message.forwarded", f"{src.chat_id} → {chat.id}")
     elif data.sticker:
         sticker, file_id = resolve_sticker(db, data.sticker)
         text = None
+    elif data.location is not None:
+        loc = data.location
+        special, file_id = "location", None
+        text = json.dumps(
+            {"lat": round(loc.lat, 6), "lon": round(loc.lon, 6), "accuracy": round(loc.accuracy) if loc.accuracy else None, "title": (loc.title or "").strip() or None},
+            ensure_ascii=False,
+        )
+    elif data.contact_user_id:
+        person = db.get(User, data.contact_user_id)
+        if person is None or not person.is_active:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Сотрудник не найден")
+        special, file_id = "contact", None
+        text = json.dumps({"user_id": person.id}, ensure_ascii=False)
     elif file_id:
         f = db.get(StoredFile, file_id)
         # Свой файл — или GIF из личной коллекции (его мог загрузить коллега).
@@ -199,6 +218,10 @@ def send_message(
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Файл не найден")
         if f.complete is False:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Файл ещё загружается")
+        if data.media == "round":
+            if not f.mime.startswith("video/") or f.size > MAX_ROUND:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "Кружок — это видео до 20 МБ")
+            special, text = "round", None
 
     if not text and not file_id and not sticker:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Пустое сообщение")
@@ -219,7 +242,7 @@ def send_message(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Опрос нельзя совместить с визой")
 
     # DLP: чувствительные данные в открытом (не секретном и не конфиденциальном) сообщении.
-    findings = [] if (is_confidential or chat.type == "secret" or is_saved) else dlp.scan(text)
+    findings = [] if (is_confidential or chat.type == "secret" or is_saved or special) else dlp.scan(text)
     if findings:
         mode = get_workspace(db).dlp_mode or "warn"
         labels = ", ".join(dlp.LABELS[f] for f in findings)
@@ -283,7 +306,7 @@ def send_message(
     msg = Message(
         chat_id=chat.id,
         sender_id=user.id,
-        kind="poll" if data.poll else ("sticker" if sticker else "text"),
+        kind="poll" if data.poll else ("sticker" if sticker else (special or "text")),
         sticker=sticker,
         quote_enc=encrypt_text(quote) if quote else None,
         urgent=data.urgent,
@@ -324,7 +347,7 @@ def send_message(
     member.last_read_id = max(member.last_read_id, msg.id)
     # Отправка чата из архива возвращает его в список.
     for cm in chat.members:
-        if cm.is_archived and not cm.is_muted:
+        if cm.is_archived and not is_muted(cm):
             cm.is_archived = False
     db.commit()
     msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
@@ -367,6 +390,8 @@ def edit_message(message_id: int, data: MessageEdit, user: User = Depends(get_cu
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Некорректное сообщение")
     if msg.kind == "sticker":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Стикер нельзя изменить")
+    if msg.kind in SPECIAL_KINDS:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Это сообщение нельзя изменить")
     now = utcnow()
     new_text = data.text.strip()
     if decrypt_text(msg.text_enc) == new_text:
@@ -416,7 +441,7 @@ def save_to_favorites(message_id: int, request: Request, user: User = Depends(ge
     copy = Message(
         chat_id=saved.id,
         sender_id=user.id,
-        kind="sticker" if msg.sticker else "text",
+        kind="sticker" if msg.sticker else (msg.kind if msg.kind in SPECIAL_KINDS else "text"),
         sticker=msg.sticker,
         text_enc=msg.text_enc,
         file_id=msg.file_id,

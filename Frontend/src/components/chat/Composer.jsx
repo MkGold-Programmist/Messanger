@@ -5,6 +5,7 @@ import { useApp } from '../../context/AppContext'
 import { DLP_LABELS, scanSensitive } from '../../lib/dlp'
 import Icon from '../ui/Icon'
 import MediaPanel from './MediaPanel'
+import { ContactPicker, LocationPicker, RoundRecorder } from './RichMedia'
 import { flushDraft, loadQuickReplies, nowMs, slashQuery, syncDraft } from '../../lib/extras'
 import { pushRecentSticker } from '../../lib/stickers'
 
@@ -293,6 +294,8 @@ const Composer = ({
   slowUntil = null,
   onSticker,
   onGif,
+  onLocation,
+  onContact,
   serverDraft = null,
   serverDraftAt = null,
   insert = null,
@@ -310,6 +313,7 @@ const Composer = ({
   const [slash, setSlash] = useState(null) // строка после «/»
   const [slashIdx, setSlashIdx] = useState(0)
   const [replies, setReplies] = useState([])
+  const [sheet, setSheet] = useState(null) // round | location | contact
   const { workspace } = useApp()
   const dlpMode = workspace?.dlp_mode || 'warn'
   const areaRef = useRef(null)
@@ -590,6 +594,8 @@ const Composer = ({
   const menuItems = [
     { icon: 'file', label: 'Файл или фото', run: 'file' },
     { icon: 'chart', label: 'Опрос', run: onPoll },
+    onLocation && { icon: 'location', label: 'Геопозиция', run: () => setSheet('location') },
+    onContact && { icon: 'contact', label: 'Контакт коллеги', run: () => setSheet('contact') },
     allowVisa && { icon: 'stamp', label: 'Виза: согласовать / ознакомиться', run: () => setPanel('visa') },
     allowVisa && { icon: 'check', label: 'Поручение с исполнителем', run: () => setPanel('task') },
     { icon: 'lock', label: confidential ? 'Обычное сообщение' : 'Конфиденциально («только для глаз»)', run: () => setConfidential((v) => !v) },
@@ -857,6 +863,18 @@ const Composer = ({
                   <Icon name={editing ? 'check' : 'send'} className="w-5 h-5" strokeWidth={2.1} />
                 </button>
               ) : (
+                <>
+                {!secret && (
+                  <button
+                    type="button"
+                    onClick={() => setSheet('round')}
+                    className="w-10 h-10 rounded-full grid place-items-center text-muted hover:text-accent-ink hover:bg-accent-soft shrink-0 transition cursor-pointer"
+                    aria-label="Записать видеосообщение"
+                    title="Видеосообщение (кружок)"
+                  >
+                    <Icon name="round" className="w-[22px] h-[22px]" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={recorder.start}
@@ -866,11 +884,15 @@ const Composer = ({
                 >
                   <Icon name="mic" className="w-[22px] h-[22px]" />
                 </button>
+                </>
               )}
             </div>
           )}
         </div>
       </div>
+      <RoundRecorder open={sheet === 'round'} onClose={() => setSheet(null)} onError={onError} onSend={(file) => onSend({ text: '', file, confidential: false, media: 'round' })} />
+      {onLocation && <LocationPicker open={sheet === 'location'} onClose={() => setSheet(null)} onSend={onLocation} />}
+      {onContact && <ContactPicker open={sheet === 'contact'} onClose={() => setSheet(null)} onPick={onContact} />}
     </div>
   )
 }

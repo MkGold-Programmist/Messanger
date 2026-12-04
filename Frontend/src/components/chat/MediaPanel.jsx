@@ -115,6 +115,7 @@ const GifTab = ({ onGif, onError }) => {
   const [data, setData] = useState(null)
   const [q, setQ] = useState('')
   const [results, setResults] = useState(null)
+  const [provider, setProvider] = useState('')
   const [busy, setBusy] = useState(false)
   const fileRef = useRef(null)
 
@@ -128,7 +129,11 @@ const GifTab = ({ onGif, onError }) => {
     const t = setTimeout(() => {
       api
         .get('/api/gifs/search', { q: q.trim() })
-        .then((r) => alive && setResults(r.items))
+        .then((r) => {
+          if (!alive) return
+          setResults(r.items)
+          setProvider(r.provider || '')
+        })
         .catch((e) => alive && onError(e.message))
     }, 350)
     return () => {
@@ -199,7 +204,7 @@ const GifTab = ({ onGif, onError }) => {
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-1">
             {results.map((r) => <GifTile key={r.id} src={r.preview} label={r.title || 'GIF'} onClick={() => pickExternal(r)} />)}
           </div>
-          <p className="text-[10.5px] text-faint text-right mt-1">Поиск через Tenor</p>
+          {provider && <p className="text-[10.5px] text-faint text-right mt-1">Поиск через {provider}</p>}
         </>
       ) : data.items.length ? (
         <div className="grid grid-cols-3 sm:grid-cols-4 gap-1">

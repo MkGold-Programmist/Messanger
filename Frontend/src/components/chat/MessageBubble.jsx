@@ -9,6 +9,8 @@ import RichText from './RichText'
 import PollCard from './PollCard'
 import { VideoPlayer, VoicePlayer } from './MediaPlayer'
 import { StickerView } from './Sticker'
+import { ContactCard, LocationCard, RoundVideo } from './RichMedia'
+import { getQuickReaction, jumboCount, parseLocation } from '../../lib/rich'
 
 const Countdown = ({ expiresAt }) => {
   const [left, setLeft] = useState(() => Math.max(0, Math.round((new Date(expiresAt) - Date.now()) / 1000)))
@@ -150,7 +152,7 @@ const ReplyBlock = ({ reply, mine, onJump, onOpenForeign, compact = false }) => 
 }
 
 // Стикер — без «пузыря», как в Telegram: картинка и время в полупрозрачной плашке.
-const StickerBody = ({ msg, mine, isGroup, showAuthor, nameColor, meta, onJump, onOpenForeign }) => (
+const BareBody = ({ msg, mine, isGroup, showAuthor, nameColor, meta, onJump, onOpenForeign, children }) => (
   <>
     {showAuthor && isGroup && !mine && msg.sender && (
       <p className="text-[13px] font-bold mb-0.5 px-2 py-0.5 rounded-full bg-panel/85 backdrop-blur" style={{ color: nameColor }}>{msg.sender.display_name}</p>
@@ -160,9 +162,12 @@ const StickerBody = ({ msg, mine, isGroup, showAuthor, nameColor, meta, onJump, 
         <ReplyBlock reply={msg.reply_to} mine={mine} onJump={onJump} onOpenForeign={onOpenForeign} compact />
       </div>
     )}
-    <span className="block drop-shadow-sm" title="Стикер">
-      <StickerView sticker={msg.sticker} file={msg.file} size={150} />
-    </span>
+    {msg.forwarded_from && (
+      <p className="text-[12px] font-semibold mb-0.5 px-2 py-0.5 rounded-full bg-black/30 text-white backdrop-blur-sm">
+        <Icon name="forward" className="w-3 h-3 inline -mt-0.5 mr-1" />{msg.forwarded_from}
+      </p>
+    )}
+    {children}
     <span className={`-mt-1 px-2 py-1 rounded-full text-[11px] bg-black/30 text-white backdrop-blur-sm [&_*]:!text-white [&>span]:!static [&>span]:!m-0`}>{meta}</span>
   </>
 )
@@ -243,7 +248,12 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
   }
 
   const nameColor = msg.sender ? avatarColor(msg.sender.id) : undefined
-  const isSticker = msg.kind === 'sticker' && !!msg.sticker && !msg.deleted
+  const isStickerMsg = msg.kind === 'sticker' && !!msg.sticker && !msg.deleted
+  const isRound = msg.kind === 'round' && !!msg.file && !msg.deleted && !msg.pending
+  const jumbo =
+    msg.kind === 'text' && !msg.deleted && !msg.file && !msg.poll && !msg.request && !msg.is_confidential && !msg.bot_name && !translation ? jumboCount(msg.text) : 0
+  const isSticker = isStickerMsg || isRound || jumbo > 0
+  const location = msg.kind === 'location' && !msg.deleted ? parseLocation(msg.text) : null
   const meta = (
     <span className={`float-right relative top-1.5 ml-2.5 -mr-0.5 inline-flex items-center gap-1 text-[11px] leading-none select-none ${mine ? 'text-bubble-out-fg/65' : 'text-muted'}`}>
       {msg.expires_at && <Countdown expiresAt={msg.expires_at} />}
@@ -311,7 +321,11 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
         onTouchCancel={onTouchCancel}
-        onDoubleClick={() => !msg.deleted && onReact(msg, '👍')}
+        onDoubleClick={(e) => {
+          if (msg.deleted || e.target.closest('button, a, video, input, textarea')) return
+          window.getSelection?.()?.removeAllRanges()
+          onReact(msg, getQuickReaction())
+        }}
         className={
           isSticker
             ? `relative max-w-[min(84%,560px)] flex flex-col ${mine ? 'items-end' : 'items-start'} select-none`
@@ -322,7 +336,17 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
         onClick={reveal}
       >
         {isSticker ? (
-          <StickerBody msg={msg} mine={mine} isGroup={isGroup && !isChannel} showAuthor={showAuthor} nameColor={nameColor} meta={meta} onJump={onJump} onOpenForeign={onOpenForeign} />
+          <BareBody msg={msg} mine={mine} isGroup={isGroup && !isChannel} showAuthor={showAuthor} nameColor={nameColor} meta={meta} onJump={onJump} onOpenForeign={onOpenForeign}>
+            {isRound ? (
+              <RoundVideo file={msg.file} />
+            ) : jumbo ? (
+              <span className={`block leading-none py-1 select-text ${jumbo === 1 ? 'text-[64px] animate-pop' : jumbo === 2 ? 'text-[52px]' : 'text-[44px]'}`} role="img" aria-label={msg.text}>{msg.text}</span>
+            ) : (
+              <span className="block drop-shadow-sm" title="Стикер">
+                <StickerView sticker={msg.sticker} file={msg.file} size={150} />
+              </span>
+            )}
+          </BareBody>
         ) : (
         <>
         {msg.bot_name && (
@@ -357,7 +381,11 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
               </p>
             )}
             {msg.file && <FileBlock file={msg.file} mine={mine} progress={msg.uploadProgress} />}
-            {msg.poll ? (
+            {location ? (
+              <LocationCard loc={location} mine={mine} meta={meta} />
+            ) : msg.kind === 'contact' ? (
+              <ContactCard user={msg.contact} mine={mine} meta={meta} />
+            ) : msg.poll ? (
               <>
                 <PollCard poll={msg.poll} question={msg.text} mine={mine} onVote={(options) => onVote(msg, options)} onClose={() => onClosePoll(msg)} />
                 <p className="h-3">{meta}</p>

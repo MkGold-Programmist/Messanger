@@ -20,6 +20,7 @@ import { getCachedChat, rememberChat } from '../../lib/chatCache'
 import { stickerFromCache } from '../../lib/stickers'
 import { AI_LANGS, setGifs } from '../../lib/extras'
 import { startCall } from '../../lib/calls'
+import { parseLocation } from '../../lib/rich'
 import { AiModal, HistoryModal, LangPicker, QuoteModal } from './MessageTools'
 
 const SECRET_HINT = {
@@ -53,6 +54,8 @@ const TypingDots = () => (
   </span>
 )
 
+const QUICK_PREVIEW = { sticker: 'Стикер', location: '📍 Геопозиция' }
+
 const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const { user, workspace, toast } = useApp()
   const { chats, patchChat, upsertChat, refresh: refreshChats, attachChat, detachChat, refreshPending } = useChats()
@@ -77,6 +80,16 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const [scheduledOpen, setScheduledOpen] = useState(false)
   const [scheduledCount, setScheduledCount] = useState(0)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [searchSeed, setSearchSeed] = useState('')
+  // #хэштег в сообщении — поиск по этому чату.
+  useEffect(() => {
+    const onTag = (e) => {
+      setSearchSeed(e.detail)
+      setSearchOpen(true)
+    }
+    window.addEventListener('bastion:hashtag', onTag)
+    return () => window.removeEventListener('bastion:hashtag', onTag)
+  }, [])
   const [reminding, setReminding] = useState(null)
   const [taskFrom, setTaskFrom] = useState(null)
   const [attachFile, setAttachFile] = useState(null)
@@ -423,7 +436,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     }
   }, [toast])
 
-  const send = async ({ text, file, confidential, visa, scheduledAt, urgent, silent, dlpAck }) => {
+  const send = async ({ text, file, confidential, visa, scheduledAt, urgent, silent, dlpAck, media }) => {
     if (file && file.size > MAX_UPLOAD_MB * 1024 * 1024) {
       toast(`Файл больше ${MAX_UPLOAD_MB} МБ`, 'error')
       return
@@ -498,18 +511,19 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         urgent,
         silent,
         dlp_ack: dlpAck,
+        media,
       })
       if (slowMode) setSlowLocal(Date.now() + chat.slow_mode_seconds * 1000)
       if (isSecret) setPlain((p) => ({ ...p, [saved.id]: plainText }))
       setMessages((list) => mergeMessages(list.filter((m) => m.id !== tempId), [saved]))
       readRef.current = Math.max(readRef.current, saved.id)
       patchChat(chatId, {
-        last_message: { id: saved.id, text: confidential ? '🔒 Конфиденциальное сообщение' : text || file?.name, sender_id: user.id, created_at: saved.created_at, is_read: false, kind: 'text' },
+        last_message: { id: saved.id, text: confidential ? '🔒 Конфиденциальное сообщение' : media === 'round' ? '⭕ Видеосообщение' : text || file?.name, sender_id: user.id, created_at: saved.created_at, is_read: false, kind: 'text' },
         last_activity_at: saved.created_at,
       })
     } catch (e) {
       // Сообщение остаётся в ленте с кнопкой «Повторить» — текст не теряется.
-      setMessages((list) => list.map((m) => (m.id === tempId ? { ...m, pending: false, failed: true, uploadProgress: undefined, retryPayload: { text: plainText, file, confidential, visa, urgent, silent, dlpAck } } : m)))
+      setMessages((list) => list.map((m) => (m.id === tempId ? { ...m, pending: false, failed: true, uploadProgress: undefined, retryPayload: { text: plainText, file, confidential, visa, urgent, silent, dlpAck, media } } : m)))
       if (e.status === 429 && slowMode) loadDetails() // сервер скажет точное время следующего сообщения
       toast(e.message, 'error')
     }
@@ -543,7 +557,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       setMessages((list) => mergeMessages(list.filter((m) => m.id !== tempId), [saved]))
       readRef.current = Math.max(readRef.current, saved.id)
       patchChat(chatId, {
-        last_message: { id: saved.id, text: saved.kind === 'sticker' ? 'Стикер' : 'GIF', sender_id: user.id, created_at: saved.created_at, is_read: false, kind: saved.kind },
+        last_message: { id: saved.id, text: QUICK_PREVIEW[saved.kind] || (saved.kind === 'contact' ? `👤 ${saved.contact?.display_name || 'Контакт'}` : 'GIF'), sender_id: user.id, created_at: saved.created_at, is_read: false, kind: saved.kind },
         last_activity_at: saved.created_at,
       })
     } catch (e) {
@@ -553,6 +567,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   }
   const sendSticker = (ref) => sendQuick({ sticker: ref }, { kind: 'sticker', sticker: ref, file: stickerFromCache(ref)?.file || null })
   const sendGif = (file) => sendQuick({ file_id: file.id }, { file })
+  const sendLocation = (loc) => sendQuick({ location: loc }, { kind: 'location', text: JSON.stringify(loc) })
+  const sendContact = (person) => sendQuick({ contact_user_id: person.id }, { kind: 'contact', contact: person })
 
   const decide = useCallback(async (msg, decision, comment) => {
     try {
@@ -800,23 +816,27 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     const isModerator = !isGroup || ['owner', 'admin'].includes(chat?.my_role)
     const open = !msg.is_confidential && !isSecret
     const canRead = !(msg.is_confidential && !mine)
+    const special = ['round', 'location', 'contact'].includes(msg.kind)
+    const plainText = special ? null : msg.text
     const list = []
     if (chat?.can_post) list.push({ label: 'Ответить', icon: 'reply', run: () => { setEditing(null); setReplyTo(msg) } })
     if (isGroup && !mine && msg.sender && msg.sender.id !== user.id && open && !msg.bot_name)
       list.push({ label: 'Ответить лично', icon: 'user', run: () => replyPrivately(msg) })
-    if (chat?.can_post && msg.text && open && msg.kind !== 'poll')
+    if (chat?.can_post && plainText && open && msg.kind !== 'poll')
       list.push({ label: selection ? 'Цитировать выделенное' : 'Цитировать фрагмент', icon: 'quote', run: () => (selection ? quoteReply(msg, selection) : setQuoting(msg)) })
     if (chat?.type === 'group') list.push({ label: msg.reply_count ? 'Открыть обсуждение' : 'Обсудить в ветке', icon: 'chat', run: () => openThread(msg) })
-    if (msg.text && (!secure || mine) && canRead)
-      list.push({ label: 'Копировать текст', icon: 'copy', run: () => navigator.clipboard?.writeText(msg.text).then(() => toast('Текст скопирован')) })
+    if (plainText && (!secure || mine) && canRead)
+      list.push({ label: 'Копировать текст', icon: 'copy', run: () => navigator.clipboard?.writeText(plainText).then(() => toast('Текст скопирован')) })
+    const loc = msg.kind === 'location' ? parseLocation(msg.text) : null
+    if (loc) list.push({ label: 'Копировать координаты', icon: 'copy', run: () => navigator.clipboard?.writeText(`${loc.lat}, ${loc.lon}`).then(() => toast('Координаты скопированы')) })
     if (!isSecret) list.push({ label: 'Ссылка на сообщение', icon: 'link', run: () => copyLink(msg) })
-    if (mine && msg.text && !msg.forwarded_from && msg.kind !== 'sticker') list.push({ label: 'Изменить', icon: 'edit', run: () => { setReplyTo(null); setEditing(msg) } })
+    if (mine && plainText && !msg.forwarded_from && msg.kind !== 'sticker') list.push({ label: 'Изменить', icon: 'edit', run: () => { setReplyTo(null); setEditing(msg) } })
     if (open) list.push({ label: 'Переслать', icon: 'forward', run: () => setForwarding(msg) })
     if (open && !chat?.is_saved) list.push({ label: 'В Избранное', icon: 'bookmark', run: () => saveToFavorites(msg) })
-    if (workspace?.ai_enabled && msg.text && open && msg.kind !== 'sticker') list.push({ label: 'Перевести', icon: 'globe', run: () => setLangFor(msg) })
+    if (workspace?.ai_enabled && plainText && open && msg.kind !== 'sticker') list.push({ label: 'Перевести', icon: 'globe', run: () => setLangFor(msg) })
     if (open && msg.kind !== 'poll') list.push({ label: 'Напомнить', icon: 'bell', run: () => setReminding(msg) })
-    if (open && (msg.text || msg.file)) list.push({ label: 'Создать задачу', icon: 'tasks', run: () => setTaskFrom(msg) })
-    if (open && (msg.text || msg.file) && !chat?.is_saved) list.push({ label: 'Создать встречу', icon: 'calendar', run: () => meetingFrom(msg) })
+    if (open && (plainText || (msg.file && msg.kind !== 'round'))) list.push({ label: 'Создать задачу', icon: 'tasks', run: () => setTaskFrom(msg) })
+    if (open && (plainText || (msg.file && msg.kind !== 'round')) && !chat?.is_saved) list.push({ label: 'Создать встречу', icon: 'calendar', run: () => meetingFrom(msg) })
     if (open && msg.file?.id && (msg.file.mime === 'image/gif' || (/^video\/(mp4|webm)$/.test(msg.file.mime) && msg.file.size <= 8 * 1024 * 1024)) && msg.kind !== 'sticker')
       list.push({ label: 'Сохранить GIF', icon: 'image', run: () => saveGif(msg) })
     if (msg.kind === 'sticker' && msg.sticker) list.push({ label: 'Стикер в избранные', icon: 'sticker', run: () => favSticker(msg) })
@@ -919,12 +939,12 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
             </>
           )}
           {workspace?.ai_enabled && !isSecret && <IconButton icon="sparkle" label="ИИ-помощник" onClick={() => setAiOpen(true)} className="text-accent-ink" />}
-          <IconButton icon="search" label="Поиск в чате" onClick={() => setSearchOpen(true)} />
+          <IconButton icon="search" label="Поиск в чате" onClick={() => { setSearchSeed(''); setSearchOpen(true) }} />
           <IconButton icon="info" label="Информация о чате" active={infoOpen} onClick={() => { setThreadOf(null); setInfoOpen((v) => !v) }} />
         </header>
 
         {/* Закреплённое */}
-        {searchOpen && <ChatSearchBar chatId={chatId} onClose={() => setSearchOpen(false)} onJump={jumpToMessage} />}
+        {searchOpen && <ChatSearchBar key={searchSeed} initialQuery={searchSeed} chatId={chatId} onClose={() => setSearchOpen(false)} onJump={jumpToMessage} />}
         {details?.pinned && (
           <button type="button" onClick={() => jumpToMessage(details.pinned.id)} className="shrink-0 flex items-center gap-3 px-4 py-2 bg-panel/95 backdrop-blur border-b border-line text-left cursor-pointer z-10">
             <span className="w-0.5 self-stretch rounded bg-accent" />
@@ -1046,6 +1066,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           onSend={send}
           onSticker={isSecret ? undefined : sendSticker}
           onGif={isSecret ? undefined : sendGif}
+          onLocation={isSecret ? undefined : sendLocation}
+          onContact={isSecret ? undefined : sendContact}
           serverDraft={summary?.draft}
           serverDraftAt={summary?.draft_at}
           insert={insert}

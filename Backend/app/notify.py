@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from . import webpush
 from .models import ONE_TO_ONE, Chat, ChatMember, Message, PushSubscription, User, Workspace
 from .security import decrypt_text
-from .services import availability
+from .services import SPOILER_RE, availability, is_muted, preview_text
 
 MENTION_RE = re.compile(r"@([a-zA-Z0-9_.]{3,32})")
 Job = tuple[webpush.Target, dict]
@@ -70,7 +70,7 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
         addressed = bool(msg.mention_all) or (usernames.get(cm.user_id, "").lower() in mentioned) or (
             msg.request_kind == "task" and msg.request_assignee_id == cm.user_id
         ) or (msg.request_kind in ("approve", "ack"))
-        if cm.is_muted and not addressed and not msg.urgent:
+        if is_muted(cm) and not addressed and not msg.urgent:
             continue
         recipients.append(cm.user_id)
     targets = _targets(db, recipients)
@@ -90,10 +90,12 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
         body = f"📊 Опрос: {text}"
     elif msg.kind == "sticker":
         body = "Стикер"
+    elif msg.kind in ("round", "location", "contact"):
+        body = preview_text(msg)
     elif msg.file_id and not text:
         body = "🎤 Голосовое сообщение" if msg.file and msg.file.mime.startswith("audio/") else f"📎 {msg.file.name if msg.file else 'Файл'}"
     else:
-        body = text
+        body = SPOILER_RE.sub("▒▒▒", text)
     if msg.request_kind:
         label = {"approve": "Нужна ваша виза", "ack": "Ознакомьтесь", "task": "Вам поручение"}[msg.request_kind]
         body = f"{label}: {body}"

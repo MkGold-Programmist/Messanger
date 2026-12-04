@@ -144,8 +144,8 @@ export const ScheduledModal = ({ open, chatId, onClose, onChanged, toast }) => {
 }
 
 // Поиск по сообщениям внутри открытого чата.
-export const ChatSearchBar = ({ chatId, onClose, onJump }) => {
-  const [q, setQ] = useState('')
+export const ChatSearchBar = ({ chatId, onClose, onJump, initialQuery = '' }) => {
+  const [q, setQ] = useState(initialQuery)
   const [results, setResults] = useState(null)
   const [loading, setLoading] = useState(false)
 
