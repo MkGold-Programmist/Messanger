@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useApp } from '../../context/AppContext'
 import { ChatsProvider, useChats } from '../../context/ChatsContext'
@@ -7,19 +8,36 @@ import SecureLayer from './SecureLayer'
 import CommandPalette from './CommandPalette'
 import CatchUp from './CatchUp'
 import TwoFactor from './TwoFactor'
+import { useWorkCounters } from '../../lib/work'
+import { WorkDayButton } from '../work/WorkDay'
 
 const NAV = [
-  { to: '/', icon: 'chat', label: 'Чаты', end: true },
+  { to: '/', icon: 'chat', label: 'Чаты', end: true, tab: true },
+  { to: '/tasks', icon: 'tasks', label: 'Задачи', tab: true },
+  { to: '/calendar', icon: 'calendar', label: 'Календарь', tab: true },
+  { to: '/crm', icon: 'funnel', label: 'CRM', tab: true },
+  { to: '/timeman', icon: 'clock', label: 'Время' },
   { to: '/people', icon: 'users', label: 'Сотрудники' },
   { to: '/settings', icon: 'settings', label: 'Настройки' },
   { to: '/admin', icon: 'shield', label: 'Защита', admin: true },
 ]
 
+// Число на значке раздела: непрочитанные чаты, новые и просроченные задачи, приглашения.
+const useNavBadges = () => {
+  const { unreadTotal } = useChats()
+  const c = useWorkCounters()
+  return {
+    '/': { n: unreadTotal },
+    '/tasks': { n: c.tasks.new + c.tasks.overdue + c.tasks.review, alert: c.tasks.overdue > 0 },
+    '/calendar': { n: c.calendar.invites },
+  }
+}
+
 const isChatsPath = (path) => path === '/' || path.startsWith('/c/')
 
 const Rail = () => {
   const { user, workspace, isAdmin, updateProfile } = useApp()
-  const { unreadTotal } = useChats()
+  const badges = useNavBadges()
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const dark = user?.theme === 'dark' || (user?.theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
@@ -37,22 +55,23 @@ const Rail = () => {
             to={n.to}
             end={n.end}
             title={n.label}
-            className={`relative w-full py-2.5 flex flex-col items-center gap-1 text-[11px] font-semibold transition ${
+            className={`relative w-full py-2 flex flex-col items-center gap-1 text-[11px] font-semibold transition ${
               active ? 'text-accent-ink' : 'text-muted hover:text-fg'
             }`}
           >
             {active && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-accent" />}
             <Icon name={n.icon} className="w-[22px] h-[22px]" />
             {n.label}
-            {n.to === '/' && unreadTotal > 0 && (
+            {badges[n.to]?.n > 0 && (
               <span className="absolute top-0.5 right-1.5">
-                <Badge>{unreadTotal}</Badge>
+                <Badge>{badges[n.to].n}</Badge>
               </span>
             )}
           </NavLink>
         )
       })}
-      <div className="mt-auto flex flex-col items-center gap-3">
+      <div className="mt-auto flex flex-col items-center gap-2">
+        <WorkDayButton />
         <button
           type="button"
           onClick={() => window.dispatchEvent(new Event('bastion:palette'))}
@@ -81,31 +100,61 @@ const Rail = () => {
 
 const BottomTabs = () => {
   const { isAdmin } = useApp()
-  const { unreadTotal } = useChats()
+  const badges = useNavBadges()
   const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const [more, setMore] = useState(false)
   if (pathname.startsWith('/c/')) return null
+  const extra = NAV.filter((n) => !n.tab && (!n.admin || isAdmin))
+  const moreActive = extra.some((n) => pathname.startsWith(n.to))
+  const tabCls = (active) => `relative flex-1 flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px] font-semibold ${active ? 'text-accent-ink' : 'text-muted'}`
   return (
-    <nav className="md:hidden flex shrink-0 bg-panel/95 backdrop-blur border-t border-line safe-bottom" aria-label="Разделы">
-      {NAV.filter((n) => !n.admin || isAdmin).map((n) => {
-        const active = n.to === '/' ? isChatsPath(pathname) : pathname.startsWith(n.to)
-        return (
-          <NavLink
-            key={n.to}
-            to={n.to}
-            end={n.end}
-            className={`relative flex-1 flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px] font-semibold ${active ? 'text-accent-ink' : 'text-muted'}`}
-          >
-            <Icon name={n.icon} className="w-6 h-6" />
-            {n.label}
-            {n.to === '/' && unreadTotal > 0 && (
-              <span className="absolute top-1 left-1/2 ml-1.5">
-                <Badge>{unreadTotal}</Badge>
-              </span>
-            )}
-          </NavLink>
-        )
-      })}
-    </nav>
+    <>
+      <nav className="md:hidden flex shrink-0 bg-panel/95 backdrop-blur border-t border-line safe-bottom" aria-label="Разделы">
+        {NAV.filter((n) => n.tab).map((n) => {
+          const active = n.to === '/' ? isChatsPath(pathname) : pathname.startsWith(n.to)
+          return (
+            <NavLink key={n.to} to={n.to} end={n.end} className={tabCls(active)}>
+              <Icon name={n.icon} className="w-6 h-6" />
+              {n.label}
+              {badges[n.to]?.n > 0 && (
+                <span className="absolute top-1 left-1/2 ml-1.5">
+                  <Badge>{badges[n.to].n}</Badge>
+                </span>
+              )}
+            </NavLink>
+          )
+        })}
+        <button type="button" onClick={() => setMore(true)} className={`${tabCls(moreActive)} cursor-pointer`} aria-haspopup="dialog">
+          <Icon name="grid" className="w-6 h-6" />
+          Ещё
+        </button>
+      </nav>
+      {more && (
+        <div className="md:hidden fixed inset-0 z-[80] flex items-end" role="dialog" aria-modal="true" aria-label="Другие разделы">
+          <div className="absolute inset-0 bg-black/45 animate-fade" onClick={() => setMore(false)} />
+          <div className="relative w-full bg-panel rounded-t-2xl p-3 pb-4 animate-sheet safe-bottom">
+            <div className="w-10 h-1 rounded-full bg-line mx-auto mb-3" />
+            <div className="grid grid-cols-4 gap-2">
+              {extra.map((n) => (
+                <button
+                  key={n.to}
+                  type="button"
+                  onClick={() => {
+                    setMore(false)
+                    navigate(n.to)
+                  }}
+                  className={`flex flex-col items-center gap-1.5 py-3 rounded-2xl text-[12px] font-semibold cursor-pointer ${pathname.startsWith(n.to) ? 'bg-accent-soft text-accent-ink' : 'hover:bg-hover'}`}
+                >
+                  <Icon name={n.icon} className="w-6 h-6" />
+                  {n.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   )
 }
 

@@ -13,6 +13,7 @@ import ChatInfo from './ChatInfo'
 import ThreadPanel from './ThreadPanel'
 import { ContextMenu, ForwardModal, ViewsModal } from './MessageMenus'
 import { ChatSearchBar, PollModal, RemindModal, ScheduledModal } from './ChatExtras'
+import TaskForm from '../work/TaskForm'
 import { decryptFor, encryptFor, isCipher, secretState } from '../../lib/e2e'
 import { MAX_UPLOAD_MB, uploadFile } from '../../lib/files'
 import { getCachedChat, rememberChat } from '../../lib/chatCache'
@@ -63,6 +64,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const [scheduledCount, setScheduledCount] = useState(0)
   const [searchOpen, setSearchOpen] = useState(false)
   const [reminding, setReminding] = useState(null)
+  const [taskFrom, setTaskFrom] = useState(null)
   const [attachFile, setAttachFile] = useState(null)
   const [dragOver, setDragOver] = useState(false)
   const [highlight, setHighlight] = useState(null)
@@ -634,6 +636,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     if (mine && msg.text && !msg.forwarded_from) list.push({ label: 'Изменить', icon: 'edit', run: () => { setReplyTo(null); setEditing(msg) } })
     if (!msg.is_confidential && !isSecret) list.push({ label: 'Переслать', icon: 'forward', run: () => setForwarding(msg) })
     if (!msg.is_confidential && !isSecret && msg.kind !== 'poll') list.push({ label: 'Напомнить', icon: 'bell', run: () => setReminding(msg) })
+    if (!msg.is_confidential && !isSecret && (msg.text || msg.file)) list.push({ label: 'Создать задачу', icon: 'tasks', run: () => setTaskFrom(msg) })
     if (isModerator)
       list.push(
         details?.pinned?.id === msg.id
@@ -866,6 +869,20 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
 
       <PollModal open={pollOpen} onClose={() => setPollOpen(false)} onCreate={createPoll} />
       <RemindModal message={reminding} onClose={() => setReminding(null)} toast={toast} />
+      {taskFrom && (
+        <TaskForm
+          open
+          onClose={() => setTaskFrom(null)}
+          initial={{
+            title: (taskFrom.text || taskFrom.file?.name || '').split('\n')[0].slice(0, 120),
+            source_message_id: taskFrom.id,
+            project_chat_id: chat?.type === 'group' ? chatId : null,
+            // В личном чате своё сообщение — это просьба собеседнику, чужое — задача себе.
+            responsible: chat?.type === 'direct' && taskFrom.sender?.id === user.id && chat.peer ? chat.peer : undefined,
+            sourceLabel: `Из сообщения ${taskFrom.sender?.display_name || ''} в «${chat?.title || chat?.peer?.display_name || 'чате'}»`,
+          }}
+        />
+      )}
       <ScheduledModal open={scheduledOpen} chatId={chatId} onClose={() => setScheduledOpen(false)} onChanged={refreshScheduled} toast={toast} />
 
       {infoOpen && details && (

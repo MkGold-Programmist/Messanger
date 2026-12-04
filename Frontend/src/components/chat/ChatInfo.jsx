@@ -141,6 +141,20 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
           {chat.type === 'direct' && peer && !chat.is_saved && (
             <Row icon="lock" label={<span className="text-ok font-semibold">Начать секретный чат</span>} onClick={() => startSecret(peer.id)} />
           )}
+          {isGroup && !isChannel && (
+            <>
+              <Row
+                icon="calendar"
+                label={<><span className="block">Назначить встречу</span><span className="block text-xs text-muted">пригласить всех участников</span></>}
+                onClick={() => navigate(`/calendar?chat=${chat.id}&chatTitle=${encodeURIComponent(chat.title || '')}`)}
+              />
+              <Row
+                icon="tasks"
+                label={<><span className="block">Задачи группы</span><span className="block text-xs text-muted">проект: канбан и сроки</span></>}
+                onClick={() => navigate(`/tasks?project=${chat.id}&title=${encodeURIComponent(chat.title || '')}`)}
+              />
+            </>
+          )}
         </div>
         {isSecret && <SecretFingerprint secret={chat.secret || details.secret} />}
 
