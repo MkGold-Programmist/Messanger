@@ -20,6 +20,9 @@ app = FastAPI(
     docs_url="/api/docs",
     redoc_url=None,
     openapi_url="/api/openapi.json",
+    # Встроенная телеметрия FastAPI падает на старой версии OpenTelemetry из среды Vercel
+    # (get_logger() с лишними аргументами → 500 на каждый запрос). Нам она не нужна.
+    telemetry={"tracing": False, "metrics": False, "logs": False},
 )
 
 app.add_middleware(
