@@ -107,6 +107,28 @@ def complete_upload(file_id: str, request: Request, user: User = Depends(get_cur
     return file_dict(f, user.id)
 
 
+def can_view_file(db: Session, f: StoredFile, viewer_id: str) -> bool:
+    """Доступ: владелец; участник чата, где файл отправлен; стикеры, сохранённые GIF и лента — по своим правилам."""
+    from ..models_extra import FeedPost, SavedGif, Sticker
+
+    if f.owner_id == viewer_id:
+        return True
+    in_chat = db.execute(
+        select(Message.id)
+        .join(ChatMember, ChatMember.chat_id == Message.chat_id)
+        .where(Message.file_id == f.id, ChatMember.user_id == viewer_id, Message.deleted_at.is_(None))
+        .limit(1)
+    ).first()
+    if in_chat:
+        return True
+    # Корпоративные стикеры и вложения ленты видят все сотрудники компании.
+    if db.execute(select(Sticker.id).where(Sticker.file_id == f.id).limit(1)).first():
+        return True
+    if db.execute(select(FeedPost.id).where(FeedPost.file_id == f.id).limit(1)).first():
+        return True
+    return db.execute(select(SavedGif.id).where(SavedGif.file_id == f.id, SavedGif.user_id == viewer_id).limit(1)).first() is not None
+
+
 @router.get("/{file_id}")
 def download(
     file_id: str,
@@ -123,16 +145,8 @@ def download(
     viewer = db.get(User, u)
     if f is None or viewer is None or not viewer.is_active:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Файл не найден")
-    # Доступ: владелец файла или участник чата, где файл отправлен.
-    if f.owner_id != viewer.id:
-        allowed = db.execute(
-            select(Message.id)
-            .join(ChatMember, ChatMember.chat_id == Message.chat_id)
-            .where(Message.file_id == f.id, ChatMember.user_id == viewer.id, Message.deleted_at.is_(None))
-            .limit(1)
-        ).first()
-        if not allowed:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Файл не найден")
+    if not can_view_file(db, f, viewer.id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Файл не найден")
 
     if f.parts and f.parts > 1:
         # Большой файл: отдаём по частям (ответ функции Vercel ограничен 4,5 МБ).

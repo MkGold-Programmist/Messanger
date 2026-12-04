@@ -10,6 +10,7 @@ from ..database import get_db
 from ..deps import audit, get_current_user, get_workspace, require_admin
 from ..models import ONE_TO_ONE, AuditLog, Chat, Message, StoredFile, User, UserSession, new_invite_code, utcnow
 from ..schemas import AdminUserUpdate, WorkspaceUpdate
+from ..security import encrypt_text
 from ..services import iso, me_user, public_user, workspace_dict
 
 router = APIRouter(prefix="/api", tags=["admin"])
@@ -30,7 +31,15 @@ def workspace(user: User = Depends(get_current_user), db: Session = Depends(get_
 def update_workspace(data: WorkspaceUpdate, request: Request, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     ws = get_workspace(db)
     changes = data.model_dump(exclude_unset=True)
+    # Ключи внешних сервисов храним зашифрованными и никогда не пишем в журнал.
+    for key, field in (("ai_key", "ai_key_enc"), ("gif_key", "gif_key_enc")):
+        if key in changes:
+            value = (changes.pop(key) or "").strip()
+            setattr(ws, field, encrypt_text(value) if value else None)
+            changes[key] = "задан" if value else "удалён"
     for key, value in changes.items():
+        if key in ("ai_key", "gif_key"):
+            continue
         if key == "allowed_email_domain":
             value = (value or "").strip().lstrip("@").lower() or None
         if value is not None or key == "allowed_email_domain":
@@ -88,7 +97,9 @@ def admin_update_user(user_id: str, data: AdminUserUpdate, request: Request, adm
     if "role" in changes and changes["role"] and admin.role != "owner":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Назначать администраторов может только владелец")
     for key, value in changes.items():
-        if value is not None:
+        if key == "hired_at":
+            target.hired_at = value or None
+        elif value is not None:
             setattr(target, key, value)
     if changes.get("is_active") is False:
         target.token_version += 1  # блокировка мгновенно завершает все сеансы

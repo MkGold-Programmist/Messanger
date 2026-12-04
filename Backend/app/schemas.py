@@ -91,6 +91,25 @@ class ProfileUpdate(BaseModel):
     work_end: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     work_days: str | None = Field(default=None, pattern=r"^[1-7]{0,7}$")
     timezone: str | None = Field(default=None, max_length=48)
+    birthday: str | None = Field(default=None, pattern=r"^(\d{4}-\d{2}-\d{2})?$")
+    birthday_hide_year: bool | None = None
+    hired_at: str | None = Field(default=None, pattern=r"^(\d{4}-\d{2}-\d{2})?$")
+    digest_enabled: bool | None = None
+
+    @field_validator("birthday", "hired_at")
+    @classmethod
+    def _date(cls, v: str | None) -> str | None:
+        if not v:
+            return v
+        from datetime import date
+
+        try:
+            d = date.fromisoformat(v)
+        except ValueError as exc:
+            raise ValueError("Некорректная дата") from exc
+        if d.year < 1900 or d > date.today():
+            raise ValueError("Некорректная дата")
+        return v
 
     @field_validator("timezone")
     @classmethod
@@ -181,6 +200,10 @@ class ReadIn(BaseModel):
     message_id: int = Field(ge=0)
 
 
+class DraftIn(BaseModel):
+    text: str | None = Field(default=None, max_length=8000)
+
+
 class PinIn(BaseModel):
     message_id: int | None = None
 
@@ -199,6 +222,8 @@ class MessageIn(BaseModel):
     urgent: bool = False
     silent: bool = False
     dlp_ack: bool = False  # пользователь видел предупреждение DLP и всё равно отправляет
+    quote: str | None = Field(default=None, max_length=600)  # фрагмент исходного сообщения
+    sticker: str | None = Field(default=None, max_length=64, pattern=r"^(bastion/[a-z0-9_-]{1,40}|pack/\d{1,10})$")
 
 
 class MessageEdit(BaseModel):
@@ -211,6 +236,7 @@ class ReactionIn(BaseModel):
 
 class AdminUserUpdate(BaseModel):
     role: str | None = Field(default=None, pattern="^(admin|member)$")
+    hired_at: str | None = Field(default=None, pattern=r"^(\d{4}-\d{2}-\d{2})?$")
     is_active: bool | None = None
     position: str | None = Field(default=None, max_length=80)
     department: str | None = Field(default=None, max_length=80)
@@ -225,6 +251,11 @@ class WorkspaceUpdate(BaseModel):
     push_previews: bool | None = None
     dlp_mode: str | None = Field(default=None, pattern="^(off|warn|block)$")
     require_2fa: bool | None = None
+    ai_enabled: bool | None = None
+    ai_key: str | None = Field(default=None, max_length=300)  # пустая строка — удалить ключ
+    gif_search_enabled: bool | None = None
+    gif_key: str | None = Field(default=None, max_length=200)
+    transcribe_enabled: bool | None = None
 
 
 class DecisionIn(BaseModel):

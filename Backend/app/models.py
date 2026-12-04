@@ -77,6 +77,14 @@ class Workspace(Base):
     require_2fa: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
     # DLP: off — выключено, warn — предупреждать, block — запрещать без «конфиденциально».
     dlp_mode: Mapped[str | None] = mapped_column(String(8), nullable=True, default="warn")
+    # ИИ-помощник (Claude) и поиск GIF во внешнем каталоге: данные уходят третьей стороне,
+    # поэтому оба выключены по умолчанию и включаются только администратором.
+    ai_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    ai_key_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    gif_search_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    gif_key_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Расшифровка голосовых средствами браузера (может обращаться к облаку производителя браузера).
+    transcribe_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
 
 
@@ -111,6 +119,11 @@ class User(Base):
     work_end: Mapped[str | None] = mapped_column(String(5), nullable=True)  # "18:00"
     work_days: Mapped[str | None] = mapped_column(String(7), nullable=True)  # "12345" (пн=1)
     timezone: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    birthday: Mapped[str | None] = mapped_column(String(10), nullable=True)  # "1990-05-17"; год можно скрыть
+    birthday_hide_year: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    hired_at: Mapped[str | None] = mapped_column(String(10), nullable=True)  # дата выхода на работу
+    digest_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=True)
+    digest_sent_on: Mapped[str | None] = mapped_column(String(10), nullable=True)  # день последней сводки
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     token_version: Mapped[int] = mapped_column(Integer, default=0)
     # Двухэтапная проверка (TOTP). Секрет хранится зашифрованным, резервные коды — хэшами.
@@ -169,6 +182,9 @@ class ChatMember(Base):
     is_muted: Mapped[bool] = mapped_column(Boolean, default=False)
     is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
     joined_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+    # Черновик синхронизируется между устройствами (зашифрован, как и сообщения).
+    draft_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    draft_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
     # Меняется при любом обновлении строки (прочтение, «печатает…», настройки) —
     # по нему long-poll понимает, что пора разбудить клиентов.
     updated_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True, default=utcnow, onupdate=utcnow, index=True)
@@ -224,6 +240,12 @@ class Message(Base):
     request_assignee_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     # Отложенная отправка: пока время не наступило, сообщение видит только автор.
     scheduled_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True, index=True)
+    # Цитата фрагмента исходного сообщения (вместо всего текста в плашке ответа).
+    quote_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Стикер: «bastion/<имя>» — встроенный набор, «pack/<id>» — корпоративный.
+    sticker: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Сообщение от бота или входящего вебхука: имя показывается вместо отправителя.
+    bot_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow, index=True)
     edited_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)

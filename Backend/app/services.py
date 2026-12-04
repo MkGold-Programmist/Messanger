@@ -65,11 +65,20 @@ def public_user(user: User | None) -> dict | None:
         "status_text": user.status_text,
         "status_emoji": user.status_emoji,
         "is_active": user.is_active,
+        "birthday": _public_birthday(user),
+        "hired_at": user.hired_at,
         "online": online if user.show_last_seen else None,
         "last_seen_at": iso(user.last_seen_at) if user.show_last_seen else None,
         "last_seen_hidden": not user.show_last_seen,
         **availability(user),
     }
+
+
+def _public_birthday(user: User) -> str | None:
+    """«05-17» без года, если человек скрыл возраст, иначе полная дата."""
+    if not user.birthday:
+        return None
+    return user.birthday[5:] if user.birthday_hide_year else user.birthday
 
 
 def availability(user: User, at: datetime | None = None) -> dict:
@@ -116,6 +125,9 @@ def me_user(user: User) -> dict:
         work_end=user.work_end or "18:00",
         work_days=user.work_days or "12345",
         timezone=user.timezone,
+        birthday=user.birthday,
+        birthday_hide_year=bool(user.birthday_hide_year),
+        digest_enabled=user.digest_enabled is not False,
         wallpaper_image=media_link("w", user.id, _version(user, "wallpaper_image", "wallpaper_v")),
         show_last_seen=user.show_last_seen,
         online=True,
@@ -134,9 +146,16 @@ def workspace_dict(ws: Workspace, user: User | None = None) -> dict:
         "push_previews": ws.push_previews is not False,
         "dlp_mode": ws.dlp_mode or "warn",
         "require_2fa": bool(ws.require_2fa),
+        "ai_enabled": bool(ws.ai_enabled and ws.ai_key_enc),
+        "gif_search_enabled": bool(ws.gif_search_enabled and ws.gif_key_enc),
+        "transcribe_enabled": bool(ws.transcribe_enabled),
     }
     if user is not None and user.role in ("owner", "admin"):
         data["invite_code"] = ws.invite_code
+        data["ai_enabled_setting"] = bool(ws.ai_enabled)
+        data["gif_search_setting"] = bool(ws.gif_search_enabled)
+        data["ai_key_set"] = bool(ws.ai_key_enc)
+        data["gif_key_set"] = bool(ws.gif_key_enc)
     return data
 
 
@@ -271,6 +290,8 @@ def preview_text(msg: Message) -> str:
         return "🔒 Зашифрованное сообщение"
     if msg.is_confidential:
         return "🔒 Конфиденциальное сообщение"
+    if msg.kind == "sticker":
+        return "Стикер"
     text = decrypt_text(msg.text_enc) or ""
     if msg.kind == "poll":
         return f"Опрос: {text}"
@@ -320,6 +341,13 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
             select(Message).options(selectinload(Message.sender), selectinload(Message.file)).where(Message.id.in_(reply_ids))
         ).scalars():
             replies[r.id] = r
+    # Ответы «лично» ссылаются на сообщения из других чатов: показываем их только участникам тех чатов.
+    foreign = {r.chat_id for r in replies.values() if r.chat_id not in {m.chat_id for m in messages}}
+    foreign_titles: dict[str, str] = {}
+    if foreign:
+        mine = set(db.scalars(select(ChatMember.chat_id).where(ChatMember.user_id == viewer.id, ChatMember.chat_id.in_(foreign))))
+        for c in db.execute(select(Chat).where(Chat.id.in_(mine))).scalars():
+            foreign_titles[c.id] = c.title or "Личный чат"
 
     # Сколько ответов у каждого сообщения — для «обсуждений» (тредов).
     reply_counts: dict[int, int] = dict(
@@ -343,7 +371,13 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
                 "id": m.reply_to_id,
                 "sender_name": (r.sender.display_name if r and r.sender else "Сообщение"),
                 "text": preview_text(r) if r else "Сообщение удалено",
+                "quote": decrypt_text(m.quote_enc) if m.quote_enc and not deleted else None,
             }
+            if r is not None and r.chat_id != m.chat_id:
+                if r.chat_id in foreign_titles:
+                    reply.update(chat_id=r.chat_id, chat_title=foreign_titles[r.chat_id])
+                else:
+                    reply.update(text="Сообщение из чата, где вас нет", quote=None, sender_name="Сообщение")
         out.append(
             {
                 "id": m.id,
@@ -357,6 +391,8 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
                 "text": None if deleted else decrypt_text(m.text_enc),
                 "file": None if deleted else file_dict(m.file, viewer.id),
                 "reply_to": reply,
+                "sticker": None if deleted else m.sticker,
+                "bot_name": m.bot_name,
                 "forwarded_from": m.forwarded_from,
                 "is_confidential": m.is_confidential,
                 "urgent": bool(m.urgent),
@@ -587,6 +623,8 @@ def summarize_chats(db: Session, user: User, chat_ids: list[str] | None = None) 
                 "is_muted": me.is_muted,
                 "is_archived": me.is_archived,
                 "my_role": me.role,
+                "draft": decrypt_text(me.draft_enc) if me.draft_enc else None,
+                "draft_at": iso(me.draft_at),
                 "ttl_seconds": chat.ttl_seconds,
                 "only_admins_post": chat.only_admins_post,
                 "slow_mode_seconds": chat.slow_mode_seconds or 0,

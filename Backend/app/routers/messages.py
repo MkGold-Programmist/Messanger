@@ -12,6 +12,7 @@ from ..deps import audit, get_current_user, get_membership, get_workspace
 import asyncio
 import json
 
+from ..models_extra import Call, MessageRevision, SavedGif, Sticker
 from ..models import ONE_TO_ONE, Chat, ChatMember, Message, MessageDecision, MessageView, Poll, PollVote, Reaction, StoredFile, User, utcnow
 from ..schemas import DecisionIn, MessageEdit, MessageIn, ReactionIn, RemindIn, VoteIn
 from ..security import decrypt_text, encrypt_text
@@ -29,6 +30,10 @@ from ..services import (
     summarize_chats,
 )
 
+from .bots import dispatch_outgoing, has_outgoing
+from .calls import incoming_call
+from .social import kick_digest
+
 router = APIRouter(prefix="/api", tags=["messages"])
 
 EDIT_WINDOW = timedelta(hours=48)
@@ -36,6 +41,20 @@ EDIT_WINDOW = timedelta(hours=48)
 
 def _members(db: Session, chat_id: str) -> list[ChatMember]:
     return chat_members(db, [chat_id]).get(chat_id, [])
+
+
+def resolve_sticker(db: Session, ref: str) -> tuple[str, str | None]:
+    """Проверить стикер. Встроенный рисуется на клиенте, корпоративный — картинка из набора."""
+    if ref.startswith("bastion/"):
+        return ref, None
+    st = db.get(Sticker, int(ref.split("/", 1)[1]))
+    if st is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Стикер не найден")
+    return ref, st.file_id
+
+
+def is_saved_gif(db: Session, user_id: str, file_id: str) -> bool:
+    return db.execute(select(SavedGif.id).where(SavedGif.user_id == user_id, SavedGif.file_id == file_id)).first() is not None
 
 
 def _own_message(db: Session, message_id: int, user: User) -> tuple[Message, Chat, ChatMember]:
@@ -152,6 +171,7 @@ def send_message(
 
     text = (data.text or "").strip() or None
     file_id = data.file_id
+    sticker = None
     forwarded_from = None
     is_confidential = data.is_confidential
 
@@ -166,21 +186,26 @@ def send_message(
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Сообщения секретных чатов нельзя пересылать")
         text = decrypt_text(src.text_enc)
         file_id = src.file_id
+        sticker = src.sticker
         forwarded_from = src.forwarded_from or (src.sender.display_name if src.sender else None)
         audit(db, request, user, "message.forwarded", f"{src.chat_id} → {chat.id}")
+    elif data.sticker:
+        sticker, file_id = resolve_sticker(db, data.sticker)
+        text = None
     elif file_id:
         f = db.get(StoredFile, file_id)
-        if f is None or f.owner_id != user.id:
+        # Свой файл — или GIF из личной коллекции (его мог загрузить коллега).
+        if f is None or (f.owner_id != user.id and not is_saved_gif(db, user.id, f.id)):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Файл не найден")
         if f.complete is False:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Файл ещё загружается")
 
-    if not text and not file_id:
+    if not text and not file_id and not sticker:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Пустое сообщение")
     is_saved = chat.direct_key == f"{user.id}:{user.id}"
     if chat.type == "secret":
         # Сервер принимает в секретный чат только шифротекст — открытый текст сюда не попадёт.
-        if not is_e2e(text) or file_id or data.poll or data.request_kind:
+        if not is_e2e(text) or file_id or sticker or data.poll or data.request_kind:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "В секретный чат можно отправлять только зашифрованный текст")
         if not chat.e2e_peer_key:
             raise HTTPException(status.HTTP_409_CONFLICT, "Собеседник ещё не открыл секретный чат на своём устройстве")
@@ -225,12 +250,27 @@ def send_message(
 
     reply_to_id = None
     parent = None
+    quote = None
     if data.reply_to_id:
         parent = db.get(Message, data.reply_to_id)
-        if parent and parent.chat_id == chat.id:
+        if parent and parent.chat_id != chat.id:
+            # «Ответить лично»: ответ в другом чате на сообщение из чата, где я состою.
+            src_member = db.execute(
+                select(ChatMember.id).where(ChatMember.chat_id == parent.chat_id, ChatMember.user_id == user.id)
+            ).first()
+            src_chat = db.get(Chat, parent.chat_id)
+            if not src_member or parent.deleted_at or parent.is_confidential or (src_chat and src_chat.type == "secret"):
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "На это сообщение нельзя ответить лично")
+            # Исходное сообщение увидят только те, кто и так состоит в его чате.
+            src_users = set(db.scalars(select(ChatMember.user_id).where(ChatMember.chat_id == parent.chat_id)))
+            if any(cm.user_id not in src_users for cm in chat.members):
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "Собеседник не состоит в чате с исходным сообщением")
+        if parent is not None:
             reply_to_id = parent.id
-        else:
-            parent = None
+            if data.quote and data.quote.strip() and not parent.is_confidential:
+                quote = data.quote.strip()
+            if parent.chat_id != chat.id:
+                parent = None  # счётчик ответов (тред) — только для своего чата
 
     # @all / @все — позвать всю группу. Разрешено админам группы и компании, чтобы не было спама.
     mention_all = bool(
@@ -243,7 +283,9 @@ def send_message(
     msg = Message(
         chat_id=chat.id,
         sender_id=user.id,
-        kind="poll" if data.poll else "text",
+        kind="poll" if data.poll else ("sticker" if sticker else "text"),
+        sticker=sticker,
+        quote_enc=encrypt_text(quote) if quote else None,
         urgent=data.urgent,
         silent=data.silent and not data.urgent,
         mention_all=mention_all,
@@ -285,6 +327,8 @@ def send_message(
     msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
     # Push уходит после ответа клиенту — отправитель не ждёт push-сервисы.
     background.add_task(notify.deliver_message, SessionLocal, msg.id)
+    if chat.type not in ONE_TO_ONE and has_outgoing(db, chat.id):
+        background.add_task(dispatch_outgoing, msg.id)
     return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
 
 
@@ -318,13 +362,74 @@ def edit_message(message_id: int, data: MessageEdit, user: User = Depends(get_cu
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Сообщение старше 48 часов нельзя изменить")
     if (chat.type == "secret") != is_e2e(data.text.strip()):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Некорректное сообщение")
+    if msg.kind == "sticker":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Стикер нельзя изменить")
     now = utcnow()
-    msg.text_enc = encrypt_text(data.text.strip())
+    new_text = data.text.strip()
+    if decrypt_text(msg.text_enc) == new_text:
+        msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
+        return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
+    # История правок: сохраняем прежний текст. В секретных чатах — только шифротекст, как и само сообщение.
+    db.add(MessageRevision(message_id=msg.id, text_enc=msg.text_enc, created_at=msg.edited_at or msg.created_at))
+    msg.text_enc = encrypt_text(new_text)
     msg.edited_at = now
     msg.updated_at = now
     db.commit()
     msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
     return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
+
+
+@router.get("/messages/{message_id}/history")
+def message_history(message_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """История правок: все прежние версии текста, от старой к новой, и текущая."""
+    msg, chat, _ = _own_message(db, message_id, user)
+    if msg.is_confidential and msg.sender_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "История конфиденциального сообщения недоступна")
+    revs = list(db.execute(select(MessageRevision).where(MessageRevision.message_id == msg.id).order_by(MessageRevision.id)).scalars())
+    items = [{"text": decrypt_text(r.text_enc), "at": iso(r.created_at), "current": False} for r in revs]
+    items.append({"text": decrypt_text(msg.text_enc), "at": iso(msg.edited_at or msg.created_at), "current": True})
+    return {"message_id": msg.id, "secret": chat.type == "secret", "versions": items}
+
+
+@router.post("/messages/{message_id}/save", status_code=201)
+def save_to_favorites(message_id: int, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Сохранить копию сообщения в «Избранное» со ссылкой на оригинал."""
+    msg, chat, _ = _own_message(db, message_id, user)
+    text = decrypt_text(msg.text_enc)
+    if msg.is_confidential or chat.type == "secret" or is_e2e(text):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Конфиденциальные и секретные сообщения нельзя сохранить")
+    if msg.kind == "poll":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Опрос нельзя сохранить — сохраните ссылку на него")
+    key = f"{user.id}:{user.id}"
+    saved = db.execute(select(Chat).where(Chat.direct_key == key)).scalar_one_or_none()
+    if saved is None:
+        saved = Chat(type="direct", direct_key=key, created_by=user.id)
+        db.add(saved)
+        db.flush()
+        db.add(ChatMember(chat_id=saved.id, user_id=user.id, role="member"))
+    if saved.id == chat.id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Сообщение уже в «Избранном»")
+    now = utcnow()
+    copy = Message(
+        chat_id=saved.id,
+        sender_id=user.id,
+        kind="sticker" if msg.sticker else "text",
+        sticker=msg.sticker,
+        text_enc=msg.text_enc,
+        file_id=msg.file_id,
+        forwarded_from=msg.forwarded_from or (msg.bot_name or (msg.sender.display_name if msg.sender else None)),
+        ref_chat_id=chat.id,
+        ref_message_id=msg.id,
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(copy)
+    db.flush()
+    saved.last_activity_at = now
+    me = db.execute(select(ChatMember).where(ChatMember.chat_id == saved.id, ChatMember.user_id == user.id)).scalar_one()
+    me.last_read_id = max(me.last_read_id, copy.id)
+    db.commit()
+    return {"ok": True, "chat_id": saved.id, "message_id": copy.id}
 
 
 @router.delete("/messages/{message_id}")
@@ -451,9 +556,11 @@ def change_version(db: Session, user_id: str) -> str:
             select(func.max(Message.updated_at)).where(Message.chat_id.in_(mine)).scalar_subquery(),
             select(func.max(ChatMember.updated_at)).where(ChatMember.chat_id.in_(mine)).scalar_subquery(),
             select(func.count(ChatMember.id)).where(ChatMember.user_id == user_id).scalar_subquery(),
+            # Входящий звонок: появился или перестал звонить.
+            select(func.max(Call.id)).where(Call.callee_id == user_id, Call.status == "ringing").scalar_subquery(),
         )
     ).one()
-    return f"{row[0]}|{row[1]}|{row[2]}"
+    return f"{row[0]}|{row[1]}|{row[2]}|{row[3]}"
 
 
 def _sync_payload(user_id: str, chat_id: str | None, since: str | None) -> dict:
@@ -461,6 +568,7 @@ def _sync_payload(user_id: str, chat_id: str | None, since: str | None) -> dict:
         user = db.get(User, user_id)
         purge_expired(db)
         release_scheduled(db)
+        kick_digest()
         chats = summarize_chats(db, user)
         result = {"chats": chats, "pending": pending_for(db, user, {c["id"]: c for c in chats}), "chat": None}
         if chat_id and since:
@@ -470,6 +578,7 @@ def _sync_payload(user_id: str, chat_id: str | None, since: str | None) -> dict:
                 if exc.status_code != 404:
                     raise
                 result["chat"] = {"gone": True}
+        result["call"] = incoming_call(db, user)
         result["version"] = change_version(db, user.id)
         result["server_time"] = iso(utcnow())
         if db.dirty:
