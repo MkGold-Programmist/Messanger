@@ -89,11 +89,13 @@ def admin_update_user(user_id: str, data: AdminUserUpdate, request: Request, adm
     target = db.get(User, user_id)
     if target is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Пользователь не найден")
-    if target.role == "owner" or (target.role == "admin" and admin.role != "owner"):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Недостаточно прав для изменения этого пользователя")
-    if target.id == admin.id:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Нельзя изменить собственные права")
     changes = data.model_dump(exclude_unset=True)
+    # Дата приёма — не права доступа: её администратор может указать любому, в том числе себе.
+    if set(changes) != {"hired_at"}:
+        if target.role == "owner" or (target.role == "admin" and admin.role != "owner"):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Недостаточно прав для изменения этого пользователя")
+        if target.id == admin.id:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Нельзя изменить собственные права")
     if "role" in changes and changes["role"] and admin.role != "owner":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Назначать администраторов может только владелец")
     for key, value in changes.items():

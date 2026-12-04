@@ -1,0 +1,169 @@
+import { useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { api } from '../../lib/api'
+import { deadlineLabel, timeHM } from '../../lib/format'
+import { celebrationEmoji, celebrationTitle, digestSeenLocally, markDigestSeen } from '../../lib/social'
+import { Avatar, Button } from '../ui/kit'
+import Icon from '../ui/Icon'
+import CongratsModal from '../social/Congrats'
+
+const Stat = ({ icon, value, label, alert = false, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`flex flex-col items-start gap-1 p-3 rounded-2xl text-left cursor-pointer transition hover:brightness-95 ${alert && value ? 'bg-danger/10 text-danger' : 'bg-hover'}`}
+  >
+    <Icon name={icon} className={`w-[18px] h-[18px] ${alert && value ? '' : 'text-muted'}`} />
+    <span className="text-[22px] font-bold leading-none">{value}</span>
+    <span className={`text-[12px] font-semibold ${alert && value ? '' : 'text-muted'}`}>{label}</span>
+  </button>
+)
+
+const Row = ({ left, title, sub, onClick, danger }) => (
+  <button type="button" onClick={onClick} className="w-full flex items-center gap-3 px-2 py-2 rounded-xl hover:bg-hover text-left cursor-pointer">
+    <span className={`w-14 shrink-0 text-[13px] font-bold tabular-nums ${danger ? 'text-danger' : 'text-accent-ink'}`}>{left}</span>
+    <span className="min-w-0 flex-1">
+      <span className="block text-[14px] font-semibold truncate">{title}</span>
+      {sub && <span className="block text-[12px] text-muted truncate">{sub}</span>}
+    </span>
+    <Icon name="chevron" className="w-4 h-4 text-faint" />
+  </button>
+)
+
+// «Утренняя сводка»: один раз в день после 9:00 — встречи, задачи, праздники коллег.
+const Digest = () => {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [data, setData] = useState(null)
+  const [open, setOpen] = useState(false)
+  const [congrats, setCongrats] = useState(null)
+  const forced = new URLSearchParams(location.search).get('digest') === '1'
+
+  useEffect(() => {
+    let alive = true
+    api
+      .get('/api/digest')
+      .then((d) => {
+        if (!alive) return
+        setData(d)
+        if (d.enabled && d.due && !digestSeenLocally(d.date) && new Date().getHours() < 18) setOpen(true)
+      })
+      .catch(() => {})
+    const show = () =>
+      api
+        .get('/api/digest')
+        .then((d) => {
+          if (!alive) return
+          setData(d)
+          setOpen(true)
+        })
+        .catch(() => {})
+    window.addEventListener('bastion:digest', show)
+    return () => {
+      alive = false
+      window.removeEventListener('bastion:digest', show)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (forced) {
+      setOpen(true)
+      navigate(location.pathname, { replace: true })
+    }
+  }, [forced, navigate, location.pathname])
+
+  const close = () => {
+    setOpen(false)
+    if (data) markDigestSeen(data.date)
+  }
+  const go = (to) => {
+    close()
+    navigate(to)
+  }
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e) => e.key === 'Escape' && !congrats && close()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  if (!open || !data) return null
+  const d = data
+  const empty = !d.meetings.length && !d.tasks_today.length && !d.overdue.length && !d.celebrations.length
+  const today = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })
+
+  return (
+    <div className="fixed inset-0 z-[82] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label="Утренняя сводка">
+      <div className="absolute inset-0 bg-black/45 animate-fade" onClick={close} />
+      <div className="relative w-full sm:max-w-lg max-h-[92dvh] flex flex-col bg-panel sm:rounded-3xl rounded-t-3xl shadow-[var(--shadow)] animate-sheet sm:animate-pop safe-bottom overflow-hidden">
+        <div className="relative px-5 pt-5 pb-4 bg-[linear-gradient(135deg,#ffb547_0%,#ff7a59_55%,#e5484d_100%)] text-white">
+          <span className="absolute right-4 top-3 text-5xl opacity-90 select-none" aria-hidden="true">☀️</span>
+          <p className="text-[13px] font-semibold opacity-90 first-letter:uppercase">{today}</p>
+          <h2 className="text-[22px] font-bold mt-0.5 pr-14">{d.greeting}</h2>
+          <p className="text-[14px] opacity-95 mt-1">
+            {empty ? 'Сегодня ничего срочного — хорошего дня!' : 'Вот что ждёт вас сегодня'}
+          </p>
+        </div>
+        <div className="overflow-y-auto px-5 py-4 space-y-4">
+          {d.my_celebration && (
+            <div className="rounded-2xl p-3.5 bg-accent-soft text-accent-ink font-semibold flex items-center gap-3">
+              <span className="text-3xl">{celebrationEmoji(d.my_celebration)}</span>
+              {d.my_celebration.kind === 'birthday' ? 'С днём рождения! Вся команда Bastion желает вам отличного дня!' : `Сегодня ${celebrationTitle(d.my_celebration)} — спасибо, что вы с нами!`}
+            </div>
+          )}
+          <div className="grid grid-cols-3 gap-2">
+            <Stat icon="calendar" value={d.meetings.length} label="встреч" onClick={() => go('/calendar')} />
+            <Stat icon="tasks" value={d.tasks_today.length} label="задач на сегодня" onClick={() => go('/tasks')} />
+            <Stat icon="flag" value={d.overdue.length} label="просрочено" alert onClick={() => go('/tasks')} />
+            <Stat icon="chat" value={d.unread_chats} label="чатов с новыми" onClick={() => go('/')} />
+            <Stat icon="eye" value={d.review} label="ждут проверки" onClick={() => go('/tasks')} />
+            <Stat icon="funnel" value={d.open_deals} label="сделок в работе" onClick={() => go('/crm')} />
+          </div>
+
+          {d.meetings.length > 0 && (
+            <section>
+              <h3 className="text-[12px] font-bold uppercase tracking-wide text-faint mb-1">Встречи</h3>
+              {d.meetings.map((m) => (
+                <Row key={m.id} left={timeHM(m.starts_at)} title={m.title} sub={`до ${timeHM(m.ends_at)}${m.status === 'pending' ? ' · ждёт ответа' : ''}`} onClick={() => go('/calendar')} />
+              ))}
+            </section>
+          )}
+          {(d.tasks_today.length > 0 || d.overdue.length > 0) && (
+            <section>
+              <h3 className="text-[12px] font-bold uppercase tracking-wide text-faint mb-1">Задачи</h3>
+              {d.overdue.map((t) => (
+                <Row key={t.id} danger left="просроч." title={`${t.high_priority ? '🔥 ' : ''}${t.title}`} sub={deadlineLabel(t.deadline)} onClick={() => go(`/tasks/${t.id}`)} />
+              ))}
+              {d.tasks_today.map((t) => (
+                <Row key={t.id} left={timeHM(t.deadline)} title={`${t.high_priority ? '🔥 ' : ''}${t.title}`} onClick={() => go(`/tasks/${t.id}`)} />
+              ))}
+            </section>
+          )}
+          {d.celebrations.length > 0 && (
+            <section>
+              <h3 className="text-[12px] font-bold uppercase tracking-wide text-faint mb-1">Сегодня празднуют</h3>
+              {d.celebrations.map((c) => (
+                <div key={`${c.kind}-${c.user.id}`} className="flex items-center gap-3 px-2 py-2">
+                  <Avatar src={c.user.avatar} name={c.user.display_name} id={c.user.id} size={38} />
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[14px] font-semibold truncate">{c.user.display_name}</span>
+                    <span className="block text-[12px] text-muted">{celebrationEmoji(c)} {celebrationTitle(c)}</span>
+                  </span>
+                  <Button variant="soft" className="h-8 px-3 text-[13px]" onClick={() => setCongrats(c)}>Поздравить</Button>
+                </div>
+              ))}
+            </section>
+          )}
+        </div>
+        <div className="px-5 py-3 border-t border-line flex items-center gap-2">
+          <button type="button" onClick={() => go('/settings')} className="text-[12.5px] text-muted hover:text-fg cursor-pointer mr-auto">Настроить сводку</button>
+          <Button onClick={close}>Хорошего дня!</Button>
+        </div>
+      </div>
+      {congrats && <CongratsModal celebration={congrats} onClose={() => setCongrats(null)} />}
+    </div>
+  )
+}
+
+export default Digest

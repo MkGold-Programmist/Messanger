@@ -6,6 +6,8 @@ import { useChats } from '../../context/ChatsContext'
 import { Avatar } from '../ui/kit'
 import Icon from '../ui/Icon'
 
+const TASK_HINT = { new: 'новая', in_progress: 'в работе', review: 'на проверке', done: 'завершена', deferred: 'отложена' }
+
 // ⌘K / Ctrl+K — командная палитра: любой чат, сотрудник или действие с клавиатуры.
 const CommandPalette = ({ onAction }) => {
   const { user, isAdmin, updateProfile } = useApp()
@@ -14,6 +16,7 @@ const CommandPalette = ({ onAction }) => {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const [people, setPeople] = useState([])
+  const [work, setWork] = useState(null)
   const [index, setIndex] = useState(0)
   const inputRef = useRef(null)
   const listRef = useRef(null)
@@ -46,10 +49,14 @@ const CommandPalette = ({ onAction }) => {
     const term = q.trim()
     if (!open || term.length < 2) {
       setPeople([])
+      setWork(null)
       return
     }
     let alive = true
-    const t = setTimeout(() => api.get('/api/users', { q: term, limit: 5 }).then((l) => alive && setPeople(l)).catch(() => {}), 150)
+    const t = setTimeout(() => {
+      api.get('/api/users', { q: term, limit: 5 }).then((l) => alive && setPeople(l)).catch(() => {})
+      api.get('/api/search/work', { q: term }).then((r) => alive && setWork(r)).catch(() => {})
+    }, 180)
     return () => {
       alive = false
       clearTimeout(t)
@@ -66,6 +73,9 @@ const CommandPalette = ({ onAction }) => {
       { id: 'a-secret', icon: 'lock', label: 'Новый секретный чат', run: () => onAction('secret') },
       { id: 'a-deals', icon: 'stamp', label: 'Дела: визы и поручения', run: () => onAction('deals') },
       { id: 'a-people', icon: 'users', label: 'Сотрудники', run: () => navigate('/people') },
+      { id: 'a-feed', icon: 'feed', label: 'Живая лента', run: () => navigate('/feed') },
+      { id: 'a-wiki', icon: 'book', label: 'База знаний', run: () => navigate('/wiki') },
+      { id: 'a-digest', icon: 'sunrise', label: 'Утренняя сводка', run: () => window.dispatchEvent(new Event('bastion:digest')) },
       { id: 'a-settings', icon: 'settings', label: 'Настройки', run: () => navigate('/settings') },
       { id: 'a-theme', icon: dark ? 'sun' : 'moon', label: dark ? 'Светлая тема' : 'Тёмная тема', run: () => updateProfile({ theme: dark ? 'light' : 'dark' }) },
       isAdmin && { id: 'a-admin', icon: 'shield', label: 'Центр безопасности', run: () => navigate('/admin') },
@@ -93,12 +103,24 @@ const CommandPalette = ({ onAction }) => {
           navigate(`/c/${chat.id}`)
         },
       }))
+    const w = term.length >= 2 && work ? work : null
+    const workGroups = w
+      ? [
+          ['Задачи', w.tasks.map((t) => ({ id: `t-${t.id}`, icon: 'tasks', label: t.title, hint: TASK_HINT[t.status] || '', run: () => navigate(`/tasks/${t.id}`) }))],
+          ['Сделки', w.deals.map((d) => ({ id: `d-${d.id}`, icon: 'funnel', label: d.title, hint: d.amount ? `${d.amount.toLocaleString('ru-RU')} ${d.currency || ''}` : '', run: () => navigate(`/crm/${d.id}`) }))],
+          ['Клиенты', w.contacts.map((c) => ({ id: `k-${c.id}`, icon: 'user', label: c.name, hint: c.company || '', run: () => navigate('/crm', { state: { contactQuery: c.name } }) }))],
+          ['Встречи', w.events.map((e) => ({ id: `e-${e.id}`, icon: 'calendar', label: e.title, hint: new Date(e.starts_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }), run: () => navigate('/calendar', { state: { openEvent: e.id } }) }))],
+          ['База знаний', w.wiki.map((p) => ({ id: `w-${p.id}`, emoji: p.icon || '📄', label: p.title, sub: p.snippet, run: () => navigate(`/wiki/${p.id}`) }))],
+          ['Лента', w.posts.map((p) => ({ id: `p-${p.id}`, icon: 'feed', label: p.text.split('\n')[0], run: () => navigate('/feed') }))],
+        ].filter(([, list]) => list.length)
+      : []
     const groups = []
     if (chatItems.length) groups.push(['Чаты', chatItems])
     if (peopleItems.length) groups.push(['Сотрудники', peopleItems])
+    groups.push(...workGroups)
     if (actions.length) groups.push(['Действия', actions])
     return groups
-  }, [q, chats, people, isAdmin, navigate, onAction, updateProfile, user?.id])
+  }, [q, chats, people, work, isAdmin, navigate, onAction, updateProfile, user?.id])
 
   const flat = items.flatMap(([, list]) => list)
 
@@ -141,7 +163,7 @@ const CommandPalette = ({ onAction }) => {
               setIndex(0)
             }}
             onKeyDown={onKeyDown}
-            placeholder="Чат, сотрудник или действие"
+            placeholder="Чаты, люди, задачи, сделки, встречи, база знаний…"
             className="flex-1 h-14 bg-transparent outline-none focus-visible:outline-none text-[16px] placeholder:text-faint"
             aria-label="Команда"
           />
@@ -168,12 +190,17 @@ const CommandPalette = ({ onAction }) => {
                       <Avatar src={item.avatar.avatar} name={item.avatar.title} id={item.avatar.peer?.id || item.avatar.id} size={32} saved={item.avatar.is_saved} group={item.avatar.type === 'group' || item.avatar.type === 'channel'} />
                     ) : item.person ? (
                       <Avatar src={item.person.avatar} name={item.person.display_name} id={item.person.id} size={32} />
+                    ) : item.emoji ? (
+                      <span className="w-8 h-8 rounded-lg bg-raised grid place-items-center text-lg">{item.emoji}</span>
                     ) : (
                       <span className="w-8 h-8 rounded-lg bg-raised grid place-items-center text-muted">
                         <Icon name={item.icon} className="w-[18px] h-[18px]" />
                       </span>
                     )}
-                    <span className="flex-1 min-w-0 font-semibold truncate">{item.label}</span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-semibold truncate">{item.label}</span>
+                      {item.sub && <span className="block text-[12px] text-muted truncate">{item.sub}</span>}
+                    </span>
                     {item.hint && <span className="text-[12px] text-muted shrink-0">{item.hint}</span>}
                     {i === index && <kbd className="text-[11px] text-muted">↵</kbd>}
                   </button>

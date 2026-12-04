@@ -4,6 +4,9 @@ import { Avatar, IconButton } from '../ui/kit'
 import { useApp } from '../../context/AppContext'
 import { DLP_LABELS, scanSensitive } from '../../lib/dlp'
 import Icon from '../ui/Icon'
+import MediaPanel from './MediaPanel'
+import { flushDraft, loadQuickReplies, nowMs, slashQuery, syncDraft } from '../../lib/extras'
+import { pushRecentSticker } from '../../lib/stickers'
 
 const EMOJI = ['👍', '😂', '❤️', '🔥', '🙏', '👀', '✅', '🎉', '🤝', '😉', '🤔', '😅', '👏', '💯', '🚀', '📌', '☕', '📎', '📊', '⏰', '💼', '🎯', '⚡', '🙌']
 
@@ -124,7 +127,7 @@ const SchedulePicker = ({ onPick, onClose, onSilent }) => {
 const fmtSec = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
 // Запись голосового сообщения через MediaRecorder.
-const useRecorder = (onDone, onError) => {
+const useRecorder = (onDone, onError, transcribe = false) => {
   const [state, setState] = useState({ recording: false, seconds: 0, level: 0 })
   const rec = useRef(null)
 
@@ -151,6 +154,29 @@ const useRecorder = (onDone, onError) => {
       ctx.createMediaStreamSource(stream).connect(analyser)
       const buf = new Uint8Array(analyser.frequencyBinCount)
       const startedAt = Date.now()
+      // Расшифровка речи средствами браузера — параллельно с записью (если включил администратор).
+      const SR = transcribe && (window.SpeechRecognition || window.webkitSpeechRecognition)
+      let recog = null
+      const heard = []
+      let recogDone = Promise.resolve()
+      if (SR) {
+        try {
+          recog = new SR()
+          recog.lang = 'ru-RU'
+          recog.continuous = true
+          recog.interimResults = false
+          recog.onresult = (ev) => {
+            for (let i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) heard.push(ev.results[i][0].transcript.trim())
+          }
+          recogDone = new Promise((resolve) => {
+            recog.onend = resolve
+            recog.onerror = resolve
+          })
+          recog.start()
+        } catch {
+          recog = null
+        }
+      }
       const tick = setInterval(() => {
         analyser.getByteFrequencyData(buf)
         const level = buf.reduce((a, b) => a + b, 0) / buf.length / 255
@@ -166,10 +192,19 @@ const useRecorder = (onDone, onError) => {
         const send = rec.current?.send
         rec.current = null
         setState({ recording: false, seconds: 0, level: 0 })
+        if (recog) {
+          try {
+            recog.stop()
+          } catch {
+            /* уже остановлено */
+          }
+        }
         if (send && chunks.length) {
           const type = recorder.mimeType || 'audio/webm'
           const ext = type.includes('mp4') ? 'm4a' : 'webm'
-          onDone(new File(chunks, `voice-${Date.now()}.${ext}`, { type: type.split(';')[0] }))
+          const file = new File(chunks, `voice-${Date.now()}.${ext}`, { type: type.split(';')[0] })
+          // Ждём последние распознанные фразы, но не дольше 1,5 с.
+          Promise.race([recogDone, new Promise((r) => setTimeout(r, 1500))]).then(() => onDone(file, heard.join(' ').trim()))
         }
       }
       rec.current = { recorder }
@@ -214,6 +249,26 @@ const MentionList = ({ items, active, onPick }) => (
   </div>
 )
 
+const QuickReplyList = ({ items, active, onPick, empty }) => (
+  <div className="absolute bottom-full left-2 sm:left-4 mb-2 z-20 w-80 max-w-[calc(100%-1rem)] max-h-72 overflow-y-auto py-1.5 rounded-2xl bg-panel border border-line shadow-[var(--shadow)] animate-pop" role="listbox" aria-label="Быстрые ответы">
+    <p className="px-3 pt-0.5 pb-1 text-[11.5px] font-bold uppercase tracking-wide text-faint">Быстрые ответы</p>
+    {items.length === 0 && <p className="px-3 py-2 text-[13px] text-muted">{empty}</p>}
+    {items.map((q, i) => (
+      <button
+        key={q.id}
+        type="button"
+        role="option"
+        aria-selected={i === active}
+        onPointerDown={(e) => { e.preventDefault(); onPick(q) }}
+        className={`w-full flex items-start gap-2.5 px-3 py-2 text-left cursor-pointer ${i === active ? 'bg-hover' : 'hover:bg-hover'}`}
+      >
+        <span className="shrink-0 mt-0.5 px-1.5 rounded-md bg-accent-soft text-accent-ink text-[12.5px] font-bold">/{q.shortcut}</span>
+        <span className="min-w-0 text-[13px] text-muted line-clamp-2">{q.company && <span className="mr-1" title="Шаблон компании">🏢</span>}{q.text}</span>
+      </button>
+    ))}
+  </div>
+)
+
 const Composer = ({
   chatId,
   replyTo,
@@ -236,6 +291,11 @@ const Composer = ({
   peerAway,
   canMentionAll = false,
   slowUntil = null,
+  onSticker,
+  onGif,
+  serverDraft = null,
+  serverDraftAt = null,
+  insert = null,
 }) => {
   const [text, setText] = useState('')
   const [confidential, setConfidential] = useState(false)
@@ -246,6 +306,10 @@ const Composer = ({
   const [mention, setMention] = useState(null) // { q, start }
   const [mentionIdx, setMentionIdx] = useState(0)
   const [clock, setClock] = useState(() => Date.now())
+  const [mediaTab, setMediaTab] = useState('emoji')
+  const [slash, setSlash] = useState(null) // строка после «/»
+  const [slashIdx, setSlashIdx] = useState(0)
+  const [replies, setReplies] = useState([])
   const { workspace } = useApp()
   const dlpMode = workspace?.dlp_mode || 'warn'
   const areaRef = useRef(null)
@@ -257,7 +321,7 @@ const Composer = ({
   const preview = useMemo(() => (attachFile?.type.startsWith('image/') ? URL.createObjectURL(attachFile) : null), [attachFile])
   useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview])
 
-  const recorder = useRecorder((file) => onSend({ text: '', file, confidential: false }), onError)
+  const recorder = useRecorder((file, transcript) => onSend({ text: transcript ? `📝 ${transcript}` : '', file, confidential: false }), onError, !!workspace?.transcribe_enabled && !secret)
 
   // Медленный режим: обратный отсчёт до следующего сообщения.
   const slowLeft = slowUntil ? Math.max(0, Math.ceil((slowUntil - clock) / 1000)) : 0
@@ -272,14 +336,30 @@ const Composer = ({
   }, [slowUntil])
 
   // Черновики для каждого чата — как в Telegram.
+  // Черновик: берём более свежий — локальный или пришедший с другого устройства.
+  // Серверный черновик читаем только при открытии чата — дальше главнее поле ввода.
+  const remoteDraft = useRef(null)
   useEffect(() => {
+    remoteDraft.current = { text: serverDraft, at: serverDraftAt }
+  })
+  useEffect(() => {
+    const { text: serverDraft, at: serverDraftAt } = remoteDraft.current || {}
+    let local = ''
+    let localAt = 0
     try {
-      setText(localStorage.getItem(draftKey) || '')
-    } catch { setText('') }
+      local = localStorage.getItem(draftKey) || ''
+      localAt = Number(localStorage.getItem(`${draftKey}.at`) || 0)
+    } catch { /* приватный режим */ }
+    const remoteAt = serverDraftAt ? Date.parse(serverDraftAt) : 0
+    setText(serverDraft && (!local || remoteAt > localAt) ? serverDraft : local)
+    setSlash(null)
     setConfidential(false)
     setVisa(null)
     setPanel(null)
+    // serverDraft читаем только при открытии чата — дальше поле ввода главнее.
   }, [draftKey])
+
+  useEffect(() => () => flushDraft(chatId, areaRef.current?.value ?? ''), [chatId])
 
   useEffect(() => {
     if (editing) {
@@ -291,6 +371,16 @@ const Composer = ({
   useEffect(() => {
     if (replyTo) areaRef.current?.focus()
   }, [replyTo])
+
+  // Текст, подготовленный снаружи (например, черновик от ИИ-помощника).
+  const insertN = insert?.n
+  useEffect(() => {
+    if (!insertN) return
+    setText(insert.text)
+    syncDraft(chatId, insert.text)
+    requestAnimationFrame(() => areaRef.current?.focus())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [insertN])
 
   useEffect(() => {
     if (!panel) return
@@ -306,10 +396,30 @@ const Composer = ({
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`
   }, [text])
 
-  const saveDraft = (value) => {
+  const saveDraft = (value, sync = true) => {
+    if (editing) return
     try {
-      if (!editing) value ? localStorage.setItem(draftKey, value) : localStorage.removeItem(draftKey)
+      if (value) {
+        localStorage.setItem(draftKey, value)
+        localStorage.setItem(`${draftKey}.at`, String(nowMs()))
+      } else {
+        localStorage.removeItem(draftKey)
+        localStorage.removeItem(`${draftKey}.at`)
+      }
     } catch { /* ignore */ }
+    if (sync && !secret) syncDraft(chatId, value)
+  }
+
+  const slashItems = useMemo(() => {
+    if (slash === null) return []
+    return replies.filter((q) => q.shortcut.toLowerCase().startsWith(slash) || (slash.length > 1 && q.text.toLowerCase().includes(slash))).slice(0, 8)
+  }, [slash, replies])
+
+  const pickReply = (q) => {
+    setText(q.text)
+    saveDraft(q.text)
+    setSlash(null)
+    caretRef.current = q.text.length
   }
 
   const mentionItems = useMemo(() => {
@@ -346,6 +456,12 @@ const Composer = ({
 
   const change = (e) => {
     setText(e.target.value)
+    if (!editing && !secret) {
+      const sq = slashQuery(e.target.value, e.target.selectionStart ?? e.target.value.length)
+      if (sq !== null && slash === null) loadQuickReplies().then(setReplies)
+      if (sq !== slash) setSlashIdx(0)
+      setSlash(sq)
+    }
     if (isGroup) {
       const next = mentionQuery(e.target.value, e.target.selectionStart ?? e.target.value.length)
       setMention(next)
@@ -353,7 +469,7 @@ const Composer = ({
     }
     if (dlp) setDlp(null)
     saveDraft(e.target.value)
-    const now = Date.now()
+    const now = nowMs()
     if (e.target.value && now - lastTyping.current > 4000) {
       lastTyping.current = now
       onTyping()
@@ -382,7 +498,8 @@ const Composer = ({
     setUrgent(false)
     setDlp(null)
     setText('')
-    saveDraft('')
+    saveDraft('', false) // сервер сам очистит черновик при отправке
+    setSlash(null)
     setAttachFile(null)
     setConfidential(false)
     setVisa(null)
@@ -391,6 +508,23 @@ const Composer = ({
   }
 
   const onKeyDown = (e) => {
+    if (slash !== null && slashItems.length) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        setSlashIdx((i) => (i + (e.key === 'ArrowDown' ? 1 : slashItems.length - 1)) % slashItems.length)
+        return
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault()
+        pickReply(slashItems[Math.min(slashIdx, slashItems.length - 1)])
+        return
+      }
+    }
+    if (slash !== null && e.key === 'Escape') {
+      e.preventDefault()
+      setSlash(null)
+      return
+    }
     if (mentionItems.length) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
@@ -483,6 +617,14 @@ const Composer = ({
   return (
     <div className="relative shrink-0 px-2 sm:px-4 pt-2 pb-2 safe-bottom">
       <div className="max-w-3xl mx-auto">
+        {!panel && slash !== null && (
+          <QuickReplyList
+            items={slashItems}
+            active={Math.min(slashIdx, Math.max(0, slashItems.length - 1))}
+            onPick={pickReply}
+            empty={replies.length ? 'Нет совпадений' : 'Пока пусто — добавьте шаблоны в Настройках → Быстрые ответы'}
+          />
+        )}
         {!panel && mentionItems.length > 0 && <MentionList items={mentionItems} active={Math.min(mentionIdx, mentionItems.length - 1)} onPick={pickMention} />}
         {panel === 'menu' && (
           <>
@@ -507,8 +649,10 @@ const Composer = ({
             <div className="flex items-center gap-3 px-3 pt-2.5">
               <Icon name={editing ? 'edit' : 'reply'} className="w-5 h-5 text-accent-ink shrink-0" />
               <div className="flex-1 min-w-0 border-l-2 border-accent pl-2.5">
-                <p className="text-[13px] font-bold text-accent-ink">{editing ? 'Редактирование' : `Ответ ${banner.sender?.display_name || ''}`}</p>
-                <p className="text-[13px] text-muted truncate">{banner.text || banner.file?.name || 'Вложение'}</p>
+                <p className="text-[13px] font-bold text-accent-ink truncate">
+                  {editing ? 'Редактирование' : banner._fromChat ? `Лично · ${banner.sender?.display_name || ''} в «${banner._fromChat}»` : `${banner._quote ? 'Цитата' : 'Ответ'} ${banner.sender?.display_name || ''}`}
+                </p>
+                <p className="text-[13px] text-muted truncate">{banner._quote ? `«${banner._quote}»` : banner.kind === 'sticker' ? 'Стикер' : banner.text || banner.file?.name || 'Вложение'}</p>
               </div>
               <IconButton icon="x" label="Отменить" onClick={() => { onCancel(); if (editing) setText('') }} className="w-8 h-8" size="w-4 h-4" />
             </div>
@@ -614,7 +758,33 @@ const Composer = ({
               onSilent={secret || slowLeft ? null : () => submit(undefined, { silent: true })}
             />
           )}
-          {panel === 'emoji' && (
+          {panel === 'emoji' && !secret && onSticker && (
+            <div className="flex gap-1 px-2 pt-2" role="tablist" aria-label="Эмодзи, стикеры и GIF">
+              {[['emoji', 'Эмодзи'], ['stickers', 'Стикеры'], ['gif', 'GIF']].map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={mediaTab === id}
+                  onClick={() => setMediaTab(id)}
+                  className={`h-8 px-3 rounded-full text-[13px] font-semibold cursor-pointer transition ${mediaTab === id ? 'bg-accent text-accent-fg' : 'text-muted hover:bg-hover'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {panel === 'emoji' && mediaTab !== 'emoji' && !secret && onSticker && (
+            <div className="pt-1">
+              <MediaPanel
+                tab={mediaTab === 'gif' ? 'gif' : 'stickers'}
+                onError={onError}
+                onSticker={(ref) => { pushRecentSticker(ref); onSticker(ref); setPanel(null) }}
+                onGif={(file) => { onGif(file); setPanel(null) }}
+              />
+            </div>
+          )}
+          {panel === 'emoji' && (mediaTab === 'emoji' || secret || !onSticker) && (
             <div className="grid grid-cols-8 gap-1 px-2 pt-2">
               {EMOJI.map((e) => (
                 <button key={e} type="button" className="h-9 rounded-lg hover:bg-hover text-xl cursor-pointer" onClick={() => { setText((t) => t + e); areaRef.current?.focus() }}>
@@ -662,7 +832,7 @@ const Composer = ({
                 className="flex-1 resize-none bg-transparent outline-none focus-visible:outline-none py-2.5 px-1 text-[15px] leading-[1.38] placeholder:text-faint max-h-[180px]"
                 aria-label="Текст сообщения"
               />
-              <IconButton icon="smile" label="Эмодзи и форматирование" active={panel === 'emoji'} onClick={() => setPanel(panel === 'emoji' ? null : 'emoji')} />
+              <IconButton icon="smile" label={secret ? 'Эмодзи и форматирование' : 'Эмодзи, стикеры и GIF'} active={panel === 'emoji'} onClick={() => setPanel(panel === 'emoji' ? null : 'emoji')} />
               <input
                 ref={fileRef}
                 type="file"

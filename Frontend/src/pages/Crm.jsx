@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useLocation } from 'react-router-dom'
 import { api } from '../lib/api'
 import { useApp } from '../context/AppContext'
 import { DEAL_STAGES, dueLabel, money, OPEN_STAGES, stageOf } from '../lib/work'
@@ -289,9 +289,10 @@ const Analytics = () => {
 const Crm = () => {
   const { dealId } = useParams()
   const navigate = useNavigate()
-  const [tab, setTab] = useState('deals')
+  const contactQuery = useLocation().state?.contactQuery
+  const [tab, setTab] = useState(contactQuery ? 'contacts' : 'deals')
   const [mine, setMine] = useState(false)
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(contactQuery || '')
   const [creating, setCreating] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const bump = () => setReloadKey((k) => k + 1)

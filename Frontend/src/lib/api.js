@@ -107,6 +107,7 @@ export const api = {
   get: (path, query, opts) => request('GET', path, { query, ...opts }),
   post: (path, body, opts) => request('POST', path, { body, ...opts }),
   put: (path, raw, opts) => request('PUT', path, { raw, ...opts }),
+  putJson: (path, body) => request('PUT', path, { body }),
   patch: (path, body) => request('PATCH', path, { body }),
   del: (path) => request('DELETE', path),
   upload: (file) => {

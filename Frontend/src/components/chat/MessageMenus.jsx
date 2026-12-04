@@ -44,7 +44,7 @@ export const ContextMenu = ({ state, actions, onReact, onClose }) => {
 
   return (
     <div className="fixed inset-0 z-[85] bg-black/10 dark:bg-black/30 animate-fade" onClick={closeIfIntended} onContextMenu={closeIfIntended} onTouchEnd={(e) => fresh() && e.preventDefault()}>
-      <div ref={ref} style={pos} className="absolute w-60 animate-pop" onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+      <div ref={ref} style={pos} className="absolute w-64 animate-pop" onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
         {onReact && (
           <div className="flex justify-between gap-0.5 p-1.5 mb-1.5 rounded-full bg-panel border border-line shadow-[var(--shadow)]">
             {QUICK_REACTIONS.map((e) => (
@@ -54,13 +54,13 @@ export const ContextMenu = ({ state, actions, onReact, onClose }) => {
             ))}
           </div>
         )}
-        <div className="py-1.5 rounded-2xl bg-panel border border-line shadow-[var(--shadow)]">
+        <div className="py-1.5 rounded-2xl bg-panel border border-line shadow-[var(--shadow)] max-h-[min(70dvh,560px)] overflow-y-auto overscroll-contain">
           {actions.map((a) => (
             <button
               key={a.label}
               type="button"
               onClick={() => { a.run(); onClose() }}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 text-[14px] font-semibold hover:bg-hover cursor-pointer ${a.danger ? 'text-danger' : ''}`}
+              className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-[14px] font-semibold hover:bg-hover cursor-pointer ${a.danger ? 'text-danger' : ''}`}
             >
               <Icon name={a.icon} className={`w-[18px] h-[18px] ${a.danger ? '' : 'text-muted'}`} />
               {a.label}

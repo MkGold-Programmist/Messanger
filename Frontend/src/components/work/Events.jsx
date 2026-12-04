@@ -49,9 +49,9 @@ export const EventForm = ({ open, onClose, initial = {}, event = null, onSaved }
   const [to, setTo] = useState(timeOf(endInit))
   const [allDay, setAllDay] = useState(event?.all_day || false)
   const [location, setLocation] = useState(event?.location || '')
-  const [description, setDescription] = useState(event?.description || '')
+  const [description, setDescription] = useState(event?.description || initial.description || '')
   const [color, setColor] = useState(event?.color || 'red')
-  const [people, setPeople] = useState(event ? event.attendees.map((a) => a.user) : [])
+  const [people, setPeople] = useState(event ? event.attendees.map((a) => a.user) : initial.people || [])
   const [busy, setBusy] = useState({})
   const [saving, setSaving] = useState(false)
 

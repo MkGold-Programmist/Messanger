@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { useApp } from '../context/AppContext'
 import { addDays, dayMonth, EVENT_COLORS, hm, monthTitle, sameYmd, startOfWeek, weekdayShort, ymd } from '../lib/work'
@@ -257,6 +257,30 @@ const Calendar = () => {
     })
     setParams({}, { replace: true })
   }, [params, setParams])
+
+  // «Создать встречу» из меню сообщения: название, описание и участники уже заполнены.
+  const location = useLocation()
+  const navigate = useNavigate()
+  const eventDraft = location.state?.eventDraft
+  useEffect(() => {
+    if (!eventDraft) return
+    setForm(eventDraft)
+    navigate(location.pathname, { replace: true, state: null })
+  }, [eventDraft, navigate, location.pathname])
+
+  // Из глобального поиска: открываем карточку встречи и неделю с ней.
+  const openEventId = location.state?.openEvent
+  useEffect(() => {
+    if (!openEventId) return
+    navigate(location.pathname, { replace: true, state: null })
+    api
+      .get(`/api/calendar/events/${openEventId}`)
+      .then((e) => {
+        setWeekStart(startOfWeek(new Date(e.starts_at)))
+        setOpened(e)
+      })
+      .catch((e) => toast(e.message, 'error'))
+  }, [openEventId, navigate, location.pathname, toast])
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 60_000)

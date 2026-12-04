@@ -10,12 +10,17 @@ import CatchUp from './CatchUp'
 import TwoFactor from './TwoFactor'
 import { useWorkCounters } from '../../lib/work'
 import { WorkDayButton } from '../work/WorkDay'
+import CallLayer from '../chat/CallWindow'
+import Digest from './Digest'
+import { useFeedUnread } from '../../lib/social'
 
 const NAV = [
   { to: '/', icon: 'chat', label: 'Чаты', end: true, tab: true },
   { to: '/tasks', icon: 'tasks', label: 'Задачи', tab: true },
   { to: '/calendar', icon: 'calendar', label: 'Календарь', tab: true },
   { to: '/crm', icon: 'funnel', label: 'CRM', tab: true },
+  { to: '/feed', icon: 'feed', label: 'Лента' },
+  { to: '/wiki', icon: 'book', label: 'Знания' },
   { to: '/timeman', icon: 'clock', label: 'Время' },
   { to: '/people', icon: 'users', label: 'Сотрудники' },
   { to: '/settings', icon: 'settings', label: 'Настройки' },
@@ -26,7 +31,9 @@ const NAV = [
 const useNavBadges = () => {
   const { unreadTotal } = useChats()
   const c = useWorkCounters()
+  const feed = useFeedUnread()
   return {
+    '/feed': { n: feed },
     '/': { n: unreadTotal },
     '/tasks': { n: c.tasks.new + c.tasks.overdue + c.tasks.review, alert: c.tasks.overdue > 0 },
     '/calendar': { n: c.calendar.invites },
@@ -128,6 +135,7 @@ const BottomTabs = () => {
         <button type="button" onClick={() => setMore(true)} className={`${tabCls(moreActive)} cursor-pointer`} aria-haspopup="dialog">
           <Icon name="grid" className="w-6 h-6" />
           Ещё
+          {extra.some((n) => badges[n.to]?.n > 0) && <span className="absolute top-1.5 left-1/2 ml-2 w-2.5 h-2.5 rounded-full bg-accent" />}
         </button>
       </nav>
       {more && (
@@ -146,7 +154,10 @@ const BottomTabs = () => {
                   }}
                   className={`flex flex-col items-center gap-1.5 py-3 rounded-2xl text-[12px] font-semibold cursor-pointer ${pathname.startsWith(n.to) ? 'bg-accent-soft text-accent-ink' : 'hover:bg-hover'}`}
                 >
-                  <Icon name={n.icon} className="w-6 h-6" />
+                  <span className="relative">
+                    <Icon name={n.icon} className="w-6 h-6" />
+                    {badges[n.to]?.n > 0 && <span className="absolute -top-1.5 -right-3"><Badge>{badges[n.to].n}</Badge></span>}
+                  </span>
                   {n.label}
                 </button>
               ))}
@@ -196,6 +207,8 @@ const AppShell = () => (
     <CommandPalette onAction={paletteAction} />
     <Require2fa />
     <CatchUp />
+    <Digest />
+    <CallLayer />
   </ChatsProvider>
 )
 

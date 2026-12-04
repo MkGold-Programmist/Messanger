@@ -1,0 +1,204 @@
+import { useEffect, useRef, useState } from 'react'
+import { api } from '../../lib/api'
+import { uploadFile } from '../../lib/files'
+import { loadStickers } from '../../lib/stickers'
+import { useApp } from '../../context/AppContext'
+import { Button, IconButton, inputClass, Spinner, Toggle } from '../ui/kit'
+import Icon from '../ui/Icon'
+import { StickerView } from '../chat/Sticker'
+
+const Row = ({ title, text, children }) => (
+  <div className="flex items-start gap-4 py-3.5">
+    <div className="flex-1">
+      <p className="font-semibold">{title}</p>
+      <div className="text-sm text-muted mt-0.5">{text}</div>
+    </div>
+    {children}
+  </div>
+)
+
+// Ключ хранится на сервере в зашифрованном виде; в ответах — только признак «задан».
+const KeyField = ({ label, isSet, placeholder, onSave, help }) => {
+  const [value, setValue] = useState('')
+  const [editing, setEditing] = useState(false)
+  if (isSet && !editing)
+    return (
+      <div className="flex items-center gap-2 mt-2">
+        <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-ok/12 text-ok text-[13px] font-semibold"><Icon name="key" className="w-3.5 h-3.5" />{label} задан</span>
+        <button type="button" onClick={() => setEditing(true)} className="text-[13px] font-semibold text-accent-ink cursor-pointer hover:underline">Заменить</button>
+        <button type="button" onClick={() => window.confirm(`Удалить ${label.toLowerCase()}?`) && onSave('')} className="text-[13px] font-semibold text-danger cursor-pointer hover:underline">Удалить</button>
+      </div>
+    )
+  return (
+    <div className="mt-2">
+      <div className="flex gap-2">
+        <input type="password" autoComplete="off" className={`${inputClass} !h-9 text-[14px]`} value={value} onChange={(e) => setValue(e.target.value)} placeholder={placeholder} aria-label={label} />
+        <Button variant="soft" className="h-9" disabled={value.trim().length < 8} onClick={async () => { if (await onSave(value.trim())) { setValue(''); setEditing(false) } }}>Сохранить</Button>
+        {isSet && <Button variant="ghost" className="h-9" onClick={() => setEditing(false)}>Отмена</Button>}
+      </div>
+      {help && <p className="text-[12px] text-faint mt-1">{help}</p>}
+    </div>
+  )
+}
+
+export const AssistantSettings = ({ updateWs }) => {
+  const { workspace } = useApp()
+  const saveKey = (field, label) => (v) => updateWs({ [field]: v }, v ? `${label} сохранён` : `${label} удалён`)
+  return (
+    <section className="bg-panel border border-line rounded-2xl px-5 py-2 divide-y divide-line">
+      <Row
+        title="✨ ИИ-помощник (Claude)"
+        text={
+          <>
+            Пересказ чата, задачи из переписки, перевод и черновик ответа. Секретные чаты и конфиденциальные сообщения не передаются. В журнале фиксируется только факт обращения.
+            <KeyField
+              label="Ключ Anthropic API"
+              isSet={workspace?.ai_key_set}
+              placeholder="sk-ant-…"
+              onSave={saveKey('ai_key', 'Ключ Anthropic API')}
+              help="Создайте ключ в консоли Anthropic (console.anthropic.com → API Keys). Ключ хранится зашифрованным и не показывается повторно."
+            />
+          </>
+        }
+      >
+        <Toggle checked={!!workspace?.ai_enabled_setting} onChange={(v) => updateWs({ ai_enabled: v })} />
+      </Row>
+      <Row
+        title="Поиск GIF в интернете"
+        text={
+          <>
+            Без ключа сотрудники пользуются своей коллекцией GIF. С ключом Tenor появится поиск — запросы уходят в Google Tenor через сервер компании.
+            <KeyField label="Ключ Tenor API" isSet={workspace?.gif_key_set} placeholder="AIza…" onSave={saveKey('gif_key', 'Ключ Tenor API')} />
+          </>
+        }
+      >
+        <Toggle checked={!!workspace?.gif_search_setting} onChange={(v) => updateWs({ gif_search_enabled: v })} />
+      </Row>
+      <Row title="Расшифровка голосовых" text="Во время записи браузер распознаёт речь, и текст приходит вместе с голосовым. Работает в Chrome, Edge и Safari.">
+        <Toggle checked={!!workspace?.transcribe_enabled} onChange={(v) => updateWs({ transcribe_enabled: v })} />
+      </Row>
+    </section>
+  )
+}
+
+// Корпоративные наборы стикеров: картинки до 1 МБ.
+export const StickerPacks = () => {
+  const { toast } = useApp()
+  const [packs, setPacks] = useState(null)
+  const [title, setTitle] = useState('')
+  const [busy, setBusy] = useState(null)
+  const fileRef = useRef(null)
+  const target = useRef(null)
+
+  const reload = () => loadStickers(true).then((d) => setPacks(d.packs)).catch(() => setPacks([]))
+  useEffect(() => {
+    reload()
+  }, [])
+
+  const create = async () => {
+    try {
+      await api.post('/api/stickers/packs', { title: title.trim() })
+      setTitle('')
+      reload()
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+  const rename = async (p) => {
+    const t = window.prompt('Название набора', p.title)
+    if (!t?.trim()) return
+    try {
+      await api.patch(`/api/stickers/packs/${p.id}`, { title: t.trim() })
+      reload()
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+  const removePack = async (p) => {
+    if (!window.confirm(`Удалить набор «${p.title}» со всеми стикерами?`)) return
+    try {
+      await api.del(`/api/stickers/packs/${p.id}`)
+      reload()
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+  const removeSticker = async (s) => {
+    try {
+      await api.del(`/api/stickers/${s.ref.slice(5)}`)
+      reload()
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+  const upload = async (files) => {
+    const pack = target.current
+    if (!pack || !files.length) return
+    setBusy(pack.id)
+    try {
+      for (const f of files) {
+        if (!/^image\/(png|webp|gif|jpeg)$/.test(f.type)) {
+          toast(`${f.name}: нужна картинка PNG, WEBP, GIF или JPEG`, 'error')
+          continue
+        }
+        if (f.size > 1024 * 1024) {
+          toast(`${f.name}: больше 1 МБ`, 'error')
+          continue
+        }
+        const up = await uploadFile(f)
+        await api.post(`/api/stickers/packs/${pack.id}/stickers`, { file_id: up.id })
+      }
+      reload()
+    } catch (e) {
+      toast(e.message, 'error')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <section className="bg-panel border border-line rounded-2xl p-5">
+      <h2 className="font-bold mb-1">Стикеры компании</h2>
+      <p className="text-sm text-muted mb-4">Свои наборы с логотипом, маскотом или мемами команды. Встроенный набор «Бастик» доступен всем всегда.</p>
+      <div className="flex gap-2 mb-4">
+        <input className={`${inputClass} !h-10`} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={64} placeholder="Название нового набора" aria-label="Название набора" onKeyDown={(e) => e.key === 'Enter' && title.trim() && create()} />
+        <Button variant="soft" disabled={!title.trim()} onClick={create}><Icon name="plus" className="w-4 h-4" /> Набор</Button>
+      </div>
+      <input ref={fileRef} type="file" accept="image/png,image/webp,image/gif,image/jpeg" multiple hidden onChange={(e) => { upload([...(e.target.files || [])]); e.target.value = '' }} />
+      {!packs ? (
+        <div className="py-4 grid place-items-center"><Spinner /></div>
+      ) : !packs.length ? (
+        <p className="text-sm text-faint">Наборов пока нет.</p>
+      ) : (
+        <div className="space-y-4">
+          {packs.map((p) => (
+            <div key={p.id} className="rounded-xl border border-line p-3">
+              <div className="flex items-center gap-2 mb-2">
+                <p className="font-semibold flex-1 truncate">{p.title} <span className="text-muted font-normal text-sm">· {p.stickers.length}</span></p>
+                <Button variant="soft" className="h-8 px-3 text-[13px]" loading={busy === p.id} onClick={() => { target.current = p; fileRef.current?.click() }}>
+                  <Icon name="plus" className="w-4 h-4" /> Стикеры
+                </Button>
+                <IconButton icon="edit" label="Переименовать" onClick={() => rename(p)} size="w-4 h-4" />
+                <IconButton icon="trash" label="Удалить набор" onClick={() => removePack(p)} size="w-4 h-4" />
+              </div>
+              {p.stickers.length ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {p.stickers.map((s) => (
+                    <div key={s.ref} className="relative group w-16 h-16 rounded-lg bg-hover grid place-items-center">
+                      <StickerView sticker={s.ref} file={s.file} size={56} />
+                      <button type="button" onClick={() => removeSticker(s)} className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-danger text-white grid place-items-center opacity-0 group-hover:opacity-100 focus:opacity-100 cursor-pointer" aria-label="Удалить стикер">
+                        <Icon name="x" className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[13px] text-faint">Добавьте картинки — квадратные PNG или WEBP с прозрачным фоном смотрятся лучше всего.</p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}

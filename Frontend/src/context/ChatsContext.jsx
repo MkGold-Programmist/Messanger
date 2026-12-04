@@ -24,6 +24,7 @@ export const ChatsProvider = ({ children }) => {
   const [chats, setChats] = useState([])
   const [loading, setLoading] = useState(true)
   const [pending, setPending] = useState([])
+  const [incomingCall, setIncomingCall] = useState(null)
   const [banner, setBanner] = useState(null)
 
   const lastSeenIds = useRef(new Map())
@@ -105,6 +106,7 @@ export const ChatsProvider = ({ children }) => {
       }
       setChats(data.chats)
       setPending(data.pending)
+      setIncomingCall(data.call || null)
       detectNew(data.chats)
       if (current && data.chat && active.current === current) current.onUpdate(data.chat)
       setOnline(true)
@@ -195,8 +197,8 @@ export const ChatsProvider = ({ children }) => {
   }, [unreadTotal])
 
   const value = useMemo(
-    () => ({ chats, loading, refresh: tick, refreshPending: tick, patchChat, upsertChat, removeChat, unreadTotal, attachChat, detachChat, pending, setPushActive }),
-    [chats, loading, tick, patchChat, upsertChat, removeChat, unreadTotal, attachChat, detachChat, pending, setPushActive],
+    () => ({ chats, loading, refresh: tick, refreshPending: tick, patchChat, upsertChat, removeChat, unreadTotal, attachChat, detachChat, pending, setPushActive, incomingCall }),
+    [chats, loading, tick, patchChat, upsertChat, removeChat, unreadTotal, attachChat, detachChat, pending, setPushActive, incomingCall],
   )
   return (
     <ChatsContext.Provider value={value}>

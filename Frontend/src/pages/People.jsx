@@ -6,6 +6,8 @@ import { useApp } from '../context/AppContext'
 import { useChats } from '../context/ChatsContext'
 import { Avatar, Empty, RoleTag, Spinner } from '../components/ui/kit'
 import Icon from '../components/ui/Icon'
+import { celebrationEmoji, celebrationTitle, dayMonth, whenLabel } from '../lib/social'
+import CongratsModal from '../components/social/Congrats'
 
 // Справочник сотрудников компании, сгруппированный по отделам.
 const People = () => {
@@ -15,6 +17,12 @@ const People = () => {
   const [q, setQ] = useState('')
   const [users, setUsers] = useState(null)
   const [onlyOnline, setOnlyOnline] = useState(false)
+  const [celebrations, setCelebrations] = useState([])
+  const [congrats, setCongrats] = useState(null)
+
+  useEffect(() => {
+    api.get('/api/people/celebrations', { days: 7 }).then(setCelebrations).catch(() => {})
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -76,6 +84,29 @@ const People = () => {
           </button>
         </div>
 
+        {celebrations.length > 0 && !q && (
+          <section className="mb-6">
+            <h2 className="text-[13px] font-bold text-muted mb-2 px-1">🎉 Праздники на неделе</h2>
+            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+              {celebrations.map((c) => (
+                <div key={`${c.kind}-${c.user.id}`} className={`shrink-0 w-44 rounded-2xl border p-3 flex flex-col items-center text-center gap-1.5 ${c.in_days === 0 ? 'bg-accent-soft border-accent/40' : 'bg-panel border-line'}`}>
+                  <span className="relative">
+                    <Avatar src={c.user.avatar} name={c.user.display_name} id={c.user.id} size={52} />
+                    <span className="absolute -bottom-1 -right-1 text-xl">{celebrationEmoji(c)}</span>
+                  </span>
+                  <p className="font-semibold text-[14px] truncate w-full">{c.user.display_name}</p>
+                  <p className="text-[12px] text-muted leading-tight">{celebrationTitle(c)}<br /><b className={c.in_days === 0 ? 'text-accent-ink' : ''}>{whenLabel(c)}</b></p>
+                  {!c.is_me && (
+                    <button type="button" onClick={() => setCongrats(c)} className="mt-1 h-8 px-3 rounded-full bg-accent text-accent-fg text-[12.5px] font-bold cursor-pointer hover:brightness-110">
+                      Поздравить
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {!users ? (
           <div className="py-16 grid place-items-center"><Spinner /></div>
         ) : groups.length === 0 ? (
@@ -92,6 +123,7 @@ const People = () => {
                       <p className="flex items-center gap-2">
                         <span className="font-semibold truncate">{u.display_name}</span>
                         <RoleTag role={u.role} />
+                        {u.birthday && <span className="text-[12px] text-muted shrink-0" title="День рождения">🎂 {dayMonth(u.birthday)}</span>}
                       </p>
                       <p className="text-[13px] text-muted truncate">
                         {u.position ? `${u.position} · ` : ''}
@@ -113,6 +145,7 @@ const People = () => {
           ))
         )}
       </div>
+      {congrats && <CongratsModal celebration={congrats} onClose={() => setCongrats(null)} />}
     </div>
   )
 }

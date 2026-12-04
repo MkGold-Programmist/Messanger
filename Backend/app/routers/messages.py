@@ -308,6 +308,9 @@ def send_message(
     )
     db.add(msg)
     member.typing_until = None
+    if member.draft_enc:
+        member.draft_enc = None  # отправили — черновик больше не нужен ни на одном устройстве
+        member.draft_at = None
     db.flush()
     if data.poll:
         db.add(Poll(message_id=msg.id, options_enc=encrypt_text(json.dumps(data.poll.options, ensure_ascii=False)), multiple=data.poll.multiple, anonymous=data.poll.anonymous))
