@@ -10,6 +10,8 @@ import NewGroupModal from './NewGroupModal'
 import DealsPanel from './DealsPanel'
 import { prefetchChat } from '../../lib/chatCache'
 import { SecretChatModal } from './SecretChat'
+import { FolderEditor, PopMenu } from './FolderTools'
+import { inFolder, MUTE_OPTIONS, readAll, setMute } from '../../lib/folders'
 
 const FOLDERS = [
   { id: 'all', label: 'Все' },
@@ -33,7 +35,8 @@ const Highlight = ({ text, term }) => {
   )
 }
 
-const ChatRow = ({ chat, active, onOpen, meId }) => {
+const ChatRow = ({ chat, active, onOpen, meId, onMenu }) => {
+  const press = useRef(null)
   const last = chat.last_message
   const typing = chat.typing?.length > 0
   const mine = last && last.sender_id === meId
@@ -45,7 +48,27 @@ const ChatRow = ({ chat, active, onOpen, meId }) => {
       type="button"
       onClick={onOpen}
       onPointerEnter={() => prefetchChat(chat.id)}
-      onTouchStart={() => prefetchChat(chat.id)}
+      onTouchStart={(e) => {
+        prefetchChat(chat.id)
+        const t = e.touches[0]
+        clearTimeout(press.current)
+        press.current = setTimeout(() => {
+          press.current = 'fired'
+          navigator.vibrate?.(12)
+          onMenu?.(chat, { x: t.clientX, y: t.clientY })
+        }, 450)
+      }}
+      onTouchMove={() => press.current !== 'fired' && clearTimeout(press.current)}
+      onTouchEnd={(e) => {
+        if (press.current === 'fired') e.preventDefault()
+        else clearTimeout(press.current)
+        press.current = null
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        if (press.current === 'fired') return
+        onMenu?.(chat, { x: e.clientX, y: e.clientY })
+      }}
       className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-xl text-left transition cursor-pointer ${active ? 'bg-accent text-accent-fg' : 'hover:bg-hover'}`}
     >
       <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={52} online={chat.peer?.online} saved={chat.is_saved} group={chat.type === 'group' || chat.type === 'channel'} />
@@ -80,7 +103,14 @@ const ChatRow = ({ chat, active, onOpen, meId }) => {
 
 const ChatList = ({ activeId, onOpenMessage }) => {
   const { user, workspace } = useApp()
-  const { chats, loading, upsertChat, pending } = useChats()
+  const { chats, loading, upsertChat, pending, patchChat } = useChats()
+  const { toast } = useApp()
+  const [folders, setFolders] = useState([])
+  const [editor, setEditor] = useState(null) // { folder } | null
+  const [menu, setMenu] = useState(null) // { at, items }
+  useEffect(() => {
+    api.get('/api/folders').then(setFolders).catch(() => {})
+  }, [])
   const navigate = useNavigate()
   const [folder, setFolder] = useState('all')
   const [query, setQuery] = useState('')
@@ -133,7 +163,15 @@ const ChatList = ({ activeId, onOpenMessage }) => {
     [chats],
   )
 
+  const custom = useMemo(() => folders.find((f) => `f${f.id}` === folder), [folders, folder])
+  const folderUnread = useMemo(() => {
+    const out = {}
+    for (const f of folders) out[f.id] = chats.filter((c) => inFolder(f, c) && c.unread_count > 0 && !c.is_muted).length
+    return out
+  }, [folders, chats])
+
   const visible = useMemo(() => {
+    if (custom) return chats.filter((c) => inFolder(custom, c))
     return chats.filter((c) => {
       if (folder === 'archive') return c.is_archived
       if (c.is_archived) return false
@@ -142,7 +180,87 @@ const ChatList = ({ activeId, onOpenMessage }) => {
       if (folder === 'group') return c.type === 'group'
       return true
     })
-  }, [chats, folder])
+  }, [chats, folder, custom])
+
+  const markRead = async (list) => {
+    const ids = list.filter((c) => c.unread_count > 0).map((c) => c.id)
+    if (!ids.length) return toast('Всё уже прочитано')
+    ids.forEach((id) => patchChat(id, { unread_count: 0, mentions: 0 }))
+    try {
+      await readAll(ids)
+      toast(`Прочитано чатов: ${ids.length}`)
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+  const pref = async (chat, patch, optimistic) => {
+    patchChat(chat.id, optimistic || patch)
+    try {
+      const summary = await api.patch(`/api/chats/${chat.id}/prefs`, patch)
+      if (summary?.id) patchChat(chat.id, summary)
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+  const mute = async (chat, seconds) => {
+    patchChat(chat.id, { is_muted: seconds !== 0 })
+    try {
+      const summary = await setMute(chat.id, seconds)
+      if (summary?.id) patchChat(chat.id, summary)
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+  const toggleInFolder = async (f, chat) => {
+    const ids = f.chat_ids.includes(chat.id) ? f.chat_ids.filter((x) => x !== chat.id) : [...f.chat_ids, chat.id]
+    try {
+      setFolders(await api.put(`/api/folders/${f.id}`, { title: f.title, emoji: f.emoji, include: f.include, chat_ids: ids }))
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+  const chatMenu = (chat, at) => {
+    const items = []
+    if (chat.unread_count > 0) items.push({ label: 'Прочитать', icon: 'checks', run: () => markRead([chat]) })
+    items.push({ label: chat.is_pinned ? 'Открепить' : 'Закрепить', icon: 'pin', run: () => pref(chat, { is_pinned: !chat.is_pinned }) })
+    if (!chat.is_saved) {
+      if (chat.is_muted) items.push({ label: 'Включить уведомления', icon: 'bell', run: () => mute(chat, 0) })
+      else {
+        items.push({ heading: 'Без звука' })
+        MUTE_OPTIONS.forEach(([sec, label]) => items.push({ label, icon: 'bellOff', run: () => mute(chat, sec) }))
+      }
+      items.push({ divider: true })
+      items.push({ label: chat.is_archived ? 'Вернуть из архива' : 'В архив', icon: 'archive', run: () => pref(chat, { is_archived: !chat.is_archived }) })
+    }
+    if (folders.length) {
+      items.push({ heading: 'Папки' })
+      folders.forEach((f) => items.push({ label: f.title, emoji: f.emoji || '📁', checked: f.chat_ids.includes(chat.id), run: () => toggleInFolder(f, chat) }))
+    }
+    items.push({ label: 'Новая папка с этим чатом', icon: 'folder', run: () => setEditor({ folder: null, seed: [chat.id] }) })
+    setMenu({ at, items })
+  }
+  const tabMenu = (id, at) => {
+    const f = folders.find((x) => `f${x.id}` === id)
+    const list = f ? chats.filter((c) => inFolder(f, c)) : chats.filter((c) => !c.is_archived && (id === 'all' || id === 'unread' || (id === 'direct' ? c.type === 'direct' : id === 'group' ? c.type === 'group' : id === 'archive' ? c.is_archived : true)))
+    const items = [{ label: 'Прочитать все', icon: 'checks', run: () => markRead(id === 'archive' ? chats.filter((c) => c.is_archived) : list) }]
+    if (f) {
+      items.push({ label: 'Изменить папку', icon: 'edit', run: () => setEditor({ folder: f }) })
+      items.push({
+        label: 'Удалить папку',
+        icon: 'trash',
+        danger: true,
+        run: async () => {
+          try {
+            setFolders(await api.delete(`/api/folders/${f.id}`))
+            if (folder === id) setFolder('all')
+          } catch (e) {
+            toast(e.message, 'error')
+          }
+        },
+      })
+    } else items.push({ label: 'Новая папка', icon: 'folder', run: () => setEditor({ folder: null }) })
+    setMenu({ at, items })
+  }
 
   const openUser = async (u) => {
     try {
@@ -189,6 +307,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                   role="tab"
                   aria-selected={folder === f.id}
                   onClick={() => setFolder(f.id)}
+                  onContextMenu={(e) => { e.preventDefault(); if (f.id !== 'visas') tabMenu(f.id, { x: e.clientX, y: e.clientY }) }}
                   className={`shrink-0 flex items-center gap-1.5 h-8 px-3 rounded-full text-[13px] font-semibold transition cursor-pointer ${
                     folder === f.id ? 'bg-accent text-accent-fg' : 'text-muted hover:bg-hover'
                   }`}
@@ -201,6 +320,38 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                 </button>
               )
             })}
+            {folders.map((f) => {
+              const id = `f${f.id}`
+              const count = folderUnread[f.id] || 0
+              return (
+                <button
+                  key={id}
+                  role="tab"
+                  aria-selected={folder === id}
+                  onClick={() => setFolder(id)}
+                  onContextMenu={(e) => { e.preventDefault(); tabMenu(id, { x: e.clientX, y: e.clientY }) }}
+                  onDoubleClick={() => setEditor({ folder: f })}
+                  className={`shrink-0 flex items-center gap-1.5 h-8 px-3 rounded-full text-[13px] font-semibold transition cursor-pointer ${folder === id ? 'bg-accent text-accent-fg' : 'text-muted hover:bg-hover'}`}
+                >
+                  {f.emoji && <span aria-hidden="true">{f.emoji}</span>}
+                  {f.title}
+                  {count > 0 && <span className={`min-w-[18px] h-[18px] px-1 rounded-full text-[11px] grid place-items-center ${folder === id ? 'bg-white/25' : 'bg-hover'}`}>{count}</span>}
+                </button>
+              )
+            })}
+            <button
+              type="button"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect()
+                if (custom) tabMenu(folder, { x: r.left, y: r.bottom + 4 })
+                else setEditor({ folder: null })
+              }}
+              className="shrink-0 w-8 h-8 rounded-full grid place-items-center text-muted hover:bg-hover cursor-pointer"
+              aria-label={custom ? 'Настроить папку' : 'Новая папка'}
+              title={custom ? 'Настроить папку' : 'Новая папка'}
+            >
+              <Icon name={custom ? 'more' : 'plus'} className="w-4 h-4" />
+            </button>
           </div>
         )}
       </header>
@@ -262,6 +413,8 @@ const ChatList = ({ activeId, onOpenMessage }) => {
           <div className="py-10 grid place-items-center"><Spinner /></div>
         ) : folder === 'visas' ? (
           <DealsPanel pending={pending} onOpen={onOpenMessage} />
+        ) : visible.length === 0 && custom ? (
+          <Empty icon="folder" title="В папке пока пусто" text="Добавьте чаты через «⋯» рядом с папками или правым кликом по чату." />
         ) : visible.length === 0 ? (
           <Empty
             icon={folder === 'unread' ? 'checks' : 'chat'}
@@ -269,7 +422,14 @@ const ChatList = ({ activeId, onOpenMessage }) => {
             text={folder === 'unread' ? 'Новые сообщения появятся здесь.' : 'Найдите коллегу через поиск или создайте группу для команды.'}
           />
         ) : (
-          visible.map((c) => <ChatRow key={c.id} chat={c} meId={user.id} active={c.id === activeId} onOpen={() => navigate(`/c/${c.id}`)} />)
+          <>
+            {folder === 'unread' && visible.length > 1 && (
+              <button type="button" onClick={() => markRead(visible)} className="w-full flex items-center justify-center gap-1.5 h-8 mb-1 rounded-xl text-[13px] font-semibold text-accent-ink hover:bg-accent-soft cursor-pointer">
+                <Icon name="checks" className="w-4 h-4" /> Прочитать все
+              </button>
+            )}
+            {visible.map((c) => <ChatRow key={c.id} chat={c} meId={user.id} active={c.id === activeId} onOpen={() => navigate(`/c/${c.id}`)} onMenu={chatMenu} />)}
+          </>
         )}
       </div>
 
@@ -305,6 +465,18 @@ const ChatList = ({ activeId, onOpenMessage }) => {
       </div>
 
       <SecretChatModal open={secretOpen} onClose={() => setSecretOpen(false)} />
+      {menu && <PopMenu at={menu.at} items={menu.items} onClose={() => setMenu(null)} />}
+      <FolderEditor
+        open={!!editor}
+        folder={editor?.folder ? editor.folder : editor?.seed ? { title: '', emoji: '📁', include: [], chat_ids: editor.seed, _new: true } : null}
+        chats={chats}
+        toast={toast}
+        onClose={() => setEditor(null)}
+        onSaved={(list) => {
+          setFolders(list)
+          if (!editor?.folder?.id && list.length) setFolder(`f${list[list.length - 1].id}`)
+        }}
+      />
       <NewGroupModal
         open={!!groupOpen}
         kind={groupOpen || 'group'}

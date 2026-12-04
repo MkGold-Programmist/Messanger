@@ -3,13 +3,13 @@ from __future__ import annotations
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..deps import audit, get_current_user, get_membership
 from ..models import ONE_TO_ONE, Chat, ChatMember, Message, User, utcnow
-from ..schemas import ChatPrefs, ChatUpdate, DirectChatIn, GroupChatIn, DraftIn, MemberRoleIn, MembersIn, PinIn, ReadIn, SecretAcceptIn, SecretChatIn
+from ..schemas import ChatPrefs, ChatUpdate, DirectChatIn, GroupChatIn, DraftIn, MemberRoleIn, MembersIn, PinIn, ReadAllIn, ReadIn, SecretAcceptIn, SecretChatIn
 from ..security import decrypt_text, encrypt_text
 from ..services import add_system_message, chat_details, purge_expired, release_scheduled, set_image, summarize_chats
 
@@ -49,6 +49,32 @@ def list_chats(user: User = Depends(get_current_user), db: Session = Depends(get
     purge_expired(db)
     release_scheduled(db)
     return summarize_chats(db, user)
+
+
+@router.post("/read-all")
+def read_all(data: ReadAllIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """«Прочитать все»: во всех чатах (или в чатах папки) счётчики обнуляются."""
+    q = select(ChatMember).where(ChatMember.user_id == user.id)
+    if data.chat_ids is not None:
+        q = q.where(ChatMember.chat_id.in_(data.chat_ids))
+    members = list(db.execute(q).scalars())
+    if not members:
+        return {"updated": 0}
+    last = dict(
+        db.execute(
+            select(Message.chat_id, func.max(Message.id))
+            .where(Message.chat_id.in_([m.chat_id for m in members]), Message.scheduled_at.is_(None))
+            .group_by(Message.chat_id)
+        ).all()
+    )
+    updated = 0
+    for m in members:
+        top = last.get(m.chat_id) or 0
+        if top > m.last_read_id:
+            m.last_read_id = top
+            updated += 1
+    db.commit()
+    return {"updated": updated}
 
 
 @router.post("/direct", status_code=201)
@@ -198,9 +224,16 @@ def delete_chat(chat_id: str, request: Request, user: User = Depends(get_current
 @router.patch("/{chat_id}/prefs")
 def update_prefs(chat_id: str, data: ChatPrefs, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     _, member = get_membership(db, chat_id, user)
-    for key, value in data.model_dump(exclude_unset=True).items():
+    changes = data.model_dump(exclude_unset=True)
+    mute_for = changes.pop("mute_for", None)
+    for key, value in changes.items():
         if value is not None:
             setattr(member, key, value)
+    if "is_muted" in changes and changes["is_muted"] is not None:
+        member.muted_until = None
+    if mute_for is not None:
+        member.is_muted = mute_for != 0
+        member.muted_until = utcnow() + timedelta(seconds=mute_for) if mute_for > 0 else None
     db.commit()
     return summarize_chats(db, user, [chat_id])[0]
 

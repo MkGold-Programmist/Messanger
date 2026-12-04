@@ -1085,3 +1085,87 @@ def test_ai_assistant(monkeypatch):
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
+
+
+def test_round_location_contact_folders_mute(monkeypatch):
+    _cool_down()
+    gid = STATE["menu_group"]
+    # Кружок: только видео
+    vid = client.post("/api/files", files={"file": ("round.webm", b"\x1aE\xdf\xa3" + b"0" * 200, "video/webm")}, headers=auth("bob")).json()
+    r = _send("bob", gid, file_id=vid["id"], media="round", text="подпись не нужна")
+    assert r.status_code == 201, r.text
+    assert r.json()["kind"] == "round" and r.json()["text"] is None
+    txt = client.post("/api/files", files={"file": ("a.txt", b"hello", "text/plain")}, headers=auth("bob")).json()
+    assert _send("bob", gid, file_id=txt["id"], media="round").status_code == 400
+    # Геопозиция и контакт
+    loc = _send("bob", gid, location={"lat": 55.751244, "lon": 37.618423, "title": "Офис"}).json()
+    assert loc["kind"] == "location" and '"lat": 55.751244' in loc["text"]
+    assert _send("bob", gid, location={"lat": 95, "lon": 0}).status_code == 422
+    con = _send("bob", gid, contact_user_id=STATE["carol"]["id"]).json()
+    assert con["kind"] == "contact" and con["contact"]["display_name"] == "Carol"
+    assert _send("bob", gid, contact_user_id="nope").status_code == 404
+    # Нельзя редактировать, при пересылке тип сохраняется
+    assert client.patch(f"/api/messages/{loc['id']}", json={"text": "x"}, headers=auth("bob")).status_code == 400
+    fwd = _send("bob", STATE["direct_bc"] if "direct_bc" in STATE else gid, forward_message_id=con["id"]).json()
+    assert fwd["kind"] == "contact" and fwd["contact"]["id"] == STATE["carol"]["id"]
+    chats = {c["id"]: c for c in client.get("/api/chats", headers=auth("alice")).json()}
+    assert chats[gid]["last_message"]["text"].startswith("👤")
+
+    # Спойлер не попадает в превью
+    _send("bob", gid, text="ответ: ||42||")
+    chats = {c["id"]: c for c in client.get("/api/chats", headers=auth("alice")).json()}
+    assert "42" not in chats[gid]["last_message"]["text"]
+
+    # «Не беспокоить» на час и «прочитать все»
+    r = client.patch(f"/api/chats/{gid}/prefs", json={"mute_for": 3600}, headers=auth("alice")).json()
+    assert r["is_muted"] is True and r["muted_until"]
+    r = client.patch(f"/api/chats/{gid}/prefs", json={"mute_for": 0}, headers=auth("alice")).json()
+    assert r["is_muted"] is False and r["muted_until"] is None
+    assert chats[gid]["unread_count"] > 0
+    assert client.post("/api/chats/read-all", json={"chat_ids": [gid]}, headers=auth("alice")).json()["updated"] == 1
+    chats = {c["id"]: c for c in client.get("/api/chats", headers=auth("alice")).json()}
+    assert chats[gid]["unread_count"] == 0
+
+    # Свои папки
+    r = client.post("/api/folders", json={"title": "Работа", "emoji": "💼", "chat_ids": [gid, "чужой"], "include": ["direct", "bad"]}, headers=auth("alice"))
+    assert r.status_code == 201, r.text
+    f = r.json()[0]
+    assert f["chat_ids"] == [gid] and f["include"] == ["direct"]
+    assert client.post("/api/folders", json={"title": "Пусто"}, headers=auth("alice")).status_code == 400
+    assert client.put(f"/api/folders/{f['id']}", json={"title": "Чужая", "include": ["group"]}, headers=auth("bob")).status_code == 404
+    r = client.put(f"/api/folders/{f['id']}", json={"title": "Проекты", "include": ["group"]}, headers=auth("alice")).json()
+    assert r[0]["title"] == "Проекты" and r[0]["chat_ids"] == []
+    assert client.delete(f"/api/folders/{f['id']}", headers=auth("alice")).json() == []
+
+
+def test_gif_providers(monkeypatch):
+    from app import gifs, outbound
+
+    klipy = {"result": True, "data": {"data": [
+        {"id": 1, "title": "cat", "type": "gif", "file": {"sm": {"gif": {"url": "https://static.klipy.com/s.gif", "width": 200, "height": 150}}, "md": {"gif": {"url": "https://static.klipy.com/m.gif"}}}},
+        {"id": 2, "type": "ad", "content": "x"},
+    ], "current_page": 1, "has_next": True}}
+    out = gifs.parse("klipy", klipy, 1)
+    assert out == {"items": [{"id": "1", "title": "cat", "preview": "https://static.klipy.com/s.gif", "url": "https://static.klipy.com/m.gif", "w": 200, "h": 150}], "next": "2"}
+    giphy = {"data": [{"id": "ab", "title": "dog", "images": {"fixed_width": {"url": "https://media1.giphy.com/a/200w.gif", "width": "200", "height": "120"}, "downsized_medium": {"url": "https://media1.giphy.com/a/giphy.gif"}}}],
+             "pagination": {"offset": 0, "count": 1, "total_count": 10}}
+    out = gifs.parse("giphy", giphy, 0)
+    assert out["items"][0]["url"].endswith("giphy.gif") and out["items"][0]["h"] == 120 and out["next"] == "1"
+    url, _ = gifs.build_url("klipy", "KEY/../x", "котик", "3", "anon")
+    assert url.startswith("https://api.klipy.com/api/v1/KEY%2F..%2Fx/gifs/search?") and "page=3" in url
+    assert gifs.build_url("giphy", "K", "", None, "anon")[0].startswith("https://api.giphy.com/v1/gifs/trending?")
+    assert gifs.allowed_media("https://static.klipy.com/a.gif") and gifs.allowed_media("https://media2.giphy.com/a.gif")
+    assert not gifs.allowed_media("https://evil.com/klipy.com.gif") and not gifs.allowed_media("http://static.klipy.com/a.gif")
+    assert not gifs.allowed_media("https://notklipy.com/a.gif")
+
+    # Включение админом и поиск через сервер
+    r = client.patch("/api/admin/workspace", json={"gif_search_enabled": True, "gif_key": "secret-gif-key", "gif_provider": "giphy"}, headers=auth("alice"))
+    assert r.status_code == 200 and r.json()["gif_provider"] == "giphy"
+    seen = {}
+    monkeypatch.setattr(outbound, "get_json", lambda url, **kw: seen.setdefault("url", url) and giphy)
+    res = client.get("/api/gifs/search?q=dog", headers=auth("bob")).json()
+    assert res["provider"] == "GIPHY" and res["items"][0]["id"] == "ab"
+    assert "api_key=secret-gif-key" in seen["url"] and "bob" not in seen["url"].lower()
+    assert client.post("/api/gifs/import", json={"url": "https://evil.com/a.gif"}, headers=auth("bob")).status_code == 400
+    assert client.patch("/api/admin/workspace", json={"gif_provider": "tenor"}, headers=auth("alice")).status_code == 422
+    client.patch("/api/admin/workspace", json={"gif_search_enabled": False}, headers=auth("alice"))

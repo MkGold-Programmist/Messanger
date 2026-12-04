@@ -8,6 +8,8 @@ import { Avatar, Button, Field, IconButton, inputClass, Modal, RoleTag, Toggle }
 import Icon from '../ui/Icon'
 import UserPicker from './UserPicker'
 import BotsModal from './BotsModal'
+import { MuteChooser } from './FolderTools'
+import { mutedLabel, setMute } from '../../lib/folders'
 import { SecretFingerprint, useStartSecretChat } from './SecretChat'
 
 const Row = ({ icon, label, children, onClick }) => {
@@ -42,6 +44,7 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
   const [form, setForm] = useState({ title: details.title || '', description: details.description || '', avatar: details.avatar })
   const [memberMenu, setMemberMenu] = useState(null)
   const [botsOpen, setBotsOpen] = useState(false)
+  const [muteOpen, setMuteOpen] = useState(false)
   const fileRef = useRef(null)
 
   const isChannel = chat.type === 'channel'
@@ -62,6 +65,15 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
     }
   }
 
+  const muteFor = async (seconds) => {
+    patchChat(chat.id, { is_muted: seconds !== 0, muted_until: null })
+    try {
+      const summary = await setMute(chat.id, seconds)
+      if (summary?.id) patchChat(chat.id, summary)
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
   const setPref = async (patch) => {
     // /prefs отвечает краткой сводкой чата (без участников и файлов) — её кладём только в список чатов,
     // иначе профиль чата потеряет members/files и упадёт.
@@ -162,9 +174,27 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
 
         <div className="border-t border-line py-1">
           {!chat.is_saved && (
-            <Row icon={chat.is_muted ? 'bellOff' : 'bell'} label="Уведомления">
-              <Toggle checked={!chat.is_muted} onChange={(v) => setPref({ is_muted: !v })} />
-            </Row>
+            <>
+              <Row icon={chat.is_muted ? 'bellOff' : 'bell'} label={<><span className="block">Уведомления</span>{chat.is_muted && <span className="block text-xs text-muted">{mutedLabel(chat)}</span>}</>}>
+                <Toggle
+                  checked={!chat.is_muted && !muteOpen}
+                  onChange={(v) => {
+                    if (v) {
+                      setMuteOpen(false)
+                      if (chat.is_muted) muteFor(0)
+                    } else setMuteOpen(true)
+                  }}
+                />
+              </Row>
+              {muteOpen && !chat.is_muted && (
+                <MuteChooser
+                  onPick={(sec) => {
+                    setMuteOpen(false)
+                    muteFor(sec)
+                  }}
+                />
+              )}
+            </>
           )}
           <Row icon="pin" label="Закрепить в списке">
             <Toggle checked={chat.is_pinned} onChange={(v) => setPref({ is_pinned: v })} />

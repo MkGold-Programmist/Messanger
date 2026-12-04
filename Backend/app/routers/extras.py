@@ -2,18 +2,20 @@
 from __future__ import annotations
 
 
-import urllib.parse
+import json
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import outbound
+from .. import gifs, outbound
+from ..config import settings
 from ..database import get_db
 from ..deps import audit, get_current_user, get_workspace, require_admin
-from ..models import StoredFile, User
-from ..models_extra import FavoriteSticker, QuickReply, SavedGif, Sticker, StickerPack
+from ..models import ChatMember, StoredFile, User
+from ..models_extra import ChatFolder, FavoriteSticker, QuickReply, SavedGif, Sticker, StickerPack
+from ..schemas import FolderIn, FolderOrderIn
 from ..security import decrypt_text, encrypt_bytes, encrypt_text
 from ..services import file_dict
 from .files import can_view_file
@@ -24,7 +26,6 @@ STICKER_MIME = ("image/png", "image/webp", "image/gif", "image/jpeg")
 GIF_MIME = ("image/gif", "video/mp4", "video/webm", "image/webp")
 MAX_STICKER = 1024 * 1024
 MAX_GIF = 8 * 1024 * 1024
-TENOR_MEDIA_HOSTS = ("media.tenor.com", "media1.tenor.com", "c.tenor.com")
 
 
 # ---------- стикеры ----------
@@ -198,49 +199,35 @@ def remove_gif(file_id: str, user: User = Depends(get_current_user), db: Session
     return {"items": _gif_list(db, user)}
 
 
-def _tenor_key(db: Session) -> str:
+def _gif_settings(db: Session) -> tuple[str, str]:
     ws = get_workspace(db)
     if not ws.gif_search_enabled or not ws.gif_key_enc:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Поиск GIF выключен администратором")
-    return decrypt_text(ws.gif_key_enc) or ""
+    return (ws.gif_provider or "klipy"), (decrypt_text(ws.gif_key_enc) or "")
 
 
 @router.get("/gifs/search")
 def search_gifs(
     q: str = Query("", max_length=60),
-    pos: str | None = Query(None, max_length=60),
+    pos: str | None = Query(None, max_length=20, pattern=r"^\d{1,5}$"),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Поиск в каталоге Tenor. Запрос идёт с сервера: Tenor не видит адреса и данные сотрудников."""
-    key = _tenor_key(db)
-    params = {"key": key, "client_key": "bastion", "limit": "24", "media_filter": "tinygif,gif", "contentfilter": "medium", "locale": "ru_RU"}
-    if pos:
-        params["pos"] = pos
-    endpoint = "search" if q.strip() else "featured"
-    if q.strip():
-        params["q"] = q.strip()
+    """Поиск в каталоге (Klipy или GIPHY). Запрос идёт с сервера: каталог не видит адреса и данные сотрудников."""
+    provider, key = _gif_settings(db)
     try:
-        data = outbound.get_json(f"https://tenor.googleapis.com/v2/{endpoint}?{urllib.parse.urlencode(params)}", timeout=8)
+        data = gifs.search(provider, key, q, pos, gifs.anon_id(user.id, settings.secret_key))
     except outbound.OutboundError as exc:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Каталог GIF недоступен: {exc}") from exc
-    items = []
-    for r in data.get("results", []):
-        fmt = r.get("media_formats") or {}
-        tiny, full = fmt.get("tinygif") or {}, fmt.get("gif") or {}
-        if not tiny.get("url") or not full.get("url"):
-            continue
-        dims = tiny.get("dims") or [1, 1]
-        items.append({"id": r.get("id"), "title": r.get("content_description") or "", "preview": tiny["url"], "url": full["url"], "w": dims[0], "h": dims[1]})
-    return {"items": items, "next": data.get("next") or None}
+        hint = " — проверьте ключ в «Защите»" if "401" in str(exc) or "403" in str(exc) else ""
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Каталог GIF недоступен: {exc}{hint}") from exc
+    return {**data, "provider": gifs.provider_title(provider)}
 
 
 @router.post("/gifs/import", status_code=201)
 def import_gif(data: GifImportIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Скачать выбранный GIF из каталога и сохранить у нас: в чате не будет внешних ссылок."""
-    _tenor_key(db)
-    parts = urllib.parse.urlsplit(data.url)
-    if parts.scheme != "https" or parts.hostname not in TENOR_MEDIA_HOSTS:
+    _gif_settings(db)
+    if not gifs.allowed_media(data.url):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Можно импортировать только GIF из каталога")
     try:
         code, body, headers = outbound.request(data.url, timeout=12, max_bytes=MAX_GIF)
@@ -333,3 +320,80 @@ def delete_quick_reply(qr_id: int, user: User = Depends(get_current_user), db: S
 
 
 
+
+
+# ---------- свои папки чатов ----------
+
+MAX_FOLDERS = 10
+
+
+def _folder_dict(f: ChatFolder) -> dict:
+    try:
+        ids = json.loads(f.chat_ids or "[]")
+    except ValueError:
+        ids = []
+    return {"id": f.id, "title": f.title, "emoji": f.emoji, "chat_ids": ids, "include": [x for x in (f.include or "").split(",") if x]}
+
+
+def _my_folders(db: Session, user: User) -> list[dict]:
+    rows = db.execute(select(ChatFolder).where(ChatFolder.user_id == user.id).order_by(ChatFolder.position, ChatFolder.id)).scalars()
+    return [_folder_dict(f) for f in rows]
+
+
+def _apply_folder(db: Session, user: User, f: ChatFolder, data: FolderIn) -> None:
+    mine = set(db.scalars(select(ChatMember.chat_id).where(ChatMember.user_id == user.id, ChatMember.chat_id.in_(data.chat_ids)))) if data.chat_ids else set()
+    f.title = data.title.strip()
+    f.emoji = (data.emoji or "").strip() or None
+    f.chat_ids = json.dumps([c for c in dict.fromkeys(data.chat_ids) if c in mine])
+    f.include = ",".join(data.include) or None
+    if not mine and not data.include:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Добавьте в папку хотя бы один чат или тип чатов")
+
+
+@router.get("/folders")
+def list_folders(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return _my_folders(db, user)
+
+
+@router.post("/folders", status_code=201)
+def create_folder(data: FolderIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    count = db.scalar(select(func.count(ChatFolder.id)).where(ChatFolder.user_id == user.id)) or 0
+    if count >= MAX_FOLDERS:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Можно создать не больше {MAX_FOLDERS} папок")
+    f = ChatFolder(user_id=user.id, position=count)
+    _apply_folder(db, user, f, data)
+    db.add(f)
+    db.commit()
+    return _my_folders(db, user)
+
+
+@router.put("/folders/order")
+def reorder_folders(data: FolderOrderIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rows = {f.id: f for f in db.execute(select(ChatFolder).where(ChatFolder.user_id == user.id)).scalars()}
+    for pos, fid in enumerate(data.ids):
+        if fid in rows:
+            rows[fid].position = pos
+    db.commit()
+    return _my_folders(db, user)
+
+
+def _own_folder(db: Session, user: User, folder_id: int) -> ChatFolder:
+    f = db.get(ChatFolder, folder_id)
+    if f is None or f.user_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Папка не найдена")
+    return f
+
+
+@router.put("/folders/{folder_id}")
+def update_folder(folder_id: int, data: FolderIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    f = _own_folder(db, user, folder_id)
+    _apply_folder(db, user, f, data)
+    db.commit()
+    return _my_folders(db, user)
+
+
+@router.delete("/folders/{folder_id}")
+def delete_folder(folder_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    db.delete(_own_folder(db, user, folder_id))
+    db.commit()
+    return _my_folders(db, user)
