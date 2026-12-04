@@ -6,7 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import dlp, notify, realtime
+from .. import dlp, gifs, notify, realtime
 from ..database import SessionLocal, get_db
 from ..deps import audit, get_current_user, get_membership, get_workspace
 import asyncio
@@ -39,7 +39,7 @@ router = APIRouter(prefix="/api", tags=["messages"])
 
 EDIT_WINDOW = timedelta(hours=48)
 # Особые сообщения: кружок, геопозиция, контакт. Их нельзя редактировать, при пересылке тип сохраняется.
-SPECIAL_KINDS = ("round", "location", "contact")
+SPECIAL_KINDS = ("round", "location", "contact", "gif")
 MAX_ROUND = 20 * 1024 * 1024
 
 
@@ -198,6 +198,15 @@ def send_message(
     elif data.sticker:
         sticker, file_id = resolve_sticker(db, data.sticker)
         text = None
+    elif data.gif is not None:
+        g = data.gif
+        ws = get_workspace(db)
+        if not (ws.gif_search_enabled and ws.gif_key_enc) or (ws.gif_provider or "klipy") != "klipy":
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Поиск GIF выключен администратором")
+        if not gifs.klipy_media(g.url) or (g.preview and not gifs.klipy_media(g.preview)):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Можно отправить только GIF из каталога")
+        special, file_id = "gif", None
+        text = json.dumps({"url": g.url, "preview": g.preview, "w": g.w, "h": g.h, "title": (g.title or "")[:120] or None, "slug": g.slug}, ensure_ascii=False)
     elif data.location is not None:
         loc = data.location
         special, file_id = "location", None

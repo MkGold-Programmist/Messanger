@@ -172,7 +172,14 @@ def _gif_list(db: Session, user: User) -> list[dict]:
 @router.get("/gifs")
 def list_gifs(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     ws = get_workspace(db)
-    return {"items": _gif_list(db, user), "search_enabled": bool(ws.gif_search_enabled and ws.gif_key_enc)}
+    enabled = bool(ws.gif_search_enabled and ws.gif_key_enc)
+    provider = ws.gif_provider or "klipy"
+    out = {"items": _gif_list(db, user), "search_enabled": enabled, "provider": provider, "provider_title": gifs.provider_title(provider)}
+    if enabled and provider == "klipy":
+        # Klipy требует, чтобы поиск шёл из приложения пользователя: отдаём клиентский ключ
+        # и обезличенный идентификатор (имя и почта сотрудника в Klipy не попадают).
+        out["klipy"] = {"key": decrypt_text(ws.gif_key_enc) or "", "customer_id": gifs.anon_id(user.id, settings.secret_key)}
+    return out
 
 
 @router.post("/gifs", status_code=201)
@@ -215,11 +222,12 @@ def search_gifs(
 ):
     """Поиск в каталоге (Klipy или GIPHY). Запрос идёт с сервера: каталог не видит адреса и данные сотрудников."""
     provider, key = _gif_settings(db)
+    if provider == "klipy":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Поиск Klipy выполняется в приложении — обновите страницу")
     try:
         data = gifs.search(provider, key, q, pos, gifs.anon_id(user.id, settings.secret_key))
     except outbound.OutboundError as exc:
-        hint = " — проверьте ключ в «Защите»" if "401" in str(exc) or "403" in str(exc) else ""
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Каталог GIF недоступен: {exc}{hint}") from exc
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Каталог GIF: {exc}") from exc
     return {**data, "provider": gifs.provider_title(provider)}
 
 

@@ -3,6 +3,7 @@ import { absoluteUrl, api } from '../../lib/api'
 import { uploadFile } from '../../lib/files'
 import { BASTION_STICKERS, loadStickers, recentStickers } from '../../lib/stickers'
 import { loadGifs, setGifs } from '../../lib/extras'
+import { klipySearch, klipyShare } from '../../lib/klipy'
 import { Spinner } from '../ui/kit'
 import Icon from '../ui/Icon'
 import { BastionSticker, StickerView } from './Sticker'
@@ -117,30 +118,40 @@ const GifTab = ({ onGif, onError }) => {
   const [results, setResults] = useState(null)
   const [provider, setProvider] = useState('')
   const [busy, setBusy] = useState(false)
+  const [searching, setSearching] = useState(false)
+  const [searchError, setSearchError] = useState('')
   const fileRef = useRef(null)
+  const klipy = data?.search_enabled && data?.provider === 'klipy' && data?.klipy?.key ? data.klipy : null
 
   useEffect(() => {
-    loadGifs().then(setData).catch(() => setData({ items: [], search_enabled: false }))
+    loadGifs(true).then(setData).catch(() => setData({ items: [], search_enabled: false }))
   }, [])
 
+  // Klipy: поиск и «популярное» прямо из браузера; GIPHY — через наш сервер.
   useEffect(() => {
-    if (!data?.search_enabled || !q.trim()) return
-    let alive = true
-    const t = setTimeout(() => {
-      api
-        .get('/api/gifs/search', { q: q.trim() })
-        .then((r) => {
-          if (!alive) return
-          setResults(r.items)
-          setProvider(r.provider || '')
-        })
-        .catch((e) => alive && onError(e.message))
-    }, 350)
+    if (!data?.search_enabled) return
+    const term = q.trim()
+    if (!klipy && !term) return
+    const ctrl = new AbortController()
+    const t = setTimeout(async () => {
+      setSearching(true)
+      try {
+        const r = klipy ? await klipySearch(klipy, term, 1, ctrl.signal) : await api.get('/api/gifs/search', { q: term })
+        if (ctrl.signal.aborted) return
+        setResults(r.items)
+        setProvider(klipy ? 'KLIPY' : r.provider || '')
+        setSearchError('')
+      } catch (e) {
+        if (e.name !== 'AbortError' && !ctrl.signal.aborted) setSearchError(e.message)
+      } finally {
+        if (!ctrl.signal.aborted) setSearching(false)
+      }
+    }, term ? 350 : 0)
     return () => {
-      alive = false
+      ctrl.abort()
       clearTimeout(t)
     }
-  }, [q, data?.search_enabled, onError])
+  }, [q, data?.search_enabled, klipy])
 
   const update = (items) => {
     setData((d) => ({ ...d, items }))
@@ -169,6 +180,11 @@ const GifTab = ({ onGif, onError }) => {
     }
   }
   const pickExternal = async (item) => {
+    if (klipy) {
+      onGif({ klipy: { url: item.url, preview: item.preview, w: item.w, h: item.h, title: item.title || null, slug: item.slug } })
+      klipyShare(klipy, item.slug)
+      return
+    }
     setBusy(true)
     try {
       const r = await api.post('/api/gifs/import', { url: item.url })
@@ -180,6 +196,7 @@ const GifTab = ({ onGif, onError }) => {
       setBusy(false)
     }
   }
+  const showResults = results && (klipy || q.trim())
 
   return (
     <div className="max-h-72 overflow-y-auto px-2 pb-2">
@@ -187,7 +204,8 @@ const GifTab = ({ onGif, onError }) => {
         {data?.search_enabled ? (
           <label className="flex-1 flex items-center gap-2 h-9 px-3 rounded-xl bg-hover">
             <Icon name="search" className="w-4 h-4 text-faint" />
-            <input value={q} onChange={(e) => { setQ(e.target.value); if (!e.target.value.trim()) setResults(null) }} placeholder="Поиск GIF" className="flex-1 bg-transparent outline-none text-[14px]" aria-label="Поиск GIF" />
+            <input value={q} onChange={(e) => { setQ(e.target.value); if (!klipy && !e.target.value.trim()) setResults(null) }} placeholder={klipy ? 'Search KLIPY' : 'Поиск GIF'} className="flex-1 min-w-0 bg-transparent outline-none text-[16px] sm:text-[14px]" aria-label="Поиск GIF" />
+            {searching && <Spinner className="w-4 h-4 shrink-0" />}
           </label>
         ) : (
           <p className="flex-1 self-center text-[12px] text-faint px-1">Ваша коллекция: загружайте свои GIF или сохраняйте из чатов</p>
@@ -197,14 +215,21 @@ const GifTab = ({ onGif, onError }) => {
         </button>
         <input ref={fileRef} type="file" accept="image/gif,video/mp4,video/webm,image/webp" hidden onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} />
       </div>
+      {searchError && (
+        <p role="alert" className="mb-1.5 px-3 py-2 rounded-xl bg-danger/10 text-danger text-[12.5px] font-semibold">{searchError}</p>
+      )}
       {!data ? (
         <div className="py-4 grid place-items-center"><Spinner className="w-5 h-5" /></div>
-      ) : results ? (
+      ) : showResults ? (
         <>
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-1">
-            {results.map((r) => <GifTile key={r.id} src={r.preview} label={r.title || 'GIF'} onClick={() => pickExternal(r)} />)}
-          </div>
-          {provider && <p className="text-[10.5px] text-faint text-right mt-1">Поиск через {provider}</p>}
+          {results.length ? (
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-1">
+              {results.map((r) => <GifTile key={r.id} src={r.preview} label={r.title || 'GIF'} onClick={() => pickExternal(r)} />)}
+            </div>
+          ) : (
+            <p className="py-6 text-center text-[13px] text-muted">Ничего не нашлось</p>
+          )}
+          {provider && <p className="text-[10.5px] text-faint text-right mt-1">{provider === 'KLIPY' ? 'Powered by KLIPY' : `Поиск через ${provider}`}</p>}
         </>
       ) : data.items.length ? (
         <div className="grid grid-cols-3 sm:grid-cols-4 gap-1">

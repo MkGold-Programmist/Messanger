@@ -3,6 +3,7 @@ import { deadlineLabel, deadlinePresets, fileSize, schedulePresets } from '../..
 import { Avatar, IconButton } from '../ui/kit'
 import { useApp } from '../../context/AppContext'
 import { DLP_LABELS, scanSensitive } from '../../lib/dlp'
+import { shortPreview } from '../../lib/rich'
 import Icon from '../ui/Icon'
 import MediaPanel from './MediaPanel'
 import { ContactPicker, LocationPicker, RoundRecorder } from './RichMedia'
@@ -658,7 +659,7 @@ const Composer = ({
                 <p className="text-[13px] font-bold text-accent-ink truncate">
                   {editing ? 'Редактирование' : banner._fromChat ? `Лично · ${banner.sender?.display_name || ''} в «${banner._fromChat}»` : `${banner._quote ? 'Цитата' : 'Ответ'} ${banner.sender?.display_name || ''}`}
                 </p>
-                <p className="text-[13px] text-muted truncate">{banner._quote ? `«${banner._quote}»` : banner.kind === 'sticker' ? 'Стикер' : banner.text || banner.file?.name || 'Вложение'}</p>
+                <p className="text-[13px] text-muted truncate">{banner._quote ? `«${banner._quote}»` : shortPreview(banner)}</p>
               </div>
               <IconButton icon="x" label="Отменить" onClick={() => { onCancel(); if (editing) setText('') }} className="w-8 h-8" size="w-4 h-4" />
             </div>

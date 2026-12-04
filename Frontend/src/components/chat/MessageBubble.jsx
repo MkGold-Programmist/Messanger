@@ -11,6 +11,7 @@ import { VideoPlayer, VoicePlayer } from './MediaPlayer'
 import { StickerView } from './Sticker'
 import { ContactCard, LocationCard, RoundVideo } from './RichMedia'
 import { getQuickReaction, jumboCount, parseLocation } from '../../lib/rich'
+import { parseGif } from '../../lib/klipy'
 
 const Countdown = ({ expiresAt }) => {
   const [left, setLeft] = useState(() => Math.max(0, Math.round((new Date(expiresAt) - Date.now()) / 1000)))
@@ -152,6 +153,22 @@ const ReplyBlock = ({ reply, mine, onJump, onOpenForeign, compact = false }) => 
 }
 
 // Стикер — без «пузыря», как в Telegram: картинка и время в полупрозрачной плашке.
+const KlipyGif = ({ gif }) => {
+  const w = Math.min(260, gif.w || 260)
+  return (
+    <img
+      src={gif.url}
+      alt={gif.title || 'GIF'}
+      title={gif.title || 'GIF'}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      draggable={false}
+      className="block rounded-2xl bg-hover object-cover max-w-full"
+      style={{ width: w, aspectRatio: `${gif.w || 1} / ${gif.h || 1}`, maxHeight: 320 }}
+    />
+  )
+}
+
 const BareBody = ({ msg, mine, isGroup, showAuthor, nameColor, meta, onJump, onOpenForeign, children }) => (
   <>
     {showAuthor && isGroup && !mine && msg.sender && (
@@ -252,7 +269,8 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
   const isRound = msg.kind === 'round' && !!msg.file && !msg.deleted && !msg.pending
   const jumbo =
     msg.kind === 'text' && !msg.deleted && !msg.file && !msg.poll && !msg.request && !msg.is_confidential && !msg.bot_name && !translation ? jumboCount(msg.text) : 0
-  const isSticker = isStickerMsg || isRound || jumbo > 0
+  const gif = msg.kind === 'gif' && !msg.deleted ? parseGif(msg.text) : null
+  const isSticker = isStickerMsg || isRound || jumbo > 0 || !!gif
   const location = msg.kind === 'location' && !msg.deleted ? parseLocation(msg.text) : null
   const meta = (
     <span className={`float-right relative top-1.5 ml-2.5 -mr-0.5 inline-flex items-center gap-1 text-[11px] leading-none select-none ${mine ? 'text-bubble-out-fg/65' : 'text-muted'}`}>
@@ -337,7 +355,9 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
       >
         {isSticker ? (
           <BareBody msg={msg} mine={mine} isGroup={isGroup && !isChannel} showAuthor={showAuthor} nameColor={nameColor} meta={meta} onJump={onJump} onOpenForeign={onOpenForeign}>
-            {isRound ? (
+            {gif ? (
+              <KlipyGif gif={gif} />
+            ) : isRound ? (
               <RoundVideo file={msg.file} />
             ) : jumbo ? (
               <span className={`block leading-none py-1 select-text ${jumbo === 1 ? 'text-[64px] animate-pop' : jumbo === 2 ? 'text-[52px]' : 'text-[44px]'}`} role="img" aria-label={msg.text}>{msg.text}</span>

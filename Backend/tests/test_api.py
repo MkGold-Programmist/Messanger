@@ -1162,10 +1162,32 @@ def test_gif_providers(monkeypatch):
     r = client.patch("/api/admin/workspace", json={"gif_search_enabled": True, "gif_key": "secret-gif-key", "gif_provider": "giphy"}, headers=auth("alice"))
     assert r.status_code == 200 and r.json()["gif_provider"] == "giphy"
     seen = {}
-    monkeypatch.setattr(outbound, "get_json", lambda url, **kw: seen.setdefault("url", url) and giphy)
+    import json as _json
+    monkeypatch.setattr(outbound, "request", lambda url, **kw: (seen.setdefault("url", url) and 200, _json.dumps(giphy).encode(), {}))
     res = client.get("/api/gifs/search?q=dog", headers=auth("bob")).json()
     assert res["provider"] == "GIPHY" and res["items"][0]["id"] == "ab"
     assert "api_key=secret-gif-key" in seen["url"] and "bob" not in seen["url"].lower()
     assert client.post("/api/gifs/import", json={"url": "https://evil.com/a.gif"}, headers=auth("bob")).status_code == 400
     assert client.patch("/api/admin/workspace", json={"gif_provider": "tenor"}, headers=auth("alice")).status_code == 422
+    # Понятная ошибка каталога вместо «Сервис ответил 404»
+    monkeypatch.setattr(outbound, "request", lambda url, **kw: (404, b'{"result":false,"errors":{"message":["The provided API key is invalid."]}}', {}))
+    err = client.get("/api/gifs/search?q=dog", headers=auth("bob")).json()["detail"]
+    assert "API key is invalid" in err and "Защите" in err
+
+    # Klipy: по правилам каталога поиск идёт из браузера, GIF отправляется ссылкой на их CDN
+    client.patch("/api/admin/workspace", json={"gif_provider": "klipy", "gif_key": "klipy-client-key"}, headers=auth("alice"))
+    g = client.get("/api/gifs", headers=auth("bob")).json()
+    assert g["provider"] == "klipy" and g["klipy"]["key"] == "klipy-client-key" and len(g["klipy"]["customer_id"]) == 24
+    assert client.get("/api/gifs/search?q=dog", headers=auth("bob")).status_code == 400
+    gid = STATE["menu_group"]
+    _cool_down()
+    ok = _send("bob", gid, gif={"url": "https://static.klipy.com/ii/abc/1.gif", "preview": "https://static2.klipy.com/ii/abc/s.gif", "w": 220, "h": 160, "title": "cat", "slug": "cat-1"})
+    assert ok.status_code == 201, ok.text
+    assert ok.json()["kind"] == "gif" and '"slug": "cat-1"' in ok.json()["text"]
+    for bad in ("http://static.klipy.com/a.gif", "https://evil.com/a.gif", "https://static.klipy.com.evil.com/a.gif", "https://x@static.klipy.com/a.gif"):
+        assert _send("bob", gid, gif={"url": bad}).status_code == 400, bad
+    chats = {c["id"]: c for c in client.get("/api/chats", headers=auth("alice")).json()}
+    assert chats[gid]["last_message"]["text"] == "GIF"
     client.patch("/api/admin/workspace", json={"gif_search_enabled": False}, headers=auth("alice"))
+    assert "klipy" not in client.get("/api/gifs", headers=auth("bob")).json()
+    assert _send("bob", gid, gif={"url": "https://static.klipy.com/ii/abc/1.gif"}).status_code == 403
