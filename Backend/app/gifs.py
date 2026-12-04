@@ -124,8 +124,47 @@ def build_url(provider: str, key: str, q: str, cursor: str | None, customer: str
     return f"https://api.klipy.com/api/v1/{safe_key}/gifs/{'search' if q else 'trending'}?{urllib.parse.urlencode(params)}", page
 
 
+KLIPY_MEDIA = ("static.klipy.com", "static1.klipy.com", "static2.klipy.com")
+
+
+def klipy_media(url: str | None) -> bool:
+    """Ссылка на файл в CDN Klipy (только https и только их домены)."""
+    if not url:
+        return False
+    parts = urllib.parse.urlsplit(url)
+    return parts.scheme == "https" and (parts.hostname or "").lower() in KLIPY_MEDIA and not parts.username and not parts.port
+
+
+def error_text(code: int, body: bytes) -> str:
+    """Понятная причина ошибки каталога: Klipy и GIPHY пишут её в JSON."""
+    import json
+
+    try:
+        data = json.loads(body or b"{}")
+    except ValueError:
+        data = {}
+    msg = None
+    if isinstance(data, dict):
+        errs = data.get("errors")
+        if isinstance(errs, dict):
+            m = errs.get("message")
+            msg = m[0] if isinstance(m, list) and m else m
+        msg = msg or (data.get("meta") or {}).get("msg") or data.get("message")
+    hint = " Проверьте ключ в «Защите»." if code in (401, 403) or (msg and "key" in str(msg).lower()) else ""
+    return f"{msg or f'ошибка {code}'}.{hint}".replace("..", ".")
+
+
 def search(provider: str, key: str, q: str, cursor: str | None, customer: str) -> dict:
+    """Поиск через сервер — только для GIPHY. Klipy по своим правилам ищет прямо из браузера."""
     provider = provider if provider in PROVIDERS else "klipy"
     url, page = build_url(provider, key, q, cursor, customer)
-    data = outbound.get_json(url, timeout=8)
+    code, body, _ = outbound.request(url, timeout=8)
+    if code >= 400:
+        raise outbound.OutboundError(error_text(code, body))
+    import json
+
+    try:
+        data = json.loads(body or b"{}")
+    except ValueError as exc:
+        raise outbound.OutboundError("Некорректный ответ каталога") from exc
     return parse(provider, data, page)

@@ -227,8 +227,18 @@ class MessageIn(BaseModel):
     quote: str | None = Field(default=None, max_length=600)  # фрагмент исходного сообщения
     sticker: str | None = Field(default=None, max_length=64, pattern=r"^(bastion/[a-z0-9_-]{1,40}|pack/\d{1,10})$")
     media: str | None = Field(default=None, pattern="^round$")  # «кружок» — видеосообщение
+    gif: "GifLinkIn | None" = None  # GIF из каталога Klipy — по ссылке на их CDN
     location: "LocationIn | None" = None
     contact_user_id: str | None = Field(default=None, max_length=36)
+
+
+class GifLinkIn(BaseModel):
+    url: str = Field(max_length=500)
+    preview: str | None = Field(default=None, max_length=500)
+    w: int = Field(default=1, ge=1, le=4000)
+    h: int = Field(default=1, ge=1, le=4000)
+    title: str | None = Field(default=None, max_length=120)
+    slug: str | None = Field(default=None, max_length=120)
 
 
 class LocationIn(BaseModel):

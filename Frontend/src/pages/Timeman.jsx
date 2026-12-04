@@ -108,7 +108,7 @@ const MyDay = () => {
             <div className="py-10 grid place-items-center"><Spinner /></div>
           ) : (
             <>
-              <div className="grid grid-cols-3 gap-3 mb-3">
+              <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-3">
                 <Stat label="Отработано" value={duration(report.total_seconds)} />
                 <Stat label="Рабочих дней" value={report.days_worked} />
                 <Stat label="В среднем за день" value={avg ? duration(avg) : '—'} tone={report.days_worked >= 3 && avg < 6 * 3600 ? 'bad' : undefined} />

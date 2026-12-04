@@ -20,7 +20,7 @@ import { getCachedChat, rememberChat } from '../../lib/chatCache'
 import { stickerFromCache } from '../../lib/stickers'
 import { AI_LANGS, setGifs } from '../../lib/extras'
 import { startCall } from '../../lib/calls'
-import { parseLocation } from '../../lib/rich'
+import { parseLocation, shortPreview } from '../../lib/rich'
 import { AiModal, HistoryModal, LangPicker, QuoteModal } from './MessageTools'
 
 const SECRET_HINT = {
@@ -41,7 +41,7 @@ const mergeMessages = (list, incoming) => {
 const replyPreview = (r) => ({
   id: r.id,
   sender_name: r.sender?.display_name,
-  text: r.kind === 'sticker' ? 'Стикер' : r.text || r.file?.name,
+  text: shortPreview(r),
   quote: r._quote || null,
   ...(r._fromChat ? { chat_id: r.chat_id, chat_title: r._fromChat } : {}),
 })
@@ -54,7 +54,7 @@ const TypingDots = () => (
   </span>
 )
 
-const QUICK_PREVIEW = { sticker: 'Стикер', location: '📍 Геопозиция' }
+const QUICK_PREVIEW = { sticker: 'Стикер', location: '📍 Геопозиция', gif: 'GIF' }
 
 const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const { user, workspace, toast } = useApp()
@@ -566,7 +566,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     }
   }
   const sendSticker = (ref) => sendQuick({ sticker: ref }, { kind: 'sticker', sticker: ref, file: stickerFromCache(ref)?.file || null })
-  const sendGif = (file) => sendQuick({ file_id: file.id }, { file })
+  const sendGif = (g) => (g?.klipy ? sendQuick({ gif: g.klipy }, { kind: 'gif', text: JSON.stringify(g.klipy) }) : sendQuick({ file_id: g.id }, { file: g }))
   const sendLocation = (loc) => sendQuick({ location: loc }, { kind: 'location', text: JSON.stringify(loc) })
   const sendContact = (person) => sendQuick({ contact_user_id: person.id }, { kind: 'contact', contact: person })
 
@@ -816,7 +816,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     const isModerator = !isGroup || ['owner', 'admin'].includes(chat?.my_role)
     const open = !msg.is_confidential && !isSecret
     const canRead = !(msg.is_confidential && !mine)
-    const special = ['round', 'location', 'contact'].includes(msg.kind)
+    const special = ['round', 'location', 'contact', 'gif'].includes(msg.kind)
     const plainText = special ? null : msg.text
     const list = []
     if (chat?.can_post) list.push({ label: 'Ответить', icon: 'reply', run: () => { setEditing(null); setReplyTo(msg) } })

@@ -66,7 +66,7 @@ export const CongratsModal = ({ celebration, onClose, onDone }) => {
           <p className="text-[13px] text-muted">{celebrationEmoji(c)} {celebrationTitle(c)}</p>
         </div>
       </div>
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} maxLength={2000} className="w-full rounded-xl bg-hover px-3 py-2 text-[14px] outline-none resize-none" aria-label="Текст поздравления" />
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} maxLength={2000} className="w-full rounded-xl bg-hover px-3 py-2 text-[14px] outline-none focus:ring-2 focus:ring-accent/30 resize-none" aria-label="Текст поздравления" />
       <p className="text-[12px] text-faint mt-1">В ленте поздравление увидит вся команда и сможет присоединиться.</p>
     </Modal>
   )

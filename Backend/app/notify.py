@@ -90,7 +90,7 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
         body = f"📊 Опрос: {text}"
     elif msg.kind == "sticker":
         body = "Стикер"
-    elif msg.kind in ("round", "location", "contact"):
+    elif msg.kind in ("round", "location", "contact", "gif"):
         body = preview_text(msg)
     elif msg.file_id and not text:
         body = "🎤 Голосовое сообщение" if msg.file and msg.file.mime.startswith("audio/") else f"📎 {msg.file.name if msg.file else 'Файл'}"

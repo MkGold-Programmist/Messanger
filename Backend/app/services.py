@@ -303,6 +303,8 @@ def special_preview(kind: str, text: str | None) -> str | None:
         return f"📍 {title}" if title else "📍 Геопозиция"
     if kind == "contact":
         return "👤 Контакт"
+    if kind == "gif":
+        return "GIF"
     return None
 
 

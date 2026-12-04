@@ -218,7 +218,7 @@ export const ChatsProvider = ({ children }) => {
             setBanner(null)
             navigate(`/c/${banner.chatId}`)
           }}
-          className="fixed z-[95] top-3 right-3 left-3 sm:left-auto sm:w-[360px] flex items-center gap-3 p-3 rounded-2xl bg-panel border border-line shadow-[var(--shadow)] text-left animate-pop cursor-pointer safe-top"
+          className="fixed z-[95] top-[calc(0.75rem+env(safe-area-inset-top,0px))] right-3 left-3 sm:left-auto sm:w-[360px] flex items-center gap-3 p-3 rounded-2xl bg-panel border border-line shadow-[var(--shadow)] text-left animate-pop cursor-pointer"
         >
           <Avatar src={absoluteUrl(banner.avatar)} name={banner.title} id={banner.avatarId} size={42} />
           <span className="flex-1 min-w-0">

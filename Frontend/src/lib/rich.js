@@ -90,3 +90,14 @@ export const pickVideoMime = () => {
   if (typeof MediaRecorder === 'undefined') return ''
   return ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4;codecs=avc1,mp4a', 'video/mp4'].find((m) => MediaRecorder.isTypeSupported(m)) || ''
 }
+
+// Короткая подпись сообщения для ответа и цитаты (вместо служебного JSON).
+export const shortPreview = (m) => {
+  if (!m) return ''
+  if (m.kind === 'sticker') return 'Стикер'
+  if (m.kind === 'gif') return 'GIF'
+  if (m.kind === 'round') return '⭕ Видеосообщение'
+  if (m.kind === 'location') return '📍 Геопозиция'
+  if (m.kind === 'contact') return `👤 ${m.contact?.display_name || 'Контакт'}`
+  return m.text || m.file?.name || 'Вложение'
+}
