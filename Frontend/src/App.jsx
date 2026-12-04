@@ -11,6 +11,10 @@ import RouteError from './components/layout/RouteError'
 const Settings = lazy(() => import('./pages/Settings'))
 const People = lazy(() => import('./pages/People'))
 const Admin = lazy(() => import('./pages/Admin'))
+const Tasks = lazy(() => import('./pages/Tasks'))
+const Crm = lazy(() => import('./pages/Crm'))
+const Calendar = lazy(() => import('./pages/Calendar'))
+const Timeman = lazy(() => import('./pages/Timeman'))
 
 const Page = ({ children }) => (
   <Suspense fallback={<div className="flex-1 grid place-items-center"><Spinner /></div>}>{children}</Suspense>
@@ -49,6 +53,10 @@ const router = createBrowserRouter([
         children: [
           { index: true, element: <Home /> },
           { path: 'c/:chatId', element: <Home /> },
+          { path: 'tasks/:taskId?', element: <Page><Tasks /></Page> },
+          { path: 'crm/:dealId?', element: <Page><Crm /></Page> },
+          { path: 'calendar', element: <Page><Calendar /></Page> },
+          { path: 'timeman', element: <Page><Timeman /></Page> },
           { path: 'people', element: <Page><People /></Page> },
           { path: 'settings', element: <Page><Settings /></Page> },
           { path: 'admin', element: <AdminOnly><Page><Admin /></Page></AdminOnly> },

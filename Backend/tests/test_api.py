@@ -683,6 +683,162 @@ def test_logout_all():
     new = client.post("/api/auth/logout-all", headers=old).json()["access_token"]
     assert client.get("/api/auth/me", headers=old).status_code == 401
     assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {new}"}).status_code == 200
+    STATE["alice"]["token"] = new
+
+
+# ---------- рабочие модули (задачи, CRM, календарь, учёт времени) ----------
+
+
+def _relogin(name: str) -> None:
+    """Предыдущие тесты блокируют bob и сбрасывают сессии; возвращаем всех в строй."""
+    client.patch(f"/api/admin/users/{STATE[name]['id']}", json={"is_active": True}, headers=auth("alice"))
+    r = client.post("/api/auth/login", json={"login": name, "password": "supersecret1"})
+    assert r.status_code == 200, r.text
+    STATE[name]["token"] = r.json()["access_token"]
+
+
+def test_tasks_lifecycle():
+    _relogin("bob")
+    bob, carol = STATE["bob"]["id"], STATE["carol"]["id"]
+    deadline = (utcnow() - timedelta(hours=1)).isoformat()
+    t = client.post(
+        "/api/tasks",
+        json={"title": "Подготовить договор", "responsible_id": bob, "auditor_ids": [carol], "deadline": deadline, "require_review": True, "checklist": ["Шаблон", "Реквизиты"]},
+        headers=auth("alice"),
+    )
+    assert t.status_code == 201, t.text
+    task = t.json()
+    tid = task["id"]
+    assert task["checklist_total"] == 2 and task["status"] == "new" and task["overdue"] is True
+    # Наблюдатель видит, посторонний — нет; счётчик у исполнителя.
+    assert client.get(f"/api/tasks/{tid}", headers=auth("carol")).status_code == 200
+    counters = client.get("/api/work/counters", headers=auth("bob")).json()["tasks"]
+    assert counters["new"] == 1 and counters["overdue"] == 1
+    assert client.get("/api/tasks?scope=doing", headers=auth("bob")).json()[0]["is_new"] is True
+    client.get(f"/api/tasks/{tid}", headers=auth("bob"))
+    assert client.get("/api/work/counters", headers=auth("bob")).json()["tasks"]["new"] == 0
+    # Наблюдатель не может менять срок; исполнитель не может сменить ответственного.
+    assert client.patch(f"/api/tasks/{tid}", json={"clear_deadline": True}, headers=auth("carol")).status_code == 403
+    assert client.patch(f"/api/tasks/{tid}", json={"responsible_id": carol}, headers=auth("bob")).status_code == 403
+    assert client.post(f"/api/tasks/{tid}/status", json={"action": "approve"}, headers=auth("bob")).status_code == 409
+    started = client.post(f"/api/tasks/{tid}/timer", json={"action": "start"}, headers=auth("bob")).json()
+    assert started["status"] == "in_progress" and started["timer_mine"] is True
+    first = started["checklist"][0]["id"]
+    assert client.patch(f"/api/tasks/{tid}/checklist/{first}", json={"done": True}, headers=auth("bob")).json()["checklist_done"] == 1
+    client.post(f"/api/tasks/{tid}/comments", json={"text": "Шаблон взял у юристов"}, headers=auth("bob"))
+    done = client.post(f"/api/tasks/{tid}/status", json={"action": "complete"}, headers=auth("bob")).json()
+    assert done["status"] == "review" and done["timer_running"] is False  # контроль результата
+    assert client.get("/api/work/counters", headers=auth("alice")).json()["tasks"]["review"] == 1
+    back = client.post(f"/api/tasks/{tid}/status", json={"action": "return", "comment": "Нет реквизитов"}, headers=auth("alice")).json()
+    assert back["status"] == "in_progress" and any("доработку" in f["text"] for f in back["feed"])
+    client.post(f"/api/tasks/{tid}/status", json={"action": "complete"}, headers=auth("bob"))
+    final = client.post(f"/api/tasks/{tid}/status", json={"action": "approve"}, headers=auth("alice")).json()
+    assert final["status"] == "done" and final["comments_count"] == 1 and final["closed_at"]
+    # Задача из сообщения: описание берётся из текста, ссылка ведёт обратно.
+    m = client.post(f"/api/chats/{STATE['direct']}/messages", json={"text": "Нужно продлить лицензию до пятницы"}, headers=auth("bob")).json()
+    t2 = client.post("/api/tasks", json={"title": "Продлить лицензию", "responsible_id": bob, "source_message_id": m["id"]}, headers=auth("alice")).json()
+    assert t2["description"] == "Нужно продлить лицензию до пятницы" and t2["source"]["message_id"] == m["id"]
+    assert client.post("/api/tasks", json={"title": "x", "responsible_id": bob, "source_message_id": m["id"]}, headers=auth("carol")).status_code == 404
+    # Тексты задач в базе зашифрованы.
+    from app.models_work import Task as T
+    with SessionLocal() as db:
+        raw = db.get(T, tid).title_enc
+    assert "договор" not in raw
+    assert client.delete(f"/api/tasks/{tid}", headers=auth("bob")).status_code == 403
+    assert client.delete(f"/api/tasks/{tid}", headers=auth("alice")).status_code == 204
+
+
+def test_crm_pipeline():
+    d = client.post(
+        "/api/crm/deals",
+        json={"title": "Поставка серверов", "amount": 1250000.5, "responsible_id": STATE["bob"]["id"], "contact": {"name": "Ирина Котова", "company": "ООО Альфа", "phone": "+7 900 000-00-00"}},
+        headers=auth("alice"),
+    )
+    assert d.status_code == 201, d.text
+    deal = d.json()
+    assert deal["amount"] == 1250000.5 and deal["contact"]["company"] == "ООО Альфа" and deal["stage"] == "new"
+    did = deal["id"]
+    assert client.patch(f"/api/crm/deals/{did}", json={"stage": "invoice"}, headers=auth("carol")).status_code == 403
+    moved = client.patch(f"/api/crm/deals/{did}", json={"stage": "invoice"}, headers=auth("bob")).json()
+    assert moved["stage"] == "invoice" and any("Счёт выставлен" in a["text"] for a in moved["activities"])
+    assert client.patch(f"/api/crm/deals/{did}", json={"stage": "lost"}, headers=auth("bob")).status_code == 400
+    client.post(f"/api/crm/deals/{did}/activities", json={"kind": "call", "text": "Обсудили сроки"}, headers=auth("bob"))
+    task = client.post("/api/tasks", json={"title": "Выставить счёт", "responsible_id": STATE["bob"]["id"], "deal_id": did}, headers=auth("bob")).json()
+    assert task["deal_id"] == did
+    full = client.get(f"/api/crm/deals/{did}", headers=auth("carol")).json()
+    assert full["tasks_open"] == 1 and [a["kind"] for a in full["activities"]][:2] == ["task", "call"]
+    client.patch(f"/api/crm/deals/{did}", json={"stage": "won"}, headers=auth("bob"))
+    client.post("/api/crm/deals", json={"title": "Лицензии", "amount": 300000}, headers=auth("carol"))
+    stats = client.get("/api/crm/stats", headers=auth("alice")).json()
+    assert stats["won_count"] == 1 and stats["won_sum"] == 1250000.5 and stats["conversion"] == 100
+    assert stats["open_count"] == 1 and stats["managers"][0]["user"]["username"] == "bob"
+    contacts = client.get("/api/crm/contacts?q=альфа", headers=auth("carol")).json()
+    assert len(contacts) == 1 and contacts[0]["deals_count"] == 1
+    assert len(client.get("/api/crm/deals?q=котова", headers=auth("alice")).json()) == 1
+
+
+def test_calendar_invites():
+    start = (utcnow() + timedelta(minutes=30)).replace(microsecond=0)
+    e = client.post(
+        "/api/calendar/events",
+        json={"title": "Планёрка", "starts_at": start.isoformat(), "ends_at": (start + timedelta(hours=1)).isoformat(), "attendee_ids": [STATE["bob"]["id"]]},
+        headers=auth("alice"),
+    )
+    assert e.status_code == 201, e.text
+    ev = e.json()
+    assert ev["my_status"] == "organizer" and ev["attendees"][0]["status"] == "pending"
+    assert client.get("/api/work/counters", headers=auth("bob")).json()["calendar"]["invites"] == 1
+    assert client.get(f"/api/calendar/events/{ev['id']}", headers=auth("carol")).status_code == 404
+    r = client.post(f"/api/calendar/events/{ev['id']}/respond", json={"status": "accepted"}, headers=auth("bob")).json()
+    assert r["my_status"] == "accepted"
+    nxt = client.get("/api/work/counters", headers=auth("bob")).json()["calendar"]
+    assert nxt["invites"] == 0 and nxt["next"]["title"] == "Планёрка"
+    rng = {"start": (start - timedelta(days=1)).isoformat(), "end": (start + timedelta(days=1)).isoformat()}
+    assert [x["title"] for x in client.get("/api/calendar/events", params=rng, headers=auth("bob")).json()] == ["Планёрка"]
+    busy = client.get("/api/calendar/busy", params={**rng, "user_ids": STATE["bob"]["id"]}, headers=auth("carol")).json()
+    assert len(busy[STATE["bob"]["id"]]) == 1 and "title" not in busy[STATE["bob"]["id"]][0]
+    # Перенос сбрасывает ответы; конец раньше начала — ошибка.
+    moved = client.patch(f"/api/calendar/events/{ev['id']}", json={"starts_at": (start + timedelta(hours=2)).isoformat(), "ends_at": (start + timedelta(hours=3)).isoformat()}, headers=auth("alice")).json()
+    assert moved["attendees"][0]["status"] == "pending"
+    assert client.post("/api/calendar/events", json={"title": "x", "starts_at": start.isoformat(), "ends_at": start.isoformat()}, headers=auth("alice")).status_code == 400
+    assert client.post(f"/api/calendar/events/{ev['id']}/cancel", headers=auth("bob")).status_code == 403
+    assert client.post(f"/api/calendar/events/{ev['id']}/cancel", headers=auth("alice")).json()["cancelled"] is True
+    # Встреча для всей группы: приглашаются участники чата, в чате появляется запись.
+    gid = client.post("/api/chats/group", json={"title": "Проект Б", "member_ids": [STATE["bob"]["id"], STATE["carol"]["id"]]}, headers=auth("alice")).json()["id"]
+    g = client.post("/api/calendar/events", json={"title": "Старт проекта", "starts_at": start.isoformat(), "ends_at": (start + timedelta(hours=1)).isoformat(), "chat_id": gid}, headers=auth("alice")).json()
+    assert len(g["attendees"]) == 2
+    last = client.get(f"/api/chats/{gid}", headers=auth("bob")).json()["last_message"]["text"]
+    assert "Старт проекта" in last
+
+
+def test_timeman_and_absences():
+    assert client.get("/api/timeman/today", headers=auth("carol")).json()["status"] == "off"
+    assert client.post("/api/timeman/start", headers=auth("carol")).json()["status"] == "working"
+    assert client.post("/api/timeman/start", headers=auth("carol")).status_code == 409
+    assert client.post("/api/timeman/pause", headers=auth("carol")).json()["status"] == "paused"
+    assert client.post("/api/timeman/resume", headers=auth("carol")).json()["status"] == "working"
+    done = client.post("/api/timeman/finish", json={"report": "Закрыла 3 задачи"}, headers=auth("carol")).json()
+    assert done["status"] == "done" and done["report"] == "Закрыла 3 задачи"
+    again = client.post("/api/timeman/start", headers=auth("carol")).json()  # «продолжить день»
+    assert again["status"] == "working" and again["day"] == done["day"]
+    team = client.get("/api/timeman/team", headers=auth("alice")).json()
+    assert next(m for m in team["members"] if m["user"]["username"] == "carol")["status"] == "working"
+    assert client.get(f"/api/timeman/report?user_id={STATE['carol']['id']}", headers=auth("bob")).status_code == 403
+    rep = client.get(f"/api/timeman/report?user_id={STATE['carol']['id']}", headers=auth("alice")).json()
+    assert rep["days_worked"] == 1 and len(rep["days"]) == 1
+
+    today = utcnow().date()
+    a = client.post("/api/absences", json={"kind": "vacation", "start_date": today.isoformat(), "end_date": (today + timedelta(days=13)).isoformat()}, headers=auth("bob"))
+    assert a.status_code == 201, a.text
+    assert client.post("/api/absences", json={"kind": "sick", "start_date": today.isoformat(), "end_date": today.isoformat()}, headers=auth("bob")).status_code == 409
+    assert client.post("/api/absences", json={"user_id": STATE["carol"]["id"], "kind": "trip", "start_date": today.isoformat(), "end_date": today.isoformat()}, headers=auth("bob")).status_code == 403
+    assert client.post("/api/absences", json={"kind": "trip", "start_date": today.isoformat(), "end_date": (today - timedelta(days=1)).isoformat()}, headers=auth("bob")).status_code == 422
+    month = today.strftime("%Y-%m")
+    rows = client.get(f"/api/absences?month={month}", headers=auth("carol")).json()
+    assert rows[0]["label"] == "Отпуск" and rows[0]["can_delete"] is False
+    team = client.get("/api/timeman/team", headers=auth("carol")).json()
+    assert next(m for m in team["members"] if m["user"]["username"] == "bob")["absence"]["kind"] == "vacation"
+    assert client.delete(f"/api/absences/{rows[0]['id']}", headers=auth("bob")).status_code == 204
 
 
 if __name__ == "__main__":

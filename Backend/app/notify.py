@@ -154,3 +154,12 @@ def deliver_decision(db_factory, message_id: int, actor_id: str, decision: str) 
         msg, actor = db.get(Message, message_id), db.get(User, actor_id)
         jobs = decision_jobs(db, msg, actor, decision) if msg and actor else []
     deliver(db_factory, jobs)
+
+
+def deliver_simple(db_factory, user_ids: list[str], data: dict) -> None:
+    """Уведомление нескольким сотрудникам (задачи, встречи, сделки)."""
+    if webpush.vapid_private_key() is None or not user_ids:
+        return
+    with db_factory() as db:
+        targets = _targets(db, list(dict.fromkeys(user_ids)))
+    deliver(db_factory, [(t, data) for subs in targets.values() for t in subs])
