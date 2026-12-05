@@ -252,7 +252,7 @@ def setup_2fa(user: User = Depends(get_current_user), db: Session = Depends(get_
     secret = totp.new_secret()
     user.totp_secret = encrypt_text(secret)
     db.commit()
-    return {"secret": secret, "uri": totp.otpauth_uri(secret, user.email, f"Bastion · {get_workspace(db).name}")}
+    return {"secret": secret, "uri": totp.otpauth_uri(secret, user.email, f"CompWork · {get_workspace(db).name}")}
 
 
 @router.post("/auth/2fa/enable")

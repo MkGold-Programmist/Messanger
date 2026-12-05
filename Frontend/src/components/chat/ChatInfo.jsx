@@ -247,6 +247,11 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
               <Toggle checked={details.only_admins_post} onChange={(v) => run(() => api.patch(`/api/chats/${chat.id}`, { only_admins_post: v }))} />
             </Row>
           )}
+          {chat.type === 'group' && isAdmin && (
+            <Row icon="hash" label={<><span className="block">Темы</span><span className="block text-xs text-muted">несколько обсуждений в одной группе, как разделы форума</span></>}>
+              <Toggle checked={!!details.topics_enabled} onChange={(v) => run(() => api.patch(`/api/chats/${chat.id}`, { topics_enabled: v }))} />
+            </Row>
+          )}
         </div>
 
         <div className="border-t border-line">

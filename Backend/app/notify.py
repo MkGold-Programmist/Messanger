@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from . import webpush
 from .models import ONE_TO_ONE, Chat, ChatMember, Message, PushSubscription, User, Workspace
-from .security import decrypt_text
-from .services import SPOILER_RE, availability, is_muted, preview_text
+from .security import decrypt_text, sign_reply_token
+from .services import SPOILER_RE, availability, is_muted, preview_text, quiet_now
 
 MENTION_RE = re.compile(r"@([a-zA-Z0-9_.]{3,32})")
 Job = tuple[webpush.Target, dict]
@@ -26,7 +26,7 @@ def _targets(db: Session, user_ids: list[str]) -> dict[str, list[webpush.Target]
 
 def _chat_title(chat: Chat, sender: User | None) -> str:
     if chat.type in ONE_TO_ONE:
-        return sender.display_name if sender else "Bastion"
+        return sender.display_name if sender else "CompWork"
     return chat.title or "Чат"
 
 
@@ -57,6 +57,8 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
         return [(t, data) for t in targets.get(msg.sender_id, [])]
 
     people = {u.id: u for u in db.execute(select(User).where(User.id.in_([m.user_id for m in members]))).scalars()}
+    ws = db.get(Workspace, 1)
+    quiet = quiet_now(ws)
     recipients = []
     for cm in members:
         if cm.user_id == msg.sender_id:
@@ -66,6 +68,10 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
         if person and availability(person)["away"] and not msg.urgent and not (
             usernames.get(cm.user_id, "").lower() in mentioned or msg.request_assignee_id == cm.user_id or msg.mention_all
         ):
+            continue
+        personal = usernames.get(cm.user_id, "").lower() in mentioned or msg.request_assignee_id == cm.user_id
+        # Тихие часы компании: ночью будим только срочным и личным обращением.
+        if quiet and not msg.urgent and not personal:
             continue
         addressed = bool(msg.mention_all) or (usernames.get(cm.user_id, "").lower() in mentioned) or (
             msg.request_kind == "task" and msg.request_assignee_id == cm.user_id
@@ -77,9 +83,8 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
     if not targets:
         return []
 
-    ws = db.get(Workspace, 1)
     previews = ws is None or ws.push_previews is not False
-    who = sender.display_name if sender else (msg.bot_name or "Bastion")
+    who = sender.display_name if sender else (msg.bot_name or "CompWork")
     if text.startswith("e2e:v1:"):
         body = "🔒 Новое секретное сообщение"
     elif msg.is_confidential:
@@ -115,6 +120,9 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
     for uid, subs in targets.items():
         mention = usernames.get(uid, "").lower() in mentioned
         data = {**payload, "title": f"{payload['title']} · упомянули вас" if mention else payload["title"]}
+        # Ответить можно прямо из уведомления (кроме секретных чатов и каналов).
+        if chat.type not in ("secret", "channel"):
+            data["reply"] = sign_reply_token(uid, chat.id, msg.id)
         jobs += [(t, data) for t in subs]
     return jobs
 

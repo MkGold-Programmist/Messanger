@@ -9,6 +9,7 @@ os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///
 os.environ["SECRET_KEY"] = "test-secret-key-for-pytest-only-0123456789"
 os.environ.pop("SETUP_CODE", None)
 os.environ["HOUSEKEEPING_SECONDS"] = "0"
+os.environ["LINK_PREVIEWS_FETCH"] = "0"  # предпросмотр ссылок не ходит в интернет; тест подменяет загрузку
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest  # noqa: E402
@@ -1191,3 +1192,117 @@ def test_gif_providers(monkeypatch):
     client.patch("/api/admin/workspace", json={"gif_search_enabled": False}, headers=auth("alice"))
     assert "klipy" not in client.get("/api/gifs", headers=auth("bob")).json()
     assert _send("bob", gid, gif={"url": "https://static.klipy.com/ii/abc/1.gif"}).status_code == 403
+
+
+def test_client_id_dedupe_and_topics():
+    gid = STATE["group"]
+    body = {"text": "повтор после обрыва", "client_id": "dev-abc12345"}
+    first = client.post(f"/api/chats/{gid}/messages", json=body, headers=auth("alice")).json()
+    again = client.post(f"/api/chats/{gid}/messages", json=body, headers=auth("alice")).json()
+    assert first["id"] == again["id"]
+    msgs = client.get(f"/api/chats/{gid}/messages", headers=auth("alice")).json()["messages"]
+    assert sum(1 for m in msgs if m["text"] == "повтор после обрыва") == 1
+
+    # Темы: выключены — API отказывает; включает только админ группы.
+    assert client.get(f"/api/chats/{gid}/topics", headers=auth("alice")).status_code == 400
+    assert client.patch(f"/api/chats/{gid}", json={"topics_enabled": True}, headers=auth("carol")).status_code in (403, 404)
+    chat = client.patch(f"/api/chats/{gid}", json={"topics_enabled": True}, headers=auth("alice")).json()
+    assert chat["topics_enabled"] is True
+    created = client.post(f"/api/chats/{gid}/topics", json={"title": "Релиз", "emoji": "🚀"}, headers=auth("bob"))
+    assert created.status_code == 201, created.text
+    tid = created.json()["id"]
+    m = client.post(f"/api/chats/{gid}/messages", json={"text": "в теме", "topic_id": tid}, headers=auth("alice")).json()
+    assert m["topic_id"] == tid
+    # Ответ без явной темы попадает в тему исходного сообщения.
+    r = client.post(f"/api/chats/{gid}/messages", json={"text": "ответ", "reply_to_id": m["id"]}, headers=auth("bob")).json()
+    assert r["topic_id"] == tid
+    only = client.get(f"/api/chats/{gid}/messages", params={"topic": tid}, headers=auth("alice")).json()["messages"]
+    assert [x["text"] for x in only] == ["в теме", "ответ"]
+    general = client.get(f"/api/chats/{gid}/messages", params={"topic": 0}, headers=auth("alice")).json()["messages"]
+    assert all(x["topic_id"] is None for x in general)
+    topics = client.get(f"/api/chats/{gid}/topics", headers=auth("alice")).json()["topics"]
+    assert topics[0]["general"] and topics[1]["title"] == "Релиз" and topics[1]["count"] == 2 and topics[1]["unread"] == 1
+
+    # Закрытая тема — пишут только админы; удаление переносит сообщения в «Общее».
+    client.patch(f"/api/chats/{gid}/topics/{tid}", json={"closed": True}, headers=auth("alice"))
+    assert client.post(f"/api/chats/{gid}/messages", json={"text": "x", "topic_id": tid}, headers=auth("carol")).status_code in (403, 404)
+    assert client.delete(f"/api/chats/{gid}/topics/{tid}", headers=auth("carol")).status_code in (403, 404)
+    client.delete(f"/api/chats/{gid}/topics/{tid}", headers=auth("alice"))
+    assert client.get(f"/api/chats/{gid}/messages", params={"topic": tid}, headers=auth("alice")).json()["messages"] == []
+    client.patch(f"/api/chats/{gid}", json={"topics_enabled": False}, headers=auth("alice"))
+
+
+def test_link_preview(monkeypatch):
+    from app import linkpreview
+
+    assert linkpreview.first_url("смотри https://example.com/page). и всё") == "https://example.com/page"
+    assert linkpreview.first_url("код `https://x.test` без ссылки") is None
+    html = '<html><head><meta property="og:title" content="Квартальный отчёт &amp; планы"><meta property="og:image" content="/img.png"><title>t</title></head><body>'
+    pages = {"https://example.com/r": (301, b"", {"Location": "/page"}), "https://example.com/page": (200, html.encode(), {"Content-Type": "text/html; charset=utf-8"}), "https://example.com/img.png": (200, b"\x89PNG....", {"Content-Type": "image/png"})}
+    monkeypatch.setattr(linkpreview.outbound, "request", lambda url, **kw: pages[url])
+    page = linkpreview.fetch_page("http://example.com/r")
+    assert page["url"] == "https://example.com/page" and page["title"] == "Квартальный отчёт & планы" and page["image"][0] == "image/png"
+
+    monkeypatch.setenv("LINK_PREVIEWS_FETCH", "1")
+    cid = STATE["direct"]
+    m = client.post(f"/api/chats/{cid}/messages", json={"text": "отчёт тут: https://example.com/r"}, headers=auth("alice")).json()
+    msgs = client.get(f"/api/chats/{cid}/messages", headers=auth("bob")).json()["messages"]
+    card = next(x for x in msgs if x["id"] == m["id"])["link_preview"]
+    assert card["title"] == "Квартальный отчёт & планы" and card["site"] == "example.com" and card["image"]
+    assert client.get(card["image"]).status_code == 200
+    # Конфиденциальное сообщение сервер не открывает.
+    c = client.post(f"/api/chats/{cid}/messages", json={"text": "https://example.com/r", "is_confidential": True}, headers=auth("alice")).json()
+    assert c["link_preview"] is None
+    # Внутренние адреса запрещены.
+    monkeypatch.undo()
+    import pytest as _p
+
+    with _p.raises(linkpreview.outbound.OutboundError):
+        linkpreview.fetch_page("https://127.0.0.1/x")
+
+
+def test_push_reply_and_quiet_hours(monkeypatch):
+    from datetime import datetime, timezone
+
+    from app import services, webpush
+    from app.security import sign_reply_token
+
+    private, _ = webpush.generate_vapid_keys()
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", private)
+    webpush.vapid_private_key.cache_clear()
+    sent = []
+    monkeypatch.setattr(webpush, "send_one", lambda target, data, ttl=86400: sent.append(data) or 201)
+    sub = {"endpoint": "https://push.example/bob-reply", "keys": {"p256dh": "B" * 87, "auth": "A" * 22}}
+    client.post("/api/push/subscribe", json=sub, headers=auth("bob"))
+    cid = STATE["direct"]
+    msg = client.post(f"/api/chats/{cid}/messages", json={"text": "успеешь до вечера?"}, headers=auth("alice")).json()
+    token = next(d for d in sent if d.get("message_id") == msg["id"])["reply"]
+
+    r = client.post("/api/push/reply", json={"token": token, "text": "да, успею"})
+    assert r.status_code == 201, r.text
+    msgs = client.get(f"/api/chats/{cid}/messages", headers=auth("alice")).json()["messages"]
+    assert msgs[-1]["text"] == "да, успею" and msgs[-1]["sender"]["id"] == STATE["bob"]["id"]
+    assert client.post("/api/push/read", json={"token": token}).status_code == 200
+    assert client.post("/api/push/reply", json={"token": token[:-3] + "xyz", "text": "взлом"}).status_code == 401
+    # Чужой чат по ключу не открыть: ключ подписан на конкретный чат.
+    assert client.post("/api/push/reply", json={"token": sign_reply_token(STATE["bob"]["id"], STATE["group"] + "x", 1), "text": "x"}).status_code == 404
+
+    # Тихие часы: ночью обычное сообщение без push, срочное — с push.
+    client.patch("/api/admin/workspace", json={"quiet_enabled": True, "quiet_start": "22:00", "quiet_end": "08:00", "quiet_tz": "UTC"}, headers=auth("alice"))
+    assert client.patch("/api/admin/workspace", json={"quiet_tz": "Mars/Base"}, headers=auth("alice")).status_code == 400
+    night = datetime(2026, 1, 5, 23, 30, tzinfo=timezone.utc)
+    from app.database import SessionLocal as _S
+    from app.models import Workspace as _W
+
+    with _S() as db:
+        assert services.quiet_now(db.get(_W, 1), night) is True
+        assert services.quiet_now(db.get(_W, 1), datetime(2026, 1, 5, 12, 0, tzinfo=timezone.utc)) is False
+    monkeypatch.setattr("app.notify.quiet_now", lambda ws: True)
+    sent.clear()
+    client.post(f"/api/chats/{cid}/messages", json={"text": "ночью"}, headers=auth("alice"))
+    assert not [d for d in sent if d.get("body") == "ночью"]
+    client.post(f"/api/chats/{cid}/messages", json={"text": "горит", "urgent": True}, headers=auth("alice"))
+    assert [d for d in sent if d.get("body") == "горит"]
+    client.patch("/api/admin/workspace", json={"quiet_enabled": False}, headers=auth("alice"))
+    client.post("/api/push/unsubscribe", json={"endpoint": sub["endpoint"]}, headers=auth("bob"))
+    webpush.vapid_private_key.cache_clear()

@@ -87,6 +87,14 @@ class Workspace(Base):
     gif_provider: Mapped[str | None] = mapped_column(String(16), nullable=True, default="klipy")
     # Расшифровка голосовых средствами браузера (может обращаться к облаку производителя браузера).
     transcribe_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    # Тихие часы компании: ночью push приходят только «Срочно» и упоминаниям.
+    quiet_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    quiet_start: Mapped[str | None] = mapped_column(String(5), nullable=True, default="22:00")
+    quiet_end: Mapped[str | None] = mapped_column(String(5), nullable=True, default="08:00")
+    quiet_weekends: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    quiet_tz: Mapped[str | None] = mapped_column(String(48), nullable=True, default="Europe/Moscow")
+    # Предпросмотр ссылок: сервер сам открывает ссылку из сообщения (заголовок и картинка).
+    link_previews: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=True)
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
 
 
@@ -164,6 +172,8 @@ class Chat(Base):
     e2e_peer_key: Mapped[str | None] = mapped_column(String(120), nullable=True)
     # Каждый новый сотрудник автоматически попадает в этот чат (например, «Новости компании»).
     auto_join: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    # Темы: в большой группе несколько обсуждений, как разделы форума.
+    topics_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
     last_activity_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow, index=True)
 
@@ -248,6 +258,13 @@ class Message(Base):
     quote_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Стикер: «bastion/<имя>» — встроенный набор, «pack/<id>» — корпоративный.
     sticker: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Ключ отправки с устройства: повтор после обрыва связи не создаёт дубль.
+    client_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # Тема группы (ChatTopic); пусто — «Общее».
+    topic_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Предпросмотр первой ссылки (зашифрованный JSON: адрес, заголовок, описание, картинка).
+    link_preview_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    preview_file_id: Mapped[str | None] = mapped_column(String(36), nullable=True)  # картинка карточки ссылки
     # Сообщение от бота или входящего вебхука: имя показывается вместо отправителя.
     bot_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
@@ -311,6 +328,20 @@ class MessageDecision(Base):
     decision: Mapped[str] = mapped_column(String(16))  # ack | approved | rejected
     comment: Mapped[str | None] = mapped_column(String(300), nullable=True)
     decided_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+
+
+class ChatTopic(Base):
+    """Тема в группе: отдельная ветка обсуждения со своей лентой."""
+
+    __tablename__ = "chat_topics"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    chat_id: Mapped[str] = mapped_column(ForeignKey("chats.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(60))
+    emoji: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    closed: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
 
 
 class Poll(Base):

@@ -1,14 +1,16 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import webpush
 from ..database import get_db
-from ..deps import get_current_user
-from ..models import PushSubscription, User
+from ..deps import get_current_user, get_membership
+from ..models import ChatMember, PushSubscription, User
+from ..schemas import MessageIn
+from ..security import verify_reply_token
 
 router = APIRouter(prefix="/api/push", tags=["push"])
 
@@ -64,6 +66,60 @@ def test_push(user: User = Depends(get_current_user), db: Session = Depends(get_
     subs = list(db.execute(select(PushSubscription).where(PushSubscription.user_id == user.id)).scalars())
     if not subs:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "На этом аккаунте нет устройств с включёнными уведомлениями")
-    jobs = [(webpush.Target(s.endpoint, s.p256dh, s.auth), {"title": "Bastion", "body": "Уведомления работают ✅", "tag": "test", "url": "/settings"}) for s in subs]
+    jobs = [(webpush.Target(s.endpoint, s.p256dh, s.auth), {"title": "CompWork", "body": "Уведомления работают ✅", "tag": "test", "url": "/settings"}) for s in subs]
     statuses = webpush.send_many(jobs)
     return {"devices": len(subs), "delivered": sum(1 for st in statuses if 200 <= st < 300), "statuses": statuses}
+
+
+class PushReplyIn(BaseModel):
+    token: str = Field(min_length=20, max_length=300)
+    text: str | None = Field(default=None, max_length=4000)
+
+
+def _reply_user(token: str, db: Session) -> tuple[User, str, int]:
+    """Ключ из уведомления заменяет вход: он подписан сервером и живёт 3 дня.
+    Работает, только пока на аккаунте есть устройство с уведомлениями (выход из аккаунта их снимает)."""
+    parsed = verify_reply_token(token)
+    if parsed is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Уведомление устарело — откройте чат")
+    user_id, chat_id, message_id = parsed
+    user = db.get(User, user_id)
+    has_device = db.execute(select(PushSubscription.id).where(PushSubscription.user_id == user_id).limit(1)).first()
+    if user is None or not user.is_active or not has_device:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Уведомление устарело — откройте чат")
+    return user, chat_id, message_id
+
+
+@router.post("/reply", status_code=201)
+def reply_from_notification(data: PushReplyIn, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
+    """«Ответить» в уведомлении: сообщение уходит без открытия приложения."""
+    from .messages import send_message
+
+    user, chat_id, message_id = _reply_user(data.token, db)
+    text = (data.text or "").strip()
+    if not text:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Пустое сообщение")
+    chat, _ = get_membership(db, chat_id, user)
+    if chat.type == "secret":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "В секретный чат ответьте из приложения")
+    # В группе отвечаем на конкретное сообщение, в личном чате — просто пишем.
+    body = MessageIn(text=text, reply_to_id=message_id if chat.type == "group" else None)
+    saved = send_message(chat_id, body, request, background, user=user, db=db)
+    _mark_read(db, chat_id, user, saved["id"])
+    return {"ok": True, "id": saved["id"]}
+
+
+@router.post("/read")
+def read_from_notification(data: PushReplyIn, db: Session = Depends(get_db)):
+    """«Прочитано» в уведомлении."""
+    user, chat_id, message_id = _reply_user(data.token, db)
+    get_membership(db, chat_id, user)
+    _mark_read(db, chat_id, user, message_id)
+    return {"ok": True}
+
+
+def _mark_read(db: Session, chat_id: str, user: User, message_id: int) -> None:
+    member = db.execute(select(ChatMember).where(ChatMember.chat_id == chat_id, ChatMember.user_id == user.id)).scalar_one_or_none()
+    if member is not None and message_id > member.last_read_id:
+        member.last_read_id = message_id
+        db.commit()

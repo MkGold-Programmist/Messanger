@@ -13,12 +13,12 @@ const AuthFrame = ({ workspaceName, title, subtitle, children }) => (
     <aside className="hidden lg:flex w-[46%] max-w-[600px] flex-col justify-between p-12 bg-accent text-white relative overflow-hidden">
       {/* Крупный знак уходит за край — как водяной знак на бланке */}
       <svg viewBox="0 0 24 24" className="absolute -right-24 -bottom-28 w-[520px] h-[520px] text-white/[0.09]" aria-hidden="true">
-        <path d="M4 4h3v3h3.5V4h3v3H17V4h3v11a2 2 0 0 1-2 2h-8l-4.5 3.5V17H6a2 2 0 0 1-2-2Z" fill="currentColor" />
+        <path d="M12 2.3 19.8 5.2V11c0 4.7-3.2 8.6-7.8 10.5C7.4 19.6 4.2 15.7 4.2 11V5.2Z M9.6 7.4H14.4A2 2 0 0 1 16.4 9.4V11.6A2 2 0 0 1 14.4 13.6H11.4L8.9 15.6V13.45A2 2 0 0 1 7.6 11.6V9.4A2 2 0 0 1 9.6 7.4Z M9.1 10.5a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0Z M11.2 10.5a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0Z M13.3 10.5a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0Z" fill="currentColor" fillRule="evenodd" />
       </svg>
       <div className="relative flex items-center gap-3">
         <Logo size={44} inverted />
         <div>
-          <p className="font-display font-bold text-lg leading-tight">Bastion</p>
+          <p className="font-display font-bold text-lg leading-tight">CompWork</p>
           <p className="text-sm text-white/75">{workspaceName || 'корпоративный мессенджер'}</p>
         </div>
       </div>
@@ -41,7 +41,7 @@ const AuthFrame = ({ workspaceName, title, subtitle, children }) => (
         <div className="lg:hidden flex items-center gap-3 mb-10">
           <Logo size={44} />
           <div>
-            <p className="font-display font-bold text-lg leading-tight">Bastion</p>
+            <p className="font-display font-bold text-lg leading-tight">Comp<span className="text-accent-ink">Work</span></p>
             <p className="text-sm text-muted">{workspaceName || 'корпоративный мессенджер'}</p>
           </div>
         </div>

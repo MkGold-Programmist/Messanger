@@ -1,4 +1,4 @@
-/* Базовые элементы интерфейса Bastion. */
+/* Базовые элементы интерфейса CompWork. */
 import { useEffect } from 'react'
 import { avatarColor, initials } from '../../lib/format'
 import { absoluteUrl } from '../../lib/api'
@@ -138,8 +138,8 @@ export const RoleTag = ({ role }) => {
   return null
 }
 
-// Знак Bastion: «облачко» сообщения с зубцами крепостной стены.
-const MARK_PATH = 'M4 4h3v3h3.5V4h3v3H17V4h3v11a2 2 0 0 1-2 2h-8l-4.5 3.5V17H6a2 2 0 0 1-2-2Z'
+// Знак CompWork: щит (защита) с облачком сообщения внутри.
+const MARK_PATH = 'M12 2.3 19.8 5.2V11c0 4.7-3.2 8.6-7.8 10.5C7.4 19.6 4.2 15.7 4.2 11V5.2Z M9.6 7.4H14.4A2 2 0 0 1 16.4 9.4V11.6A2 2 0 0 1 14.4 13.6H11.4L8.9 15.6V13.45A2 2 0 0 1 7.6 11.6V9.4A2 2 0 0 1 9.6 7.4Z M9.1 10.5a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0Z M11.2 10.5a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0Z M13.3 10.5a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0Z'
 
 export const Logo = ({ size = 40, inverted = false, className = '' }) => (
   <span
@@ -147,7 +147,7 @@ export const Logo = ({ size = 40, inverted = false, className = '' }) => (
     style={{ width: size, height: size, borderRadius: size * 0.3 }}
   >
     <svg viewBox="0 0 24 24" width={size * 0.62} height={size * 0.62} aria-hidden="true">
-      <path d={MARK_PATH} fill="currentColor" />
+      <path d={MARK_PATH} fill="currentColor" fillRule="evenodd" />
     </svg>
   </span>
 )

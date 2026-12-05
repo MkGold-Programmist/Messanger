@@ -41,6 +41,40 @@ const KeyField = ({ label, isSet, placeholder, onSave, help }) => {
   )
 }
 
+const TIMEZONES = ['Europe/Kaliningrad', 'Europe/Moscow', 'Europe/Samara', 'Asia/Yekaterinburg', 'Asia/Omsk', 'Asia/Novosibirsk', 'Asia/Krasnoyarsk', 'Asia/Irkutsk', 'Asia/Yakutsk', 'Asia/Vladivostok', 'Asia/Magadan', 'Asia/Kamchatka', 'Asia/Almaty', 'Asia/Tashkent', 'Europe/Minsk', 'Europe/Kyiv', 'UTC']
+
+// Тихие часы компании: ночью и (по желанию) в выходные push приходят только «Срочно» и личным упоминаниям.
+const QuietHours = ({ updateWs }) => {
+  const { workspace } = useApp()
+  const q = workspace?.quiet || { enabled: false, start: '22:00', end: '08:00', weekends: false, tz: 'Europe/Moscow' }
+  const zones = TIMEZONES.includes(q.tz) ? TIMEZONES : [q.tz, ...TIMEZONES]
+  const time = 'h-9 px-2.5 rounded-lg bg-raised border border-line text-[14px] tabular-nums outline-none focus:border-accent'
+  return (
+    <Row
+      title="🌙 Тихие часы для всей команды"
+      text={
+        <>
+          В это время уведомления приходят только с пометкой «Срочно», личным @упоминаниям и исполнителю поручения. Сообщения доставляются как обычно — просто без звонка в телефоне.
+          {q.enabled && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-2 text-fg">
+              <label className="inline-flex items-center gap-1.5">с <input type="time" className={time} value={q.start} onChange={(e) => e.target.value && updateWs({ quiet_start: e.target.value })} aria-label="Начало тихих часов" /></label>
+              <label className="inline-flex items-center gap-1.5">до <input type="time" className={time} value={q.end} onChange={(e) => e.target.value && updateWs({ quiet_end: e.target.value })} aria-label="Конец тихих часов" /></label>
+              <select className={`${time} max-w-[190px]`} value={q.tz} onChange={(e) => updateWs({ quiet_tz: e.target.value })} aria-label="Часовой пояс">
+                {zones.map((z) => <option key={z} value={z}>{z.replace('_', ' ')}</option>)}
+              </select>
+              <label className="inline-flex items-center gap-2 text-[13.5px]">
+                <Toggle checked={q.weekends} onChange={(v) => updateWs({ quiet_weekends: v })} /> и все выходные
+              </label>
+            </div>
+          )}
+        </>
+      }
+    >
+      <Toggle checked={q.enabled} onChange={(v) => updateWs({ quiet_enabled: v })} />
+    </Row>
+  )
+}
+
 export const AssistantSettings = ({ updateWs }) => {
   const { workspace } = useApp()
   const saveKey = (field, label) => (v) => updateWs({ [field]: v }, v ? `${label} сохранён` : `${label} удалён`)
@@ -101,6 +135,10 @@ export const AssistantSettings = ({ updateWs }) => {
       <Row title="Расшифровка голосовых" text="Во время записи браузер распознаёт речь, и текст приходит вместе с голосовым. Работает в Chrome, Edge и Safari.">
         <Toggle checked={!!workspace?.transcribe_enabled} onChange={(v) => updateWs({ transcribe_enabled: v })} />
       </Row>
+      <Row title="Предпросмотр ссылок" text="Под сообщением со ссылкой — заголовок, описание и картинка сайта. Страницу открывает сервер компании, а не устройства сотрудников. Для конфиденциальных сообщений и секретных чатов не работает.">
+        <Toggle checked={workspace?.link_previews !== false} onChange={(v) => updateWs({ link_previews: v })} />
+      </Row>
+      <QuietHours updateWs={updateWs} />
     </section>
   )
 }

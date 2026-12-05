@@ -168,7 +168,7 @@ def get_chat(chat_id: str, user: User = Depends(get_current_user), db: Session =
 def update_chat(chat_id: str, data: ChatUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     chat, member = get_membership(db, chat_id, user)
     changes = data.model_dump(exclude_unset=True)
-    group_only = {"title", "description", "avatar", "only_admins_post", "auto_join", "slow_mode_seconds"}
+    group_only = {"title", "description", "avatar", "only_admins_post", "auto_join", "slow_mode_seconds", "topics_enabled"}
     if chat.type in ONE_TO_ONE and group_only & changes.keys():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Эти настройки доступны только для групп")
     _require_chat_admin(chat, member)
@@ -191,6 +191,9 @@ def update_chat(chat_id: str, data: ChatUpdate, user: User = Depends(get_current
             for u in db.execute(select(User).where(User.is_active.is_(True))).scalars():
                 if u.id not in existing:
                     db.add(ChatMember(chat_id=chat.id, user_id=u.id, role="member"))
+    if changes.get("topics_enabled") is not None and chat.type == "group" and bool(chat.topics_enabled) != changes["topics_enabled"]:
+        chat.topics_enabled = changes["topics_enabled"]
+        add_system_message(db, chat, f"{user.display_name} {'включил(а)' if chat.topics_enabled else 'выключил(а)'} темы в группе")
     if "slow_mode_seconds" in changes and changes["slow_mode_seconds"] is not None and chat.type == "group":
         seconds = changes["slow_mode_seconds"]
         if seconds not in SLOW_MODE_OPTIONS:

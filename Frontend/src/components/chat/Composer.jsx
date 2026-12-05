@@ -132,10 +132,15 @@ const fmtSec = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 const useRecorder = (onDone, onError, transcribe = false) => {
   const [state, setState] = useState({ recording: false, seconds: 0, level: 0 })
   const rec = useRef(null)
+  const starting = useRef(false)
+  const wanted = useRef(null) // остановку попросили, пока браузер ещё включал микрофон
 
   const stop = (send) => {
     const r = rec.current
-    if (!r) return
+    if (!r) {
+      if (starting.current) wanted.current = send
+      return
+    }
     r.send = send
     if (r.recorder.state !== 'inactive') r.recorder.stop()
   }
@@ -145,6 +150,9 @@ const useRecorder = (onDone, onError, transcribe = false) => {
       onError('Браузер не поддерживает запись звука')
       return
     }
+    if (starting.current || rec.current) return
+    starting.current = true
+    wanted.current = null
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find((m) => MediaRecorder.isTypeSupported(m)) || ''
@@ -212,12 +220,15 @@ const useRecorder = (onDone, onError, transcribe = false) => {
       rec.current = { recorder }
       recorder.start(250)
       setState({ recording: true, seconds: 0, level: 0 })
+      starting.current = false
+      if (wanted.current !== null) stop(wanted.current)
     } catch {
+      starting.current = false
       onError('Нет доступа к микрофону. Разрешите его в настройках браузера.')
     }
   }
 
-  return { ...state, start, stop }
+  return { ...state, start, stop, isActive: () => !!rec.current }
 }
 
 // Подсказки @упоминаний: «@ма» → Мария, Максим… В группах админ может позвать всех через @all.
@@ -300,6 +311,7 @@ const Composer = ({
   serverDraft = null,
   serverDraftAt = null,
   insert = null,
+  topicLabel = null,
 }) => {
   const [text, setText] = useState('')
   const [confidential, setConfidential] = useState(false)
@@ -331,6 +343,48 @@ const Composer = ({
   useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview])
 
   const recorder = useRecorder((file, transcript) => onSend({ text: transcript ? `📝 ${transcript}` : '', file, confidential: false }), onError, !!workspace?.transcribe_enabled && !secret)
+
+  // Голосовое удержанием, как в Telegram: держите микрофон и говорите, отпустили — отправилось.
+  // Вверх — «замок» (запись идёт без пальца), влево — отмена. Короткое касание тоже включает запись без пальца.
+  const [hold, setHold] = useState(null) // { dx, dy }, пока палец на микрофоне
+  const holdOff = useRef(null)
+  useEffect(() => () => holdOff.current?.(), [])
+  const micDown = (e) => {
+    if (e.button !== 0 || afterSend() || recorder.recording) return
+    e.preventDefault()
+    const h = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId }
+    const off = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      holdOff.current = null
+      setHold(null)
+    }
+    const move = (ev) => {
+      if (ev.pointerId !== h.id) return
+      const dx = Math.min(0, ev.clientX - h.x)
+      const dy = Math.min(0, ev.clientY - h.y)
+      if (dy < -70) {
+        navigator.vibrate?.(10)
+        off() // замок
+      } else if (dx < -110) {
+        off()
+        recorder.stop(false)
+      } else setHold({ dx, dy })
+    }
+    const up = (ev) => {
+      if (ev.pointerId !== h.id) return
+      off()
+      if (ev.type === 'pointerup' && Date.now() - h.t > 350) recorder.stop(true)
+    }
+    holdOff.current?.()
+    holdOff.current = off
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+    setHold({ dx: 0, dy: 0 })
+    recorder.start()
+  }
 
   // Медленный режим: обратный отсчёт до следующего сообщения.
   const slowLeft = slowUntil ? Math.max(0, Math.ceil((slowUntil - clock) / 1000)) : 0
@@ -814,6 +868,9 @@ const Composer = ({
             </div>
           )}
 
+          {topicLabel && !recorder.recording && (
+            <p className="px-3 pt-1.5 -mb-1 text-[11.5px] font-semibold text-muted truncate">В теме: {topicLabel}</p>
+          )}
           {recorder.recording ? (
             <div className="flex items-center gap-3 px-3 py-2">
               <span className="w-2.5 h-2.5 rounded-full bg-accent animate-pulse" />
@@ -823,10 +880,30 @@ const Composer = ({
                   <span key={i} className="w-[3px] rounded-full bg-accent/70" style={{ height: `${Math.max(12, Math.min(100, recorder.level * 260 * (0.5 + Math.abs(Math.sin(i * 1.7 + recorder.seconds)))))}%` }} />
                 ))}
               </div>
-              <button type="button" onClick={() => recorder.stop(false)} className="text-[13px] font-semibold text-muted hover:text-danger cursor-pointer">Отмена</button>
-              <button type="button" onClick={() => recorder.stop(true)} className="w-10 h-10 rounded-full grid place-items-center bg-accent text-accent-fg cursor-pointer" aria-label="Отправить голосовое">
-                <Icon name="send" className="w-5 h-5" />
-              </button>
+              {hold ? (
+                <>
+                  <span className="text-[13px] font-semibold text-muted whitespace-nowrap select-none" style={{ transform: `translateX(${hold.dx}px)`, opacity: Math.max(0.25, 1 + hold.dx / 140) }}>
+                    ‹ влево — отмена
+                  </span>
+                  <span
+                    className="hidden min-[380px]:inline-flex items-center gap-0.5 h-7 px-2 rounded-full bg-hover text-muted text-[12px] font-semibold shrink-0 select-none"
+                    style={{ transform: `translateY(${Math.max(-10, hold.dy / 6)}px)` }}
+                    title="Проведите вверх — запись продолжится без пальца"
+                  >
+                    ↑ <Icon name="lock" className="w-3.5 h-3.5" />
+                  </span>
+                  <span className="w-10 h-10 rounded-full grid place-items-center bg-accent text-accent-fg shrink-0 select-none scale-110" aria-hidden="true">
+                    <Icon name="mic" className="w-5 h-5" />
+                  </span>
+                </>
+              ) : (
+                <>
+                  <button type="button" onClick={() => recorder.stop(false)} className="text-[13px] font-semibold text-muted hover:text-danger cursor-pointer">Отмена</button>
+                  <button type="button" onClick={() => recorder.stop(true)} className="w-10 h-10 rounded-full grid place-items-center bg-accent text-accent-fg cursor-pointer" aria-label="Отправить голосовое">
+                    <Icon name="send" className="w-5 h-5" />
+                  </button>
+                </>
+              )}
             </div>
           ) : (
             <div className="flex items-end gap-0.5 px-1 py-1">
@@ -883,10 +960,12 @@ const Composer = ({
                 )}
                 <button
                   type="button"
-                  onClick={() => !afterSend() && recorder.start()}
-                  className="w-10 h-10 rounded-full grid place-items-center text-muted hover:text-accent-ink hover:bg-accent-soft shrink-0 transition cursor-pointer"
+                  onPointerDown={micDown}
+                  onClick={(e) => e.detail === 0 && !afterSend() && recorder.start()}
+                  onContextMenu={(e) => e.preventDefault()}
+                  className="w-10 h-10 rounded-full grid place-items-center text-muted hover:text-accent-ink hover:bg-accent-soft shrink-0 transition cursor-pointer touch-none select-none"
                   aria-label="Записать голосовое сообщение"
-                  title="Голосовое сообщение"
+                  title="Голосовое: удерживайте и говорите · вверх — без рук · влево — отмена"
                 >
                   <Icon name="mic" className="w-[22px] h-[22px]" />
                 </button>

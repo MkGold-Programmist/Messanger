@@ -115,7 +115,7 @@ const Digest = () => {
           {d.my_celebration && (
             <div className="rounded-2xl p-3.5 bg-accent-soft text-accent-ink font-semibold flex items-center gap-3">
               <span className="text-3xl">{celebrationEmoji(d.my_celebration)}</span>
-              {d.my_celebration.kind === 'birthday' ? 'С днём рождения! Вся команда Bastion желает вам отличного дня!' : `Сегодня ${celebrationTitle(d.my_celebration)} — спасибо, что вы с нами!`}
+              {d.my_celebration.kind === 'birthday' ? 'С днём рождения! Вся команда CompWork желает вам отличного дня!' : `Сегодня ${celebrationTitle(d.my_celebration)} — спасибо, что вы с нами!`}
             </div>
           )}
           <div className="grid grid-cols-3 gap-2">

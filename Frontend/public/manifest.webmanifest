@@ -1,6 +1,6 @@
 {
-  "name": "Bastion — корпоративный мессенджер",
-  "short_name": "Bastion",
+  "name": "CompWork — корпоративный мессенджер",
+  "short_name": "CompWork",
   "description": "Закрытый мессенджер компании",
   "start_url": "/",
   "scope": "/",

@@ -40,6 +40,13 @@ def update_workspace(data: WorkspaceUpdate, request: Request, admin: User = Depe
     for key, value in changes.items():
         if key in ("ai_key", "gif_key"):
             continue
+        if key == "quiet_tz" and value is not None:
+            from zoneinfo import ZoneInfo
+
+            try:
+                ZoneInfo(value)
+            except Exception as exc:  # noqa: BLE001
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "Неизвестный часовой пояс") from exc
         if key == "allowed_email_domain":
             value = (value or "").strip().lstrip("@").lower() or None
         if value is not None or key == "allowed_email_domain":
