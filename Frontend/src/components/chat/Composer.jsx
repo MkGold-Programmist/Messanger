@@ -264,7 +264,7 @@ const MentionList = ({ items, active, onPick }) => (
 
 const QuickReplyList = ({ items, active, onPick, empty }) => (
   <div className="absolute bottom-full left-2 sm:left-4 mb-2 z-20 w-80 max-w-[calc(100%-1rem)] max-h-72 overflow-y-auto py-1.5 rounded-2xl bg-panel border border-line shadow-[var(--shadow)] animate-pop" role="listbox" aria-label="Быстрые ответы">
-    <p className="px-3 pt-0.5 pb-1 text-[11.5px] font-bold uppercase tracking-wide text-faint">Быстрые ответы</p>
+    <p className="px-3 pt-0.5 pb-1 text-[13px] font-bold text-muted">Быстрые ответы</p>
     {items.length === 0 && <p className="px-3 py-2 text-[13px] text-muted">{empty}</p>}
     {items.map((q, i) => (
       <button
@@ -833,7 +833,7 @@ const Composer = ({
                   role="tab"
                   aria-selected={mediaTab === id}
                   onClick={() => setMediaTab(id)}
-                  className={`h-8 px-3 rounded-full text-[13px] font-semibold cursor-pointer transition ${mediaTab === id ? 'bg-accent text-accent-fg' : 'text-muted hover:bg-hover'}`}
+                  className={`h-8 px-3 rounded-full text-[13px] font-semibold cursor-pointer transition ${mediaTab === id ? 'bg-select text-select-fg' : 'text-muted hover:bg-hover'}`}
                 >
                   {label}
                 </button>

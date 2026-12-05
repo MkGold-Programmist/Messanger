@@ -31,7 +31,7 @@ export const Avatar = ({ src, name, id, size = 44, online = false, saved = false
 
 export const Button = ({ variant = 'primary', className = '', children, loading, ...props }) => {
   const styles = {
-    primary: 'bg-accent text-accent-fg hover:brightness-110 active:brightness-95',
+    primary: 'bg-accent text-accent-fg shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_1px_2px_rgba(120,10,18,0.25)] hover:brightness-110 active:brightness-95',
     ghost: 'text-fg hover:bg-hover',
     soft: 'bg-raised text-fg hover:bg-hover border border-line',
     danger: 'text-danger hover:bg-danger/10',
@@ -41,7 +41,7 @@ export const Button = ({ variant = 'primary', className = '', children, loading,
     <button
       {...props}
       disabled={props.disabled || loading}
-      className={`inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl text-sm font-semibold transition disabled:opacity-50 disabled:pointer-events-none cursor-pointer ${styles[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none cursor-pointer ${styles[variant]} ${className}`}
     >
       {loading && <span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />}
       {children}
@@ -96,9 +96,9 @@ export const Modal = ({ open, onClose, title, children, footer, wide = false }) 
   if (!open) return null
   return (
     <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="absolute inset-0 bg-black/45 animate-fade" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-[3px] animate-fade" onClick={onClose} />
       <div
-        className={`relative w-full ${wide ? 'sm:max-w-xl' : 'sm:max-w-md'} max-h-[88dvh] flex flex-col bg-panel sm:rounded-2xl rounded-t-2xl shadow-[var(--shadow)] animate-sheet sm:animate-pop safe-bottom`}
+        className={`relative w-full ${wide ? 'sm:max-w-xl' : 'sm:max-w-md'} max-h-[88dvh] flex flex-col bg-panel sm:rounded-3xl rounded-t-3xl border border-line/60 shadow-[var(--shadow)] animate-sheet sm:animate-pop safe-bottom`}
       >
         <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-2">
           <h2 className="text-[17px] font-bold">{title}</h2>
@@ -116,11 +116,11 @@ export const Spinner = ({ className = 'w-6 h-6' }) => <span className={`inline-b
 export const Empty = ({ icon, title, text, action }) => (
   <div className="flex flex-col items-center justify-center text-center px-8 py-12 gap-2">
     {icon && (
-      <div className="w-14 h-14 rounded-2xl bg-accent-soft text-accent-ink grid place-items-center mb-2">
+      <div className="w-14 h-14 rounded-2xl bg-raised border border-line text-muted grid place-items-center mb-2">
         <Icon name={icon} className="w-7 h-7" />
       </div>
     )}
-    <p className="font-bold">{title}</p>
+    <p className="font-display font-bold text-[17px]">{title}</p>
     {text && <p className="text-sm text-muted max-w-xs leading-relaxed">{text}</p>}
     {action && <div className="mt-3">{action}</div>}
   </div>

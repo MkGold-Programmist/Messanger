@@ -110,7 +110,7 @@ export const AssistantSettings = ({ updateWs }) => {
                   role="radio"
                   aria-checked={(workspace?.gif_provider || 'klipy') === id}
                   onClick={() => updateWs({ gif_provider: id }, `Каталог GIF: ${label}`)}
-                  className={`h-8 px-3 rounded-full text-[13px] font-semibold border cursor-pointer ${(workspace?.gif_provider || 'klipy') === id ? 'bg-accent text-accent-fg border-accent' : 'border-line text-muted hover:text-fg'}`}
+                  className={`h-8 px-3 rounded-full text-[13px] font-semibold border cursor-pointer ${(workspace?.gif_provider || 'klipy') === id ? 'bg-select text-select-fg border-select' : 'border-line text-muted hover:text-fg'}`}
                 >
                   {label}
                 </button>
@@ -317,7 +317,7 @@ export const MailSettings = ({ updateWs }) => {
         <>
           <div className="flex flex-wrap gap-1.5 mt-4" aria-label="Быстрая настройка">
             {PROVIDERS.map(([label, host, port]) => (
-              <button key={host} type="button" onClick={() => setForm((f) => ({ ...f, host, port }))} className={`h-8 px-3 rounded-full text-[13px] font-semibold border cursor-pointer ${form.host === host ? 'bg-accent text-accent-fg border-accent' : 'border-line text-muted hover:text-fg'}`}>
+              <button key={host} type="button" onClick={() => setForm((f) => ({ ...f, host, port }))} className={`h-8 px-3 rounded-full text-[13px] font-semibold border cursor-pointer ${form.host === host ? 'bg-select text-select-fg border-select' : 'border-line text-muted hover:text-fg'}`}>
                 {label}
               </button>
             ))}

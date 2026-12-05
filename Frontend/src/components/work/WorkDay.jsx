@@ -60,19 +60,19 @@ export const WorkDayButton = () => {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="w-14 py-1.5 rounded-xl flex flex-col items-center gap-0.5 hover:bg-hover cursor-pointer"
+        className="w-14 py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-rail-muted hover:text-rail-fg hover:bg-rail-hover cursor-pointer"
         title={st.label}
         aria-label={`Рабочий день: ${st.label}`}
       >
         <span className="relative">
-          <Icon name="clock" className="w-[22px] h-[22px] text-muted" />
-          <span className="absolute -right-0.5 -bottom-0.5 w-2.5 h-2.5 rounded-full border-2 border-panel" style={{ background: st.color }} />
+          <Icon name="clock" className="w-[22px] h-[22px]" />
+          <span className="absolute -right-0.5 -bottom-0.5 w-2.5 h-2.5 rounded-full border-2 border-rail" style={{ background: st.color }} />
         </span>
-        <span className="text-[10.5px] font-bold tabular-nums text-muted">{day.status === 'off' ? 'Начать' : duration(live, true).slice(0, -3)}</span>
+        <span className="text-[10.5px] font-bold tabular-nums">{day.status === 'off' ? 'Начать' : duration(live, true).slice(0, -3)}</span>
       </button>
       {open && (
         <div className="absolute left-full bottom-0 ml-2 w-72 bg-panel rounded-2xl border border-line shadow-[var(--shadow)] p-4 z-50 animate-pop">
-          <p className="text-[12px] font-bold uppercase tracking-wide" style={{ color: st.color }}>{st.label}</p>
+          <p className="text-[12px] font-bold" style={{ color: st.color }}>{st.label}</p>
           <p className="font-display font-bold text-[28px] tabular-nums mt-0.5">{duration(live, true)}</p>
           {day.started_at && <p className="text-[12.5px] text-muted">Начало в {hm(day.started_at)}{day.paused_seconds ? ` · перерывы ${duration(day.paused_seconds)}` : ''}</p>}
           <div className="flex flex-col gap-2 mt-3">

@@ -214,7 +214,7 @@ const DealCard = ({ dealId, onClose, onChanged }) => {
           {/* Задачи и встречи по сделке */}
           <section className="px-5 pb-2">
             <div className="flex items-center gap-2 mb-2">
-              <h3 className="text-[13px] font-bold text-muted uppercase tracking-wide flex-1">Дела по сделке</h3>
+              <h3 className="text-[13px] font-bold text-muted flex-1">Дела по сделке</h3>
               <button type="button" onClick={() => setTaskOpen(true)} className="text-[13px] font-semibold text-accent-ink cursor-pointer">+ Задача</button>
               <button type="button" onClick={() => navigate(`/calendar?deal=${dealId}&title=${encodeURIComponent(`Встреча: ${deal.title}`)}`)} className="text-[13px] font-semibold text-accent-ink cursor-pointer">
                 + Встреча
@@ -240,7 +240,7 @@ const DealCard = ({ dealId, onClose, onChanged }) => {
 
           {/* Таймлайн */}
           <section className="px-5 py-3 pb-8">
-            <h3 className="text-[13px] font-bold text-muted uppercase tracking-wide mb-2">История</h3>
+            <h3 className="text-[13px] font-bold text-muted mb-2">История</h3>
             <form onSubmit={addActivity} className="rounded-2xl border border-line p-2 mb-4">
               <div className="flex gap-1 mb-2">
                 {['note', 'call', 'meeting', 'email'].map((k) => (

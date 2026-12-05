@@ -209,7 +209,7 @@ const PostCard = ({ post, onChange, onRemove }) => {
         <div className={`px-4 py-3 flex items-center gap-3 ${post.kind === 'thanks' ? 'bg-[linear-gradient(120deg,#fff4d6,#ffe1c7)] dark:bg-[linear-gradient(120deg,#3a2e12,#3b2418)]' : 'bg-[linear-gradient(120deg,#efe6ff,#ffe0f0)] dark:bg-[linear-gradient(120deg,#2a2140,#3a1d2e)]'}`}>
           <span className="text-4xl drop-shadow-sm" aria-hidden="true">{post.kind === 'thanks' ? post.badge || '🏆' : '🎉'}</span>
           <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-bold uppercase tracking-wide opacity-70">{post.kind === 'thanks' ? 'Спасибо' : 'Поздравляем'}</p>
+            <p className="text-[12px] font-bold opacity-70">{post.kind === 'thanks' ? 'Спасибо' : 'Поздравляем'}</p>
             <div className="flex items-center gap-2 mt-0.5 flex-wrap">
               <AvatarStack users={post.thanks_to} size={26} max={5} />
               <span className="font-bold text-[14px] truncate">{post.thanks_to.map((u) => u.display_name).join(', ')}</span>

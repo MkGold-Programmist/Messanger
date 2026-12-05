@@ -984,7 +984,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
             {selectedMsgs.some(canDeleteMsg) && <IconButton icon="trash" label="Удалить выбранные" onClick={deleteSelected} className="text-danger" />}
           </div>
         )}
-        <header className="shrink-0 h-14 sm:h-16 flex items-center gap-1 sm:gap-2 px-1.5 sm:px-3 bg-panel border-b border-line safe-top z-10">
+        <header className="shrink-0 h-14 sm:h-16 flex items-center gap-1 sm:gap-2 px-1.5 sm:px-3 bg-panel/90 backdrop-blur-xl backdrop-saturate-150 border-b border-line safe-top z-10">
           <IconButton icon="back" label="Назад" onClick={() => navigate('/')} className="md:hidden" />
           <button type="button" onClick={() => { setThreadOf(null); setInfoOpen((v) => !v) }} className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer rounded-xl px-1.5 py-1 hover:bg-hover/60">
             <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={42} online={chat.peer?.online} saved={chat.is_saved} group={isGroup} />

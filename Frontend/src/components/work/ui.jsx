@@ -4,17 +4,13 @@ import { Avatar, Button, IconButton, Modal } from '../ui/kit'
 import Icon from '../ui/Icon'
 import UserPicker from '../chat/UserPicker'
 
-export const PageHeader = ({ title, subtitle, icon, actions, children }) => (
+// Раздел уже подсвечен в навигации, поэтому заголовок держится на типографике, без значка.
+export const PageHeader = ({ title, subtitle, actions, children }) => (
   <div className="shrink-0 bg-panel border-b border-line safe-top">
-    <div className="px-4 sm:px-6 pt-4 pb-3 flex items-center gap-3 flex-wrap">
-      {icon && (
-        <span className="w-10 h-10 rounded-xl bg-accent-soft text-accent-ink grid place-items-center shrink-0">
-          <Icon name={icon} className="w-5.5 h-5.5" />
-        </span>
-      )}
+    <div className="px-4 sm:px-6 pt-4 sm:pt-5 pb-3 flex items-end gap-3 flex-wrap">
       <div className="min-w-0 flex-1">
-        <h1 className="font-display font-bold text-xl leading-tight truncate">{title}</h1>
-        {subtitle && <p className="text-[13px] text-muted truncate">{subtitle}</p>}
+        <h1 className="font-display font-bold text-[22px] sm:text-[26px] leading-[1.1] truncate">{title}</h1>
+        {subtitle && <p className="text-[13.5px] text-muted truncate mt-0.5">{subtitle}</p>}
       </div>
       {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
     </div>
@@ -35,13 +31,13 @@ export const Segmented = ({ items, value, onChange, className = '' }) => (
           aria-selected={on}
           onClick={() => onChange(it.id)}
           className={`h-8.5 px-3 rounded-full text-[13px] font-semibold whitespace-nowrap flex items-center gap-1.5 transition cursor-pointer ${
-            on ? 'bg-fg text-panel' : 'bg-raised text-muted hover:text-fg border border-line'
+            on ? 'bg-select text-select-fg' : 'text-muted hover:text-fg hover:bg-hover'
           }`}
         >
           {it.icon && <Icon name={it.icon} className="w-4 h-4" />}
           {it.label}
           {it.count > 0 && (
-            <span className={`min-w-4.5 h-4.5 px-1 rounded-full text-[10.5px] grid place-items-center ${it.alert ? 'bg-accent text-accent-fg' : on ? 'bg-panel/25' : 'bg-line'}`}>
+            <span className={`min-w-4.5 h-4.5 px-1 rounded-full text-[10.5px] grid place-items-center ${it.alert ? 'bg-accent text-accent-fg' : on ? 'bg-white/20' : 'bg-line'}`}>
               {it.count}
             </span>
           )}

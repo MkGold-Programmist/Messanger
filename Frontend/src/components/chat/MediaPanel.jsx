@@ -10,7 +10,7 @@ import { BastionSticker, StickerView } from './Sticker'
 
 const Section = ({ title, children }) => (
   <section className="mb-2">
-    <h4 className="sticky top-0 z-[1] bg-panel/95 backdrop-blur px-1 py-1 text-[11.5px] font-bold uppercase tracking-wide text-faint">{title}</h4>
+    <h4 className="sticky top-0 z-[1] bg-panel/95 backdrop-blur px-1 py-1 text-[13px] font-bold text-muted">{title}</h4>
     <div className="grid grid-cols-[repeat(auto-fill,minmax(64px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(76px,1fr))] gap-1">{children}</div>
   </section>
 )

@@ -123,7 +123,7 @@ export const PopMenu = ({ at, items, onClose }) => {
           it.divider ? (
             <div key={i} className="my-1 border-t border-line" />
           ) : it.heading ? (
-            <p key={i} className="px-4 pt-1.5 pb-0.5 text-[11.5px] font-bold uppercase tracking-wide text-faint">{it.heading}</p>
+            <p key={i} className="px-4 pt-1.5 pb-0.5 text-[13px] font-bold text-muted">{it.heading}</p>
           ) : (
             <button
               key={i}

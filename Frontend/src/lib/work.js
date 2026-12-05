@@ -10,14 +10,16 @@ export const TASK_STATUS = {
   deferred: { label: 'Отложена', short: 'Отложена', dot: '#ab9fa1' },
 }
 
+// Этапы — последовательность, поэтому и цвет идёт по шкале: от светлого графита к тёмному,
+// а финальный счёт — красная «пломба». Итоги: зелёный — успех, серый — провал.
 export const DEAL_STAGES = [
-  { id: 'new', label: 'Новая', color: '#2f7de1' },
-  { id: 'prep', label: 'Подготовка документов', color: '#14a3b8' },
-  { id: 'invoice', label: 'Счёт выставлен', color: '#8b5cf6' },
-  { id: 'work', label: 'В работе', color: '#e0901b' },
-  { id: 'final', label: 'Финальный счёт', color: '#d9488b' },
+  { id: 'new', label: 'Новая', color: '#9aa1ad' },
+  { id: 'prep', label: 'Подготовка документов', color: '#7f8794' },
+  { id: 'invoice', label: 'Счёт выставлен', color: '#666e7b' },
+  { id: 'work', label: 'В работе', color: '#4f5663' },
+  { id: 'final', label: 'Финальный счёт', color: '#d71f2b' },
   { id: 'won', label: 'Сделка успешна', color: '#1f9d55' },
-  { id: 'lost', label: 'Сделка провалена', color: '#8a7f81' },
+  { id: 'lost', label: 'Сделка провалена', color: '#9aa0ab' },
 ]
 export const OPEN_STAGES = DEAL_STAGES.slice(0, 5)
 export const stageOf = (id) => DEAL_STAGES.find((s) => s.id === id) || DEAL_STAGES[0]

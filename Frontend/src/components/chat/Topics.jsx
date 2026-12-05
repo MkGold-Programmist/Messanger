@@ -30,7 +30,7 @@ export const TopicBar = ({ topics, active, onPick, onCreate, onEdit }) => (
 )
 
 const Chip = ({ label, emoji, unread = 0, closed, active, onClick, onManage }) => (
-  <span className={`shrink-0 inline-flex items-center h-8 rounded-full text-[13px] font-semibold transition ${active ? 'bg-accent text-accent-fg' : 'bg-hover text-fg hover:bg-line/60'}`}>
+  <span className={`shrink-0 inline-flex items-center h-8 rounded-full text-[13px] font-semibold transition ${active ? 'bg-select text-select-fg' : 'bg-hover text-fg hover:bg-line/60'}`}>
     <button
       type="button"
       onClick={onClick}

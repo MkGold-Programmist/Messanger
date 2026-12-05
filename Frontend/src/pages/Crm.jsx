@@ -75,10 +75,11 @@ const Deals = ({ mine, q, onOpen, reloadKey, onCreate }) => {
   if (!deals) return <div className="flex-1 grid place-items-center"><Spinner /></div>
 
   const recent = (d) => closed || !d.closed_at || new Date(d.closed_at).getTime() >= cutoff
-  const columns = DEAL_STAGES.map((s) => {
+  const columns = DEAL_STAGES.map((s, i) => {
     const items = deals.filter((d) => d.stage === s.id && recent(d))
     const sum = items.filter((d) => d.currency === 'RUB').reduce((a, d) => a + d.amount, 0)
-    return { id: s.id, title: s.label, color: s.color, items, meta: money(sum, 'RUB', true) }
+    const open = i < OPEN_STAGES.length
+    return { id: s.id, title: s.label, color: s.color, items, meta: money(sum, 'RUB', true), step: open ? i + 1 : undefined, steps: open ? OPEN_STAGES.length : undefined }
   })
 
   return (

@@ -56,7 +56,7 @@ const WorkHours = ({ user, save }) => {
                 key={d}
                 type="button"
                 onClick={() => toggleDay(d)}
-                className={`w-10 h-10 rounded-xl text-[13px] font-semibold cursor-pointer transition ${days.includes(d) ? 'bg-accent text-accent-fg' : 'bg-raised text-muted hover:bg-hover'}`}
+                className={`w-10 h-10 rounded-xl text-[13px] font-semibold cursor-pointer transition ${days.includes(d) ? 'bg-select text-select-fg' : 'bg-raised text-muted hover:bg-hover'}`}
               >
                 {label}
               </button>
@@ -172,7 +172,7 @@ const Settings = () => {
                   key={s.text}
                   type="button"
                   onClick={() => save(active ? { status_text: '', status_emoji: '' } : { status_text: s.text, status_emoji: s.emoji }, null)}
-                  className={`h-9 px-3 rounded-full text-sm font-semibold border transition cursor-pointer ${active ? 'bg-accent text-accent-fg border-accent' : 'border-line hover:bg-hover'}`}
+                  className={`h-9 px-3 rounded-full text-sm font-semibold border transition cursor-pointer ${active ? 'bg-select text-select-fg border-select' : 'border-line hover:bg-hover'}`}
                 >
                   {s.emoji} {s.text}
                 </button>

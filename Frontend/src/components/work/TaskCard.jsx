@@ -249,7 +249,7 @@ const TaskCard = ({ taskId, onClose, onChanged }) => {
 
             {task.description && (
               <section className="px-5 py-2">
-                <h3 className="text-[13px] font-bold text-muted uppercase tracking-wide mb-1.5">Описание</h3>
+                <h3 className="text-[13px] font-bold text-muted mb-1.5">Описание</h3>
                 <div className="text-[15px] leading-relaxed whitespace-pre-wrap break-words">
                   <RichText text={task.description} />
                 </div>
@@ -259,7 +259,7 @@ const TaskCard = ({ taskId, onClose, onChanged }) => {
             {/* Чек-лист */}
             <section className="px-5 py-3">
               <div className="flex items-center justify-between mb-2">
-                <h3 className="text-[13px] font-bold text-muted uppercase tracking-wide">Чек-лист</h3>
+                <h3 className="text-[13px] font-bold text-muted">Чек-лист</h3>
                 {checklist.length > 0 && (
                   <span className="text-[12px] text-muted font-semibold">
                     {checklist.filter((c) => c.done).length} из {checklist.length}
@@ -312,7 +312,7 @@ const TaskCard = ({ taskId, onClose, onChanged }) => {
 
             {/* Лента: комментарии и история */}
             <section className="px-5 py-3 pb-6">
-              <h3 className="text-[13px] font-bold text-muted uppercase tracking-wide mb-3">Обсуждение и история</h3>
+              <h3 className="text-[13px] font-bold text-muted mb-3">Обсуждение и история</h3>
               <ol className="space-y-3">
                 {task.feed.map((f) =>
                   f.kind === 'system' ? (

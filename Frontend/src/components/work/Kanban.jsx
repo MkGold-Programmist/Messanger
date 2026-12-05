@@ -40,12 +40,21 @@ const Kanban = ({ columns, renderCard, onMove, getId = (x) => x.id, empty = 'П�
             aria-label={col.title}
           >
             <header className="shrink-0 px-3 pt-3 pb-2">
-              <div className="h-1 rounded-full mb-2.5" style={{ background: col.color }} />
+              {col.steps ? (
+                // Этапы воронки — шкала: сколько шагов пройдено до финального счёта.
+                <div className="flex gap-1 mb-2.5" role="img" aria-label={`Этап ${col.step} из ${col.steps}`}>
+                  {Array.from({ length: col.steps }, (_, i) => (
+                    <span key={i} className="h-1 flex-1 rounded-full" style={{ background: i < col.step ? col.color : 'var(--line)' }} />
+                  ))}
+                </div>
+              ) : (
+                <div className="h-1 rounded-full mb-2.5" style={{ background: col.color }} />
+              )}
               <div className="flex items-center gap-2">
                 <h3 className="font-bold text-[14px] truncate flex-1">{col.title}</h3>
-                <span className="text-[12px] font-bold text-muted bg-panel rounded-full px-2 py-0.5 border border-line">{col.items.length}</span>
+                <span className="text-[12px] font-bold text-muted bg-panel rounded-full px-2 py-0.5 border border-line tabular-nums">{col.items.length}</span>
               </div>
-              {col.meta && <p className="text-[12.5px] text-muted font-semibold mt-0.5">{col.meta}</p>}
+              {col.meta && <p className="font-display text-[17px] font-bold mt-0.5 tabular-nums">{col.meta}</p>}
             </header>
             <div className="flex-1 min-h-0 overflow-y-auto px-2 pb-2 space-y-2">
               {col.items.length === 0 && <p className="text-[13px] text-faint text-center py-6">{empty}</p>}

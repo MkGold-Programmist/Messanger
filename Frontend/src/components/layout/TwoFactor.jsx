@@ -18,7 +18,7 @@ const TwoFactor = ({ forced = false }) => {
     try {
       const r = await api.post('/api/auth/2fa/setup')
       const { default: QRCode } = await import('qrcode') // грузится только при настройке
-      const qr = await QRCode.toDataURL(r.uri, { margin: 1, width: 220, color: { dark: '#1c1112', light: '#ffffff' } })
+      const qr = await QRCode.toDataURL(r.uri, { margin: 1, width: 220, color: { dark: '#15171c', light: '#ffffff' } })
       setStep({ secret: r.secret, qr })
     } catch (e) {
       toast(e.message, 'error')

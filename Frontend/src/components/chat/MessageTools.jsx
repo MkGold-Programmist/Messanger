@@ -191,7 +191,7 @@ export const AiModal = ({ open, chat, onClose, onInsert, toast }) => {
                   key={id}
                   type="button"
                   onClick={() => setScope(id)}
-                  className={`h-8 px-3 rounded-full text-[13px] font-semibold cursor-pointer border ${scope === id ? 'bg-accent text-accent-fg border-accent' : 'border-line text-muted hover:text-fg'}`}
+                  className={`h-8 px-3 rounded-full text-[13px] font-semibold cursor-pointer border ${scope === id ? 'bg-select text-select-fg border-select' : 'border-line text-muted hover:text-fg'}`}
                 >
                   {label}
                 </button>
