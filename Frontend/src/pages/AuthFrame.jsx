@@ -36,8 +36,8 @@ const AuthFrame = ({ workspaceName, title, subtitle, children }) => (
       <p className="relative text-xs text-white/60">Ваш сервер. Ваша база. Ваши ключи шифрования.</p>
     </aside>
 
-    <section className="flex-1 flex items-center justify-center p-5 sm:p-10 bg-bg lg:bg-panel">
-      <div className="w-full max-w-[400px] animate-pop">
+    <section className="auth-stage flex-1 flex items-center justify-center p-4 sm:p-10 relative isolate overflow-hidden">
+      <div className="w-full max-w-[440px] animate-pop glass-strong border border-glass rounded-[28px] px-6 py-8 sm:px-10 sm:py-10">
         <div className="lg:hidden flex items-center gap-3 mb-10">
           <Logo size={44} />
           <div>

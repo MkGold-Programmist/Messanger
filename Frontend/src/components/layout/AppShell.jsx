@@ -128,7 +128,7 @@ const BottomTabs = () => {
           return (
             <NavLink key={n.to} to={n.to} end={n.end} viewTransition className={tabCls(active)}>
               <span className="relative w-14 h-8 grid place-items-center">
-                {active && <span className="absolute inset-0 rounded-full bg-select [view-transition-name:tab-pill]" />}
+                {active && <span className="absolute inset-0 rounded-full select-grad glow-accent [view-transition-name:tab-pill]" />}
                 <Icon name={n.icon} className={`relative w-[22px] h-[22px] transition-colors ${active ? 'text-select-fg' : ''}`} />
               </span>
               {n.label}
@@ -142,7 +142,7 @@ const BottomTabs = () => {
         })}
         <button type="button" onClick={() => setMore(true)} className={`${tabCls(moreActive)} cursor-pointer`} aria-haspopup="dialog">
           <span className="relative w-14 h-8 grid place-items-center">
-            {moreActive && <span className="absolute inset-0 rounded-full bg-select [view-transition-name:tab-pill]" />}
+            {moreActive && <span className="absolute inset-0 rounded-full select-grad glow-accent [view-transition-name:tab-pill]" />}
             <Icon name="grid" className={`relative w-[22px] h-[22px] ${moreActive ? 'text-select-fg' : ''}`} />
           </span>
           Ещё

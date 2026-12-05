@@ -2,13 +2,14 @@
 import { useState } from 'react'
 import { api } from '../../lib/api'
 import { Button, Modal, inputClass } from '../ui/kit'
+import HScroll from '../ui/HScroll'
 import Icon from '../ui/Icon'
 
 const EMOJI = ['💬', '🚀', '📌', '🛠', '📈', '🎯', '📣', '🧾', '🤝', '❓', '🔥', '✅']
 
 export const TopicBar = ({ topics, active, onPick, onCreate, onEdit }) => (
   <nav aria-label="Темы группы" className="border-t border-glass">
-    <div className="max-w-3xl mx-auto flex items-center gap-1.5 px-2 sm:px-4 py-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none]">
+    <HScroll className="max-w-3xl mx-auto" innerClassName="items-center gap-1.5 px-2 sm:px-4 py-1.5" activeKey={active}>
       <Chip label="Все" emoji="🗂" active={active < 0} onClick={() => onPick(-1)} />
       {topics.map((t) => (
         <Chip
@@ -25,12 +26,12 @@ export const TopicBar = ({ topics, active, onPick, onCreate, onEdit }) => (
       <button type="button" onClick={onCreate} className="shrink-0 h-8 px-2.5 rounded-full text-[13px] font-semibold text-accent-ink hover:bg-accent-soft inline-flex items-center gap-1 cursor-pointer" aria-label="Новая тема">
         <Icon name="plus" className="w-4 h-4" /> Тема
       </button>
-    </div>
+    </HScroll>
   </nav>
 )
 
 const Chip = ({ label, emoji, unread = 0, closed, active, onClick, onManage }) => (
-  <span className={`shrink-0 inline-flex items-center h-8 rounded-full text-[13px] font-semibold transition ${active ? 'bg-select text-select-fg' : 'bg-hover text-fg hover:bg-line/60'}`}>
+  <span data-active={active ? 'true' : undefined} className={`shrink-0 inline-flex items-center h-8 rounded-full text-[13px] font-semibold transition ${active ? 'bg-select text-select-fg' : 'bg-hover text-fg hover:bg-line/60'}`}>
     <button
       type="button"
       onClick={onClick}

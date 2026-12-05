@@ -6,6 +6,7 @@ import { addDays, dayMonth, EVENT_COLORS, hm, monthTitle, sameYmd, startOfWeek, 
 import { Button, Empty, IconButton, Spinner } from '../components/ui/kit'
 import Icon from '../components/ui/Icon'
 import { PageHeader, Segmented } from '../components/work/ui'
+import HScroll from '../components/ui/HScroll'
 import { EventCard, EventForm } from '../components/work/Events'
 
 const HOUR = 52 // высота часа в пикселях
@@ -366,7 +367,7 @@ const Calendar = () => {
       {invites.length > 0 && (
         <div className="shrink-0 px-4 sm:px-6 py-2.5 bg-accent-soft border-b border-line">
           <p className="text-[12.5px] font-bold text-accent-ink mb-1.5">Приглашения без ответа · {invites.length}</p>
-          <div className="flex gap-2 overflow-x-auto no-scrollbar">
+          <HScroll innerClassName="gap-2">
             {invites.map((e) => (
               <div key={e.id} className="shrink-0 w-72 bg-panel rounded-xl border border-line p-2.5">
                 <button type="button" onClick={() => setOpened(e)} className="text-left w-full cursor-pointer">
@@ -382,7 +383,7 @@ const Calendar = () => {
                 </div>
               </div>
             ))}
-          </div>
+          </HScroll>
         </div>
       )}
 

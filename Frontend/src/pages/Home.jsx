@@ -24,7 +24,7 @@ const Home = () => {
 
   return (
     <div className="flex-1 flex min-w-0 h-full">
-      <div className={`${chatId ? 'hidden md:flex' : 'flex'} relative w-full md:w-[340px] lg:w-[380px] shrink-0 flex-col border-r border-line`}>
+      <div className={`${chatId ? 'hidden md:flex' : 'flex'} list-enter relative w-full md:w-[340px] lg:w-[380px] shrink-0 flex-col border-r border-line`}>
         <ChatList activeId={chatId} onOpenMessage={openMessage} />
       </div>
       <div className={`${chatId ? 'flex' : 'hidden md:flex'} flex-1 min-w-0`}>

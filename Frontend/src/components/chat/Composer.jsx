@@ -8,6 +8,7 @@ import Icon from '../ui/Icon'
 import MediaPanel from './MediaPanel'
 import { ContactPicker, LocationPicker, RoundRecorder } from './RichMedia'
 import { flushDraft, loadQuickReplies, nowMs, slashQuery, syncDraft } from '../../lib/extras'
+import HScroll from '../ui/HScroll'
 import { pushRecentSticker } from '../../lib/stickers'
 
 const EMOJI = ['👍', '😂', '❤️', '🔥', '🙏', '👀', '✅', '🎉', '🤝', '😉', '🤔', '😅', '👏', '💯', '🚀', '📌', '☕', '📎', '📊', '⏰', '💼', '🎯', '⚡', '🙌']
@@ -43,7 +44,7 @@ const VisaPicker = ({ initialKind, members, isGroup, meId, onPick, onClose }) =>
       {needAssignee && (
         <>
           <p className="text-[12px] text-muted mb-1.5">Исполнитель</p>
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-2 -mx-1 px-1">
+          <HScroll className="-mx-1" innerClassName="gap-1.5 pb-2 px-1">
             {people.map((p) => (
               <button
                 key={p.id}
@@ -55,7 +56,7 @@ const VisaPicker = ({ initialKind, members, isGroup, meId, onPick, onClose }) =>
                 {p.display_name.split(' ')[0]}
               </button>
             ))}
-          </div>
+          </HScroll>
         </>
       )}
       <p className="text-[12px] text-muted mb-1.5">{needAssignee && !assignee ? 'Сначала выберите исполнителя' : 'Срок'}</p>
