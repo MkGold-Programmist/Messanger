@@ -6,6 +6,8 @@ import { Spinner } from './components/ui/kit'
 import Home from './pages/Home'
 import Login from './pages/Login'
 import Register from './pages/Register'
+import Forgot from './pages/Forgot'
+import ResetPassword from './pages/ResetPassword'
 import RouteError from './components/layout/RouteError'
 // Редкие экраны грузятся отдельно — первый запуск чатов быстрее.
 const Settings = lazy(() => import('./pages/Settings'))
@@ -70,6 +72,9 @@ const router = createBrowserRouter([
   },
   { path: '/login', element: <GuestOnly><Login /></GuestOnly>, errorElement: <RouteError /> },
   { path: '/register', element: <GuestOnly><Register /></GuestOnly>, errorElement: <RouteError /> },
+  { path: '/forgot', element: <GuestOnly><Forgot /></GuestOnly>, errorElement: <RouteError /> },
+  // Без GuestOnly: ссылку из письма могут открыть и в браузере, где уже вошли под другим аккаунтом.
+  { path: '/reset', element: <ResetPassword />, errorElement: <RouteError /> },
   { path: '*', element: <Navigate to="/" replace /> },
 ])
 

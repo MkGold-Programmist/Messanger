@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { api } from '../lib/api'
 import { Button, Field, inputClass } from '../components/ui/kit'
@@ -9,8 +9,9 @@ import AuthFrame from './AuthFrame'
 const Login = () => {
   const { acceptAuth } = useApp()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   const [ws, setWs] = useState(null)
-  const [login, setLogin] = useState('')
+  const [login, setLogin] = useState(params.get('login') || '')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
@@ -89,7 +90,7 @@ const Login = () => {
     <AuthFrame workspaceName={ws?.name} title="Вход" subtitle="Войдите под рабочей учётной записью.">
       <form onSubmit={submit} className="space-y-4" noValidate>
         <Field label="Логин или email">
-          <input className={inputClass} value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" autoFocus required placeholder="ivan.petrov" />
+          <input className={inputClass} value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" autoFocus={!login} required placeholder="ivan.petrov" />
         </Field>
         <Field label="Пароль">
           <div className="relative">
@@ -99,6 +100,7 @@ const Login = () => {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"
+              autoFocus={!!login}
               required
             />
             <button
@@ -111,6 +113,11 @@ const Login = () => {
             </button>
           </div>
         </Field>
+        <div className="flex justify-end -mt-1">
+          <Link to="/forgot" className="text-sm font-semibold text-accent-ink hover:underline">
+            Забыли пароль?
+          </Link>
+        </div>
         {error && <p className="text-sm text-danger bg-danger/8 border border-danger/25 rounded-xl px-3.5 py-2.5">{error}</p>}
         <Button type="submit" className="w-full h-11" loading={loading} disabled={!login || !password}>
           Войти

@@ -98,7 +98,15 @@ def workspace_public(db: Session = Depends(get_db)):
         "setup_code_required": users_count == 0 and bool(settings.setup_code),
         "registration_open": ws.registration_open,
         "allowed_email_domain": ws.allowed_email_domain,
+        "password_reset_email": _reset_by_email(ws),
     }
+
+
+def _reset_by_email(ws) -> bool:
+    from .. import mailer
+
+    cfg = mailer.config(ws)
+    return cfg is not None and cfg.app_url is not None
 
 
 @router.post("/auth/register", status_code=201)

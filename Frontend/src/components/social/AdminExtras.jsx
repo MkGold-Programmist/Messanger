@@ -264,3 +264,89 @@ export const StickerPacks = () => {
     </section>
   )
 }
+
+const PROVIDERS = [
+  ['Яндекс', 'smtp.yandex.ru', 465],
+  ['Mail.ru', 'smtp.mail.ru', 465],
+  ['Gmail', 'smtp.gmail.com', 587],
+  ['Outlook', 'smtp.office365.com', 587],
+]
+
+// Почта для восстановления пароля: любой SMTP (Яндекс, Mail.ru, Gmail, корпоративный Exchange).
+export const MailSettings = ({ updateWs }) => {
+  const { workspace, toast } = useApp()
+  const m = workspace?.mail || {}
+  const [form, setForm] = useState(() => ({ host: m.host || '', port: m.port || 465, user: m.user || '', sender: m.sender || '', app_url: m.app_url || window.location.origin }))
+  const [testing, setTesting] = useState(false)
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+  const ready = !!(m.host && (m.sender || m.user) && m.app_url)
+  const dirty = form.host !== (m.host || '') || +form.port !== (m.port || 465) || form.user !== (m.user || '') || form.sender !== (m.sender || '') || form.app_url !== (m.app_url || '')
+  const field = `${inputClass} !h-9 text-[14px]`
+
+  const save = () =>
+    updateWs(
+      { smtp_host: form.host.trim(), smtp_port: +form.port || 465, smtp_user: form.user.trim(), smtp_from: form.sender.trim(), app_url: form.app_url.trim() },
+      'Настройки почты сохранены',
+    )
+  const test = async () => {
+    setTesting(true)
+    try {
+      const r = await api.post('/api/admin/mail/test')
+      toast(`Письмо отправлено на ${r.to}`)
+    } catch (e) {
+      toast(e.message, 'error')
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  return (
+    <section className="bg-panel border border-line rounded-2xl p-5">
+      <div className="flex items-start gap-3">
+        <div className="flex-1">
+          <h2 className="font-bold">✉️ Почта для восстановления пароля</h2>
+          <p className="text-sm text-muted mt-1">
+            С этого ящика сотрудники получат ссылку «Задать новый пароль». Пока почта не настроена, ссылку выдаёт администратор — кнопка «Сброс пароля» у сотрудника.
+          </p>
+        </div>
+        <span className={`shrink-0 h-7 px-2.5 rounded-full text-[12px] font-bold inline-flex items-center ${ready ? 'bg-ok/12 text-ok' : 'bg-hover text-muted'}`}>{ready ? 'работает' : 'не настроена'}</span>
+      </div>
+      {m.from_env ? (
+        <p className="text-sm mt-4 bg-hover rounded-xl px-3.5 py-2.5">Почта задана переменными окружения сервера (SMTP_HOST и др.) — меняется там же.</p>
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-1.5 mt-4" aria-label="Быстрая настройка">
+            {PROVIDERS.map(([label, host, port]) => (
+              <button key={host} type="button" onClick={() => setForm((f) => ({ ...f, host, port }))} className={`h-8 px-3 rounded-full text-[13px] font-semibold border cursor-pointer ${form.host === host ? 'bg-accent text-accent-fg border-accent' : 'border-line text-muted hover:text-fg'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="grid sm:grid-cols-[1fr_96px] gap-2 mt-3">
+            <input className={field} value={form.host} onChange={set('host')} placeholder="Сервер SMTP: smtp.company.ru" aria-label="Сервер SMTP" />
+            <input className={field} value={form.port} onChange={set('port')} inputMode="numeric" placeholder="465" aria-label="Порт SMTP" />
+            <input className={field} value={form.user} onChange={set('user')} autoComplete="off" placeholder="Логин: noreply@company.ru" aria-label="Логин SMTP" />
+            <span className="hidden sm:block" />
+            <input className={field} value={form.sender} onChange={set('sender')} placeholder="Отправитель (если отличается от логина)" aria-label="Адрес отправителя" />
+            <span className="hidden sm:block" />
+            <input className={field} value={form.app_url} onChange={set('app_url')} placeholder="https://chat.company.ru" aria-label="Адрес сайта" />
+          </div>
+          <p className="text-[12px] text-faint mt-1">Адрес сайта попадёт в ссылку письма. Берётся только отсюда — подменить его запросом нельзя.</p>
+          <KeyField
+            label="Пароль почты"
+            isSet={m.password_set}
+            placeholder="Пароль приложения"
+            onSave={async (v) => updateWs({ smtp_password: v }, v ? 'Пароль почты сохранён' : 'Пароль почты удалён')}
+            help="Для Яндекса, Mail.ru и Gmail нужен «пароль приложения» из настроек безопасности ящика, а не обычный пароль. Хранится зашифрованным."
+          />
+          <div className="flex flex-wrap gap-2 mt-4">
+            <Button variant="soft" className="h-9" disabled={!dirty || !form.host.trim()} onClick={save}>Сохранить</Button>
+            <Button variant="ghost" className="h-9" loading={testing} disabled={!m.host || dirty} onClick={test}>
+              <Icon name="mail" className="w-4 h-4" /> Отправить тестовое письмо себе
+            </Button>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}

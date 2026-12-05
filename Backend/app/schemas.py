@@ -67,6 +67,15 @@ class LoginIn(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class ForgotIn(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+
+
+class ResetIn(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+    password: str = Field(min_length=8, max_length=128)
+
+
 class ChangePasswordIn(BaseModel):
     current_password: str
     new_password: str = Field(min_length=8, max_length=128)
@@ -309,6 +318,12 @@ class WorkspaceUpdate(BaseModel):
     quiet_weekends: bool | None = None
     quiet_tz: str | None = Field(default=None, max_length=48)
     link_previews: bool | None = None
+    smtp_host: str | None = Field(default=None, max_length=120)
+    smtp_port: int | None = Field(default=None, ge=1, le=65535)
+    smtp_user: str | None = Field(default=None, max_length=160)
+    smtp_password: str | None = Field(default=None, max_length=300)  # пустая строка — удалить
+    smtp_from: str | None = Field(default=None, max_length=160)
+    app_url: str | None = Field(default=None, max_length=200)
 
 
 class DecisionIn(BaseModel):

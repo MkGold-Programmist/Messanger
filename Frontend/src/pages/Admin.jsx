@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { dayLabel, fileSize, lastSeen, timeHM } from '../lib/format'
 import { useApp } from '../context/AppContext'
-import { Avatar, Button, inputClass, RoleTag, Spinner, Toggle } from '../components/ui/kit'
-import { AssistantSettings, StickerPacks } from '../components/social/AdminExtras'
+import { Avatar, Button, inputClass, Modal, RoleTag, Spinner, Toggle } from '../components/ui/kit'
+import { AssistantSettings, MailSettings, StickerPacks } from '../components/social/AdminExtras'
 import Icon from '../components/ui/Icon'
 
 const ACTIONS = {
@@ -12,6 +12,10 @@ const ACTIONS = {
   'auth.locked': ['Учётная запись временно заблокирована', 'lock'],
   'auth.logout_all': ['Выход на всех устройствах', 'logout'],
   'auth.password_changed': ['Смена пароля', 'key'],
+  'auth.reset_requested': ['Запрошено восстановление пароля', 'mail'],
+  'auth.password_reset': ['Пароль восстановлен по ссылке', 'key'],
+  'admin.reset_link': ['Администратор выдал ссылку для сброса пароля', 'key'],
+  'admin.mail_test': ['Проверка почты', 'mail'],
   'user.register': ['Регистрация сотрудника', 'user'],
   'user.email_changed': ['Смена email', 'edit'],
   'workspace.create': ['Создание компании', 'shield'],
@@ -50,7 +54,7 @@ const ACTIONS = {
   'visa.rejected': ['Виза: отклонено', 'stamp'],
   'visa.ack': ['Виза: ознакомлен(а)', 'stamp'],
 }
-const RISKY = new Set(['auth.2fa_failed', 'auth.2fa_disabled', 'dlp.sent_anyway', 'auth.refresh_reuse', 'visa.rejected', 'auth.failed', 'auth.locked', 'admin.sessions_revoked', 'message.deleted_by_moderator', 'chat.deleted'])
+const RISKY = new Set(['admin.reset_link', 'auth.2fa_failed', 'auth.2fa_disabled', 'dlp.sent_anyway', 'auth.refresh_reuse', 'visa.rejected', 'auth.failed', 'auth.locked', 'admin.sessions_revoked', 'message.deleted_by_moderator', 'chat.deleted'])
 
 const Setting = ({ title, text, checked, onChange }) => (
   <div className="flex items-start gap-4 py-3.5">
@@ -71,6 +75,7 @@ const Admin = () => {
   const [domain, setDomain] = useState(workspace?.allowed_email_domain || '')
   const [name, setName] = useState(workspace?.name || '')
   const isOwner = user.role === 'owner'
+  const [resetLink, setResetLink] = useState(null)
 
   const load = useCallback(async () => {
     try {
@@ -114,6 +119,16 @@ const Admin = () => {
       const updated = await api.patch(`/api/admin/users/${u.id}`, patch)
       setUsers((list) => list.map((x) => (x.id === u.id ? { ...x, ...updated } : x)))
       toast('Сохранено')
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+
+  const issueResetLink = async (u) => {
+    if (!window.confirm(`Выдать ${u.display_name} ссылку для смены пароля? Она сработает один раз в течение суток.`)) return
+    try {
+      const r = await api.post(`/api/admin/users/${u.id}/reset-link`)
+      setResetLink({ name: u.display_name, link: r.link || `${window.location.origin}${r.path}`, hours: r.hours })
     } catch (e) {
       toast(e.message, 'error')
     }
@@ -252,6 +267,22 @@ const Admin = () => {
               <AssistantSettings updateWs={updateWs} />
               <StickerPacks />
             </div>
+            <div className="mb-6">
+              <MailSettings key={workspace?.mail?.host || 'mail'} updateWs={updateWs} />
+            </div>
+            <Modal open={!!resetLink} onClose={() => setResetLink(null)} title="Ссылка для смены пароля">
+              {resetLink && (
+                <div className="space-y-4">
+                  <p className="text-sm text-muted">
+                    Передайте ссылку <b className="text-fg">{resetLink.name}</b> лично или в мессенджере. Она сработает один раз в течение {resetLink.hours} ч; после смены пароля все устройства сотрудника выйдут из аккаунта.
+                  </p>
+                  <input className={`${inputClass} text-[13px] font-mono`} readOnly value={resetLink.link} onFocus={(e) => e.target.select()} aria-label="Ссылка для смены пароля" />
+                  <Button className="w-full" onClick={() => navigator.clipboard?.writeText(resetLink.link).then(() => toast('Ссылка скопирована'), () => toast('Скопируйте ссылку вручную', 'error'))}>
+                    <Icon name="copy" className="w-4 h-4" /> Скопировать
+                  </Button>
+                </div>
+              )}
+            </Modal>
 
             <section className="bg-panel border border-line rounded-2xl mb-6 overflow-hidden">
               <h2 className="font-bold px-5 pt-5 pb-3">Сотрудники · {users.length}</h2>
@@ -291,6 +322,11 @@ const Admin = () => {
                               <option value="member">Сотрудник</option>
                               <option value="admin">Администратор</option>
                             </select>
+                          )}
+                          {u.is_active && (
+                            <Button variant="soft" className="h-9 px-3" onClick={() => issueResetLink(u)} title="Ссылка для сброса пароля" aria-label={`Сброс пароля: ${u.display_name}`}>
+                              <Icon name="key" className="w-4 h-4" />
+                            </Button>
                           )}
                           <Button variant="soft" className="h-9 px-3" onClick={() => revoke(u)} title="Завершить сеансы" aria-label="Завершить сеансы">
                             <Icon name="logout" className="w-4 h-4" />

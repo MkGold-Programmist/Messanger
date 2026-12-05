@@ -1306,3 +1306,70 @@ def test_push_reply_and_quiet_hours(monkeypatch):
     client.patch("/api/admin/workspace", json={"quiet_enabled": False}, headers=auth("alice"))
     client.post("/api/push/unsubscribe", json={"endpoint": sub["endpoint"]}, headers=auth("bob"))
     webpush.vapid_private_key.cache_clear()
+
+
+def test_password_reset_by_email(monkeypatch):
+    from app import mailer
+
+    sent = []
+    monkeypatch.setattr(mailer, "send", lambda cfg, to, subject, text, html, company="": sent.append({"to": to, "subject": subject, "text": text, "html": html}))
+    # Почта не настроена — ответ тот же, писем нет, страница входа знает, что нужен администратор.
+    r = client.post("/api/auth/forgot", json={"email": "carol@corp.test"})
+    assert r.status_code == 200 and r.json() == {"ok": True, "email_enabled": False} and not sent
+    assert client.get("/api/workspace/public").json()["password_reset_email"] is False
+
+    # Администратор настраивает SMTP; пароль почты не возвращается.
+    ws = client.patch(
+        "/api/admin/workspace",
+        json={"smtp_host": "smtp.example.com", "smtp_port": 465, "smtp_user": "noreply@corp.test", "smtp_password": "app-password-123", "smtp_from": "noreply@corp.test", "app_url": "https://chat.corp.test/"},
+        headers=auth("alice"),
+    ).json()
+    assert ws["mail"]["password_set"] is True and ws["mail"]["app_url"] == "https://chat.corp.test" and "app-password" not in str(ws)
+    assert client.patch("/api/admin/workspace", json={"app_url": "javascript:alert(1)"}, headers=auth("alice")).status_code == 400
+    assert client.get("/api/workspace/public").json()["password_reset_email"] is True
+
+    # Неизвестный адрес — тот же ответ, без письма.
+    assert client.post("/api/auth/forgot", json={"email": "nobody@corp.test"}).json() == {"ok": True, "email_enabled": True}
+    assert not sent
+    r = client.post("/api/auth/forgot", json={"email": "Carol@Corp.test"}, headers={"Origin": "https://evil.example"})
+    assert r.status_code == 200 and len(sent) == 1 and sent[0]["to"] == "carol@corp.test"
+    import re
+
+    link = re.search(r"https://\S+", sent[0]["text"]).group(0)
+    assert link.startswith("https://chat.corp.test/reset?token=")  # домен из настроек, не из Origin
+    token = link.split("token=")[1]
+    check = client.get("/api/auth/reset/check", params={"token": token}).json()
+    assert check["display_name"] == "Carol" and "•" in check["email"]
+
+    from app.models import AuditLog
+
+    with SessionLocal() as db:  # прошлые тесты набрали ошибок входа с адреса testclient
+        db.query(AuditLog).filter(AuditLog.action.in_(["auth.failed", "auth.locked"])).delete()
+        db.commit()
+    old_token = STATE["carol"]["token"]  # carol заблокирована прошлым тестом перебора — сброс пароля снимет и это
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {old_token}"}).status_code == 200
+    assert client.post("/api/auth/reset", json={"token": token, "password": "short"}).status_code == 422
+    r = client.post("/api/auth/reset", json={"token": token, "password": "brand-new-pass-77"})
+    assert r.status_code == 200, r.text
+    # Ссылка одноразовая, старый пароль и старые сеансы больше не работают.
+    assert client.post("/api/auth/reset", json={"token": token, "password": "another-pass-88"}).status_code == 400
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {old_token}"}).status_code == 401
+    assert client.post("/api/auth/login", json={"login": "carol", "password": "supersecret1"}).status_code == 401
+    new = client.post("/api/auth/login", json={"login": "carol", "password": "brand-new-pass-77"})
+    assert new.status_code == 200
+    STATE["carol"]["token"] = new.json()["access_token"]
+    assert any("Пароль изменён" in m["subject"] for m in sent)
+
+    # Не больше 3 писем в час одному сотруднику.
+    sent.clear()
+    for _ in range(5):
+        client.post("/api/auth/forgot", json={"email": "carol@corp.test"})
+    assert len(sent) == 2  # одно письмо в этот час уже было — лимит 3 в час
+
+    # Запасной путь: ссылку выдаёт администратор; сотрудник себе — нет.
+    link = client.post(f"/api/admin/users/{STATE['carol']['id']}/reset-link", headers=auth("alice")).json()
+    assert link["link"].startswith("https://chat.corp.test/reset?token=")
+    assert client.post(f"/api/admin/users/{STATE['alice']['id']}/reset-link", headers=auth("carol")).status_code == 403
+    assert client.post("/api/auth/reset", json={"token": link["path"].split("token=")[1], "password": "supersecret1"}).status_code == 200
+    STATE["carol"]["token"] = client.post("/api/auth/login", json={"login": "carol", "password": "supersecret1"}).json()["access_token"]
+    client.patch("/api/admin/workspace", json={"smtp_host": "", "smtp_password": "", "app_url": ""}, headers=auth("alice"))

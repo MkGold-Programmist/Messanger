@@ -95,6 +95,13 @@ class Workspace(Base):
     quiet_tz: Mapped[str | None] = mapped_column(String(48), nullable=True, default="Europe/Moscow")
     # Предпросмотр ссылок: сервер сам открывает ссылку из сообщения (заголовок и картинка).
     link_previews: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=True)
+    # Почта для восстановления пароля (SMTP). Пароль — зашифрован.
+    smtp_host: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    smtp_port: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    smtp_user: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    smtp_password_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    smtp_from: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    app_url: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
 
 
@@ -389,6 +396,21 @@ class PushSubscription(Base):
     auth: Mapped[str] = mapped_column(String(64))
     user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+
+
+class PasswordReset(Base):
+    """Одноразовая ссылка восстановления пароля. В базе — только хэш токена."""
+
+    __tablename__ = "password_resets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)  # администратор, если ссылку выдал он
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(TZDateTime())
+    used_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
 
 
 class UserSession(Base):

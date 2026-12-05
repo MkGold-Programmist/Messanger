@@ -190,6 +190,18 @@ def workspace_dict(ws: Workspace, user: User | None = None) -> dict:
         data["gif_search_setting"] = bool(ws.gif_search_enabled)
         data["ai_key_set"] = bool(ws.ai_key_enc)
         data["gif_key_set"] = bool(ws.gif_key_enc)
+        import os
+
+        env = bool(os.getenv("SMTP_HOST"))
+        data["mail"] = {
+            "from_env": env,
+            "host": os.getenv("SMTP_HOST") if env else ws.smtp_host,
+            "port": int(os.getenv("SMTP_PORT") or 0) or None if env else ws.smtp_port,
+            "user": os.getenv("SMTP_USER") if env else ws.smtp_user,
+            "sender": os.getenv("SMTP_FROM") if env else ws.smtp_from,
+            "password_set": bool(os.getenv("SMTP_PASSWORD")) if env else bool(ws.smtp_password_enc),
+            "app_url": os.getenv("APP_URL") or ws.app_url,
+        }
     return data
 
 
