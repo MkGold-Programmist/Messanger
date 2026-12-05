@@ -321,6 +321,10 @@ const Composer = ({
   const fileRef = useRef(null)
   const lastTyping = useRef(0)
   const pressTimer = useRef(null)
+  // На телефоне после отпускания пальца браузер досылает «click» туда же, где была кнопка
+  // отправки, а там уже кнопка микрофона — и запись голосового включалась сама.
+  const sentAt = useRef(0)
+  const afterSend = () => Date.now() - sentAt.current < 700
   const caretRef = useRef(null)
   const draftKey = `bastion.draft.${chatId}`
   const preview = useMemo(() => (attachFile?.type.startsWith('image/') ? URL.createObjectURL(attachFile) : null), [attachFile])
@@ -482,6 +486,7 @@ const Composer = ({
   }
 
   const submit = (scheduledAt, opts = {}) => {
+    sentAt.current = Date.now()
     const clean = text.trim()
     if (editing) {
       if (clean && clean !== editing.text) onEdit(editing, clean)
@@ -868,7 +873,7 @@ const Composer = ({
                 {!secret && (
                   <button
                     type="button"
-                    onClick={() => setSheet('round')}
+                    onClick={() => !afterSend() && setSheet('round')}
                     className="w-10 h-10 rounded-full grid place-items-center text-muted hover:text-accent-ink hover:bg-accent-soft shrink-0 transition cursor-pointer"
                     aria-label="Записать видеосообщение"
                     title="Видеосообщение (кружок)"
@@ -878,7 +883,7 @@ const Composer = ({
                 )}
                 <button
                   type="button"
-                  onClick={recorder.start}
+                  onClick={() => !afterSend() && recorder.start()}
                   className="w-10 h-10 rounded-full grid place-items-center text-muted hover:text-accent-ink hover:bg-accent-soft shrink-0 transition cursor-pointer"
                   aria-label="Записать голосовое сообщение"
                   title="Голосовое сообщение"

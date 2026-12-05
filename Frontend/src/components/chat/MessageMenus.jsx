@@ -46,23 +46,24 @@ export const ContextMenu = ({ state, actions, onReact, onClose }) => {
     <div className="fixed inset-0 z-[85] bg-black/10 dark:bg-black/30 animate-fade" onClick={closeIfIntended} onContextMenu={closeIfIntended} onTouchEnd={(e) => fresh() && e.preventDefault()}>
       <div ref={ref} style={pos} className="absolute w-64 animate-pop" onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
         {onReact && (
-          <div className="flex justify-between gap-0.5 p-1.5 mb-1.5 rounded-full bg-panel border border-line shadow-[var(--shadow)]">
+          <div role="group" aria-label="Реакции" className="flex justify-between gap-0.5 p-1.5 mb-1.5 rounded-full bg-panel border border-line shadow-[var(--shadow)]">
             {QUICK_REACTIONS.map((e) => (
-              <button key={e} type="button" onClick={() => { onReact(e); onClose() }} className="w-9 h-9 rounded-full text-xl hover:bg-hover hover:scale-110 transition cursor-pointer">
+              <button key={e} type="button" aria-label={`Реакция ${e}`} onClick={() => { onReact(e); onClose() }} className="w-9 h-9 rounded-full text-xl hover:bg-hover hover:scale-110 transition cursor-pointer">
                 {e}
               </button>
             ))}
           </div>
         )}
-        <div className="py-1.5 rounded-2xl bg-panel border border-line shadow-[var(--shadow)] max-h-[min(70dvh,560px)] overflow-y-auto overscroll-contain">
+        <div role="menu" aria-label="Действия с сообщением" className="py-1.5 rounded-2xl bg-panel border border-line shadow-[var(--shadow)] max-h-[min(70dvh,560px)] overflow-y-auto overscroll-contain">
           {actions.map((a) => (
             <button
               key={a.label}
               type="button"
+              role="menuitem"
               onClick={() => { a.run(); onClose() }}
               className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-[14px] font-semibold hover:bg-hover cursor-pointer ${a.danger ? 'text-danger' : ''}`}
             >
-              <Icon name={a.icon} className={`w-[18px] h-[18px] ${a.danger ? '' : 'text-muted'}`} />
+              <Icon name={a.icon} aria-hidden="true" className={`w-[18px] h-[18px] shrink-0 ${a.danger ? '' : 'text-muted'}`} />
               {a.label}
             </button>
           ))}

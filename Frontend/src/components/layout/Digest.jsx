@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { setDigestOpen } from '../../lib/overlays'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
 import { deadlineLabel, timeHM } from '../../lib/format'
@@ -87,6 +88,11 @@ const Digest = () => {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
+
+  useEffect(() => {
+    setDigestOpen(open && !!data)
+    return () => setDigestOpen(false)
+  }, [open, data])
 
   if (!open || !data) return null
   const d = data

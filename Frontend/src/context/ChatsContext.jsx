@@ -115,7 +115,9 @@ export const ChatsProvider = ({ children }) => {
       delay = RETRY_MS
       if (e.status === 0) setOnline(false)
     } finally {
-      setLoading(false)
+      // Отменённый запрос не считается загрузкой: иначе «Пока вас не было» и другие
+      // проверки при старте видели пустой список чатов и выключались.
+      if (!ctrl.signal.aborted) setLoading(false)
     }
     if (controller.current === ctrl) timer.current = setTimeout(() => tickRef.current?.(), delay)
   }, [detectNew])
