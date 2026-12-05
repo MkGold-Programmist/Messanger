@@ -1,9 +1,26 @@
 import { useEffect, useRef, useState } from 'react'
+import { useDigestOpen } from '../../lib/overlays'
 import { useNavigate } from 'react-router-dom'
 import { useChats } from '../../context/ChatsContext'
 import { plural } from '../../lib/format'
 import { Avatar } from '../ui/kit'
 import Icon from '../ui/Icon'
+
+const SEEN_KEY = 'bastion.catchupSeen'
+const seenGet = () => {
+  try {
+    return sessionStorage.getItem(SEEN_KEY)
+  } catch {
+    return null
+  }
+}
+const seenSet = (v) => {
+  try {
+    sessionStorage.setItem(SEEN_KEY, v)
+  } catch {
+    /* приватный режим */
+  }
+}
 
 const AWAY_MS = 45 * 60 * 1000 // «Пока вас не было» — после 45 минут отсутствия или при открытии
 
@@ -16,9 +33,10 @@ const CatchUp = () => {
   const { chats, pending, loading } = useChats()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
-  const shownFor = useRef(null)
+  const shownFor = useRef(seenGet()) // после перезагрузки вкладки не показываем то же самое снова
   const hiddenAt = useRef(null)
   const armed = useRef(true) // первый показ — при открытии приложения
+  const digestOpen = useDigestOpen() // сводка дня открыта — подождём, пока её закроют
 
   useEffect(() => {
     const onVis = () => {
@@ -39,11 +57,12 @@ const CatchUp = () => {
     armed.current = false
     if ((unread >= 5 || mentions > 0 || pending.length > 0) && shownFor.current !== signature) {
       shownFor.current = signature
+      seenSet(signature)
       setOpen(true)
     }
   }, [loading, unread, mentions, pending.length, signature])
 
-  if (!open) return null
+  if (!open || digestOpen) return null
   const top = [...important].sort((a, b) => (b.mentions || 0) - (a.mentions || 0) || b.unread_count - a.unread_count).slice(0, 4)
   const go = (url) => {
     setOpen(false)
