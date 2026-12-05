@@ -165,3 +165,28 @@ def decode_mfa_token(token: str) -> str | None:
     except jwt.PyJWTError:
         return None
     return payload.get("sub") if payload.get("typ") == "mfa" else None
+
+
+# Ответ прямо из push-уведомления: ключ привязан к сотруднику, чату и сообщению и живёт 3 дня.
+REPLY_TTL = 3 * 24 * 3600
+
+
+def _reply_sig(user_id: str, chat_id: str, message_id: int, expires: int) -> str:
+    msg = f"push-reply:{user_id}:{chat_id}:{message_id}:{expires}".encode()
+    return base64.urlsafe_b64encode(hmac.new(settings.secret_key.encode(), msg, hashlib.sha256).digest()).decode().rstrip("=")
+
+
+def sign_reply_token(user_id: str, chat_id: str, message_id: int) -> str:
+    expires = int(time.time()) + REPLY_TTL
+    return f"{user_id}.{chat_id}.{message_id}.{expires}.{_reply_sig(user_id, chat_id, message_id, expires)}"
+
+
+def verify_reply_token(token: str) -> tuple[str, str, int] | None:
+    try:
+        user_id, chat_id, message_id, expires, sig = token.split(".")
+        mid, exp = int(message_id), int(expires)
+    except ValueError:
+        return None
+    if exp < time.time() or not hmac.compare_digest(_reply_sig(user_id, chat_id, mid, exp), sig):
+        return None
+    return user_id, chat_id, mid

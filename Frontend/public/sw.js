@@ -1,5 +1,5 @@
-/* Bastion service worker: push-уведомления и быстрый повторный запуск. */
-const CACHE = 'bastion-shell-v1'
+/* CompWork service worker: push-уведомления и быстрый повторный запуск. */
+const CACHE = 'bastion-shell-v2'
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/icons/icon-192.png', '/icons/badge-72.png'])).catch(() => {}))
@@ -54,7 +54,7 @@ self.addEventListener('push', (event) => {
   try {
     data = event.data ? event.data.json() : {}
   } catch {
-    data = { title: 'Bastion', body: event.data ? event.data.text() : '' }
+    data = { title: 'CompWork', body: event.data ? event.data.text() : '' }
   }
   event.waitUntil(
     (async () => {
@@ -67,22 +67,54 @@ self.addEventListener('push', (event) => {
         visible.forEach((w) => w.postMessage({ type: 'bastion:push', data }))
         return
       }
-      await self.registration.showNotification(data.title || 'Bastion', {
+      await self.registration.showNotification(data.title || 'CompWork', {
         body: data.body || '',
         tag: data.tag || undefined,
         renotify: Boolean(data.tag),
         icon: '/icons/icon-192.png',
         badge: '/icons/badge-72.png',
-        data: { url: data.url || '/' },
+        data: { url: data.url || '/', reply: data.reply || null },
         vibrate: [80, 40, 80],
+        // Ответ прямо из уведомления (Android, Windows, macOS Chrome) — без открытия приложения.
+        actions: data.reply
+          ? [
+              { action: 'reply', type: 'text', title: 'Ответить', placeholder: 'Сообщение…' },
+              { action: 'read', title: 'Прочитано' },
+            ]
+          : [],
       })
     })(),
   )
 })
 
+const postToken = (path, body) =>
+  fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body) })
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const url = event.notification.data?.url || '/'
+  const token = event.notification.data?.reply
+  if (token && event.action === 'read') {
+    event.waitUntil(postToken('/api/push/read', { token }).catch(() => {}))
+    return
+  }
+  if (token && event.action === 'reply' && event.reply && event.reply.trim()) {
+    event.waitUntil(
+      postToken('/api/push/reply', { token, text: event.reply.trim() })
+        .then((res) => {
+          if (!res.ok) throw new Error(String(res.status))
+        })
+        .catch(() =>
+          self.registration.showNotification('Не удалось отправить ответ', {
+            body: 'Откройте чат и отправьте сообщение ещё раз.',
+            icon: '/icons/icon-192.png',
+            badge: '/icons/badge-72.png',
+            data: { url },
+          }),
+        ),
+    )
+    return
+  }
   event.waitUntil(
     (async () => {
       const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })

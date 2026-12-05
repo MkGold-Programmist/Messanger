@@ -32,14 +32,31 @@ def update_workspace(data: WorkspaceUpdate, request: Request, admin: User = Depe
     ws = get_workspace(db)
     changes = data.model_dump(exclude_unset=True)
     # Ключи внешних сервисов храним зашифрованными и никогда не пишем в журнал.
-    for key, field in (("ai_key", "ai_key_enc"), ("gif_key", "gif_key_enc")):
+    for key, field in (("ai_key", "ai_key_enc"), ("gif_key", "gif_key_enc"), ("smtp_password", "smtp_password_enc")):
         if key in changes:
             value = (changes.pop(key) or "").strip()
             setattr(ws, field, encrypt_text(value) if value else None)
             changes[key] = "задан" if value else "удалён"
     for key, value in changes.items():
-        if key in ("ai_key", "gif_key"):
+        if key in ("ai_key", "gif_key", "smtp_password"):
             continue
+        if key in ("smtp_host", "smtp_user", "smtp_from"):
+            value = (value or "").strip() or None
+            setattr(ws, key, value)
+            continue
+        if key == "app_url":
+            value = (value or "").strip().rstrip("/") or None
+            if value and not (value.startswith("https://") or value.startswith("http://localhost")):
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "Адрес сайта должен начинаться с https://")
+            ws.app_url = value
+            continue
+        if key == "quiet_tz" and value is not None:
+            from zoneinfo import ZoneInfo
+
+            try:
+                ZoneInfo(value)
+            except Exception as exc:  # noqa: BLE001
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "Неизвестный часовой пояс") from exc
         if key == "allowed_email_domain":
             value = (value or "").strip().lstrip("@").lower() or None
         if value is not None or key == "allowed_email_domain":

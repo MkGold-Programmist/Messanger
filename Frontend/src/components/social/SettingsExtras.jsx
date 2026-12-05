@@ -124,7 +124,7 @@ export const QuickReplies = () => {
             </div>
           </Field>
           <Field label="Текст">
-            <textarea className={`${inputClass} h-28 py-2.5 resize-y`} value={form.text} onChange={(e) => setForm((f) => ({ ...f, text: e.target.value }))} maxLength={4000} placeholder="ООО «Бастион», ИНН …" />
+            <textarea className={`${inputClass} h-28 py-2.5 resize-y`} value={form.text} onChange={(e) => setForm((f) => ({ ...f, text: e.target.value }))} maxLength={4000} placeholder="ООО «CompWork», ИНН …" />
           </Field>
           {isAdmin && !form.id && (
             <label className="flex items-center gap-3 cursor-pointer">

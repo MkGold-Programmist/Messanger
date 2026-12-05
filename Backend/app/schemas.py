@@ -67,6 +67,15 @@ class LoginIn(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class ForgotIn(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+
+
+class ResetIn(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+    password: str = Field(min_length=8, max_length=128)
+
+
 class ChangePasswordIn(BaseModel):
     current_password: str
     new_password: str = Field(min_length=8, max_length=128)
@@ -180,6 +189,7 @@ class ChatUpdate(BaseModel):
     only_admins_post: bool | None = None
     auto_join: bool | None = None
     slow_mode_seconds: int | None = Field(default=None, ge=0, le=3600)
+    topics_enabled: bool | None = None
 
 
 class ChatPrefs(BaseModel):
@@ -230,6 +240,8 @@ class MessageIn(BaseModel):
     gif: "GifLinkIn | None" = None  # GIF из каталога Klipy — по ссылке на их CDN
     location: "LocationIn | None" = None
     contact_user_id: str | None = Field(default=None, max_length=36)
+    client_id: str | None = Field(default=None, max_length=40, pattern=r"^[A-Za-z0-9_-]{8,40}$")
+    topic_id: int | None = None
 
 
 class GifLinkIn(BaseModel):
@@ -300,6 +312,18 @@ class WorkspaceUpdate(BaseModel):
     gif_key: str | None = Field(default=None, max_length=200)
     gif_provider: str | None = Field(default=None, pattern="^(klipy|giphy)$")
     transcribe_enabled: bool | None = None
+    quiet_enabled: bool | None = None
+    quiet_start: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    quiet_end: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    quiet_weekends: bool | None = None
+    quiet_tz: str | None = Field(default=None, max_length=48)
+    link_previews: bool | None = None
+    smtp_host: str | None = Field(default=None, max_length=120)
+    smtp_port: int | None = Field(default=None, ge=1, le=65535)
+    smtp_user: str | None = Field(default=None, max_length=160)
+    smtp_password: str | None = Field(default=None, max_length=300)  # пустая строка — удалить
+    smtp_from: str | None = Field(default=None, max_length=160)
+    app_url: str | None = Field(default=None, max_length=200)
 
 
 class DecisionIn(BaseModel):

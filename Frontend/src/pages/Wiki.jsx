@@ -467,7 +467,7 @@ const Wiki = () => {
         <div className="mt-4">{page.body.trim() ? <WikiBody text={page.body} /> : <p className="text-muted italic">Страница пока пустая.</p>}</div>
         {page.children.length > 0 && (
           <section className="mt-8 pt-4 border-t border-line">
-            <h2 className="text-[12px] font-bold uppercase tracking-wide text-faint mb-2">Вложенные страницы</h2>
+            <h2 className="text-[13px] font-bold text-muted mb-2">Вложенные страницы</h2>
             <div className="grid sm:grid-cols-2 gap-2">
               {page.children.map((c) => (
                 <button key={c.id} type="button" onClick={() => navigate(`/wiki/${c.id}`)} className="flex items-center gap-2.5 p-3 rounded-xl border border-line hover:bg-hover text-left cursor-pointer">

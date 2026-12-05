@@ -58,7 +58,7 @@ const MyDay = () => {
         {day && (
           <section className="rounded-3xl bg-panel border border-line p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-5">
             <div className="flex-1">
-              <p className="text-[12.5px] font-bold uppercase tracking-wide" style={{ color: st.color }}>
+              <p className="text-[12.5px] font-bold" style={{ color: st.color }}>
                 ● {st.label}
               </p>
               <p className="font-display font-bold text-[44px] leading-none tabular-nums mt-2">{duration(live, true)}</p>

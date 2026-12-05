@@ -13,6 +13,7 @@ import json
 
 from .models import ONE_TO_ONE, Chat, ChatMember, Message, MessageDecision, Poll, PollVote, Reaction, StoredFile, User, Workspace, utcnow
 from .security import decrypt_text, encrypt_text, media_digest, media_link, sign_file_link
+from . import linkpreview
 
 # @all / @все — упоминание всей группы.
 MENTION_ALL_RE = re.compile(r"(?<![\w@])@(all|все|everyone)(?![\w.])", re.IGNORECASE)
@@ -112,6 +113,30 @@ def availability(user: User, at: datetime | None = None) -> dict:
     return {"away": True, "back_at": None}
 
 
+def quiet_now(ws: Workspace | None, at: datetime | None = None) -> bool:
+    """Тихие часы компании: ночью (и, если выбрано, в выходные) push только срочным и упоминаниям."""
+    if ws is None or not ws.quiet_enabled:
+        return False
+    from zoneinfo import ZoneInfo
+
+    try:
+        tz = ZoneInfo(ws.quiet_tz or "Europe/Moscow")
+    except Exception:  # noqa: BLE001
+        tz = ZoneInfo("UTC")
+    now = (at or utcnow()).astimezone(tz)
+    if ws.quiet_weekends and now.isoweekday() >= 6:
+        return True
+    try:
+        sh, sm = map(int, (ws.quiet_start or "22:00").split(":"))
+        eh, em = map(int, (ws.quiet_end or "08:00").split(":"))
+    except ValueError:
+        return False
+    start, end, minutes = sh * 60 + sm, eh * 60 + em, now.hour * 60 + now.minute
+    if start == end:
+        return False
+    return start <= minutes < end if start < end else (minutes >= start or minutes < end)
+
+
 def me_user(user: User) -> dict:
     data = public_user(user) or {}
     data.update(
@@ -150,6 +175,14 @@ def workspace_dict(ws: Workspace, user: User | None = None) -> dict:
         "gif_search_enabled": bool(ws.gif_search_enabled and ws.gif_key_enc),
         "gif_provider": ws.gif_provider or "klipy",
         "transcribe_enabled": bool(ws.transcribe_enabled),
+        "link_previews": ws.link_previews is not False,
+        "quiet": {
+            "enabled": bool(ws.quiet_enabled),
+            "start": ws.quiet_start or "22:00",
+            "end": ws.quiet_end or "08:00",
+            "weekends": bool(ws.quiet_weekends),
+            "tz": ws.quiet_tz or "Europe/Moscow",
+        },
     }
     if user is not None and user.role in ("owner", "admin"):
         data["invite_code"] = ws.invite_code
@@ -157,6 +190,18 @@ def workspace_dict(ws: Workspace, user: User | None = None) -> dict:
         data["gif_search_setting"] = bool(ws.gif_search_enabled)
         data["ai_key_set"] = bool(ws.ai_key_enc)
         data["gif_key_set"] = bool(ws.gif_key_enc)
+        import os
+
+        env = bool(os.getenv("SMTP_HOST"))
+        data["mail"] = {
+            "from_env": env,
+            "host": os.getenv("SMTP_HOST") if env else ws.smtp_host,
+            "port": int(os.getenv("SMTP_PORT") or 0) or None if env else ws.smtp_port,
+            "user": os.getenv("SMTP_USER") if env else ws.smtp_user,
+            "sender": os.getenv("SMTP_FROM") if env else ws.smtp_from,
+            "password_set": bool(os.getenv("SMTP_PASSWORD")) if env else bool(ws.smtp_password_enc),
+            "app_url": os.getenv("APP_URL") or ws.app_url,
+        }
     return data
 
 
@@ -464,6 +509,8 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
                 "request": None if deleted or not m.request_kind else request_dict(m, decisions.get(m.id, []), members, names, viewer),
                 "poll": poll_dict(polls[m.id], votes.get(polls[m.id].id, []), names, viewer, m) if m.id in polls and not deleted else None,
                 "scheduled_at": iso(m.scheduled_at),
+                "topic_id": m.topic_id,
+                "link_preview": None if deleted else linkpreview.preview_dict(m, viewer.id),
             }
         )
     return out
@@ -685,6 +732,7 @@ def summarize_chats(db: Session, user: User, chat_ids: list[str] | None = None) 
                 "slow_mode_seconds": chat.slow_mode_seconds or 0,
                 "can_post": chat.type in ONE_TO_ONE or (not chat.only_admins_post and chat.type != "channel") or me.role in ("owner", "admin"),
                 "auto_join": bool(chat.auto_join),
+                "topics_enabled": bool(chat.topics_enabled) and chat.type == "group",
                 "secret": (
                     {"initiator_id": chat.created_by, "init_key": chat.e2e_init_key, "peer_key": chat.e2e_peer_key}
                     if chat.type == "secret"

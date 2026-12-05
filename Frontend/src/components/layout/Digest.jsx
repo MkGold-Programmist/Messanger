@@ -8,17 +8,21 @@ import { Avatar, Button } from '../ui/kit'
 import Icon from '../ui/Icon'
 import CongratsModal from '../social/Congrats'
 
-const Stat = ({ icon, value, label, alert = false, onClick }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    className={`flex flex-col items-start gap-1 p-3 rounded-2xl text-left cursor-pointer transition hover:brightness-95 ${alert && value ? 'bg-danger/10 text-danger' : 'bg-hover'}`}
-  >
-    <Icon name={icon} className={`w-[18px] h-[18px] ${alert && value ? '' : 'text-muted'}`} />
-    <span className="text-[22px] font-bold leading-none">{value}</span>
-    <span className={`text-[12px] font-semibold ${alert && value ? '' : 'text-muted'}`}>{label}</span>
-  </button>
-)
+// Ноль — приглушён, чтобы взгляд сразу падал на то, где что-то есть.
+const Stat = ({ icon, value, label, alert = false, onClick }) => {
+  const hot = alert && value > 0
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex flex-col items-start gap-1 p-3 rounded-2xl text-left cursor-pointer transition-colors ${hot ? 'bg-danger/10 text-danger hover:bg-danger/15' : 'bg-raised hover:bg-hover'}`}
+    >
+      <Icon name={icon} className={`w-[18px] h-[18px] ${hot ? '' : value ? 'text-fg' : 'text-faint'}`} />
+      <span className={`text-[24px] font-bold leading-none tabular-nums ${value || hot ? '' : 'text-faint'}`}>{value}</span>
+      <span className={`text-[12px] font-semibold ${hot ? '' : 'text-muted'}`}>{label}</span>
+    </button>
+  )
+}
 
 const Row = ({ left, title, sub, onClick, danger }) => (
   <button type="button" onClick={onClick} className="w-full flex items-center gap-3 px-2 py-2 rounded-xl hover:bg-hover text-left cursor-pointer">
@@ -98,24 +102,31 @@ const Digest = () => {
   const d = data
   const empty = !d.meetings.length && !d.tasks_today.length && !d.overdue.length && !d.celebrations.length
   const today = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })
+  const weekday = new Date().toLocaleDateString('ru-RU', { weekday: 'short' })
 
   return (
     <div className="fixed inset-0 z-[82] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label="Утренняя сводка">
-      <div className="absolute inset-0 bg-black/45 animate-fade" onClick={close} />
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-[3px] animate-fade" onClick={close} />
       <div className="relative w-full sm:max-w-lg max-h-[92dvh] flex flex-col bg-panel sm:rounded-3xl rounded-t-3xl shadow-[var(--shadow)] animate-sheet sm:animate-pop safe-bottom overflow-hidden">
-        <div className="relative px-5 pt-5 pb-4 bg-[linear-gradient(135deg,#ffb547_0%,#ff7a59_55%,#e5484d_100%)] text-white">
-          <span className="absolute right-4 top-3 text-5xl opacity-90 select-none" aria-hidden="true">☀️</span>
-          <p className="text-[13px] font-semibold opacity-90 first-letter:uppercase">{today}</p>
-          <h2 className="text-[22px] font-bold mt-0.5 pr-14">{d.greeting}</h2>
-          <p className="text-[14px] opacity-95 mt-1">
-            {empty ? 'Сегодня ничего срочного — хорошего дня!' : 'Вот что ждёт вас сегодня'}
-          </p>
+        {/* Шапка — лист календаря: крупное число дня и приветствие на графите. */}
+        <div className="relative flex items-center gap-4 px-5 pt-5 pb-5 bg-rail text-rail-fg">
+          <span className="shrink-0 w-[68px] rounded-2xl overflow-hidden bg-white text-[#15171c] text-center shadow-[var(--shadow)]" aria-hidden="true">
+            <span className="block bg-accent text-white text-[11px] font-bold py-1 first-letter:uppercase">{weekday}</span>
+            <span className="block font-brand font-bold text-[30px] leading-[44px] tabular-nums">{new Date().getDate()}</span>
+          </span>
+          <div className="min-w-0">
+            <p className="text-[13px] font-semibold text-rail-muted first-letter:uppercase">{today}</p>
+            <h2 className="font-display text-[22px] font-bold leading-tight mt-0.5">{d.greeting}</h2>
+            <p className="text-[14px] text-white/80 mt-1">
+              {empty ? 'Срочного ничего нет.' : 'Вот что ждёт вас сегодня.'}
+            </p>
+          </div>
         </div>
         <div className="overflow-y-auto px-5 py-4 space-y-4">
           {d.my_celebration && (
             <div className="rounded-2xl p-3.5 bg-accent-soft text-accent-ink font-semibold flex items-center gap-3">
               <span className="text-3xl">{celebrationEmoji(d.my_celebration)}</span>
-              {d.my_celebration.kind === 'birthday' ? 'С днём рождения! Вся команда Bastion желает вам отличного дня!' : `Сегодня ${celebrationTitle(d.my_celebration)} — спасибо, что вы с нами!`}
+              {d.my_celebration.kind === 'birthday' ? 'С днём рождения! Вся команда CompWork желает вам отличного дня!' : `Сегодня ${celebrationTitle(d.my_celebration)} — спасибо, что вы с нами!`}
             </div>
           )}
           <div className="grid grid-cols-3 gap-2">
@@ -129,7 +140,7 @@ const Digest = () => {
 
           {d.meetings.length > 0 && (
             <section>
-              <h3 className="text-[12px] font-bold uppercase tracking-wide text-faint mb-1">Встречи</h3>
+              <h3 className="text-[13px] font-bold text-muted mb-1">Встречи</h3>
               {d.meetings.map((m) => (
                 <Row key={m.id} left={timeHM(m.starts_at)} title={m.title} sub={`до ${timeHM(m.ends_at)}${m.status === 'pending' ? ' · ждёт ответа' : ''}`} onClick={() => go('/calendar')} />
               ))}
@@ -137,7 +148,7 @@ const Digest = () => {
           )}
           {(d.tasks_today.length > 0 || d.overdue.length > 0) && (
             <section>
-              <h3 className="text-[12px] font-bold uppercase tracking-wide text-faint mb-1">Задачи</h3>
+              <h3 className="text-[13px] font-bold text-muted mb-1">Задачи</h3>
               {d.overdue.map((t) => (
                 <Row key={t.id} danger left="просроч." title={`${t.high_priority ? '🔥 ' : ''}${t.title}`} sub={deadlineLabel(t.deadline)} onClick={() => go(`/tasks/${t.id}`)} />
               ))}
@@ -148,7 +159,7 @@ const Digest = () => {
           )}
           {d.celebrations.length > 0 && (
             <section>
-              <h3 className="text-[12px] font-bold uppercase tracking-wide text-faint mb-1">Сегодня празднуют</h3>
+              <h3 className="text-[13px] font-bold text-muted mb-1">Сегодня празднуют</h3>
               {d.celebrations.map((c) => (
                 <div key={`${c.kind}-${c.user.id}`} className="flex items-center gap-3 px-2 py-2">
                   <Avatar src={c.user.avatar} name={c.user.display_name} id={c.user.id} size={38} />

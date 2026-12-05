@@ -138,7 +138,7 @@ const TaskForm = ({ open, onClose, initial = {}, task = null, onSaved }) => {
                 type="button"
                 onClick={() => setDeadline(toLocalInput(p.value))}
                 className={`h-8 px-3 rounded-full text-[13px] font-semibold border cursor-pointer ${
-                  deadline === toLocalInput(p.value) ? 'bg-accent text-accent-fg border-accent' : 'border-line hover:bg-hover'
+                  deadline === toLocalInput(p.value) ? 'bg-select text-select-fg border-select' : 'border-line hover:bg-hover'
                 }`}
               >
                 {p.label}

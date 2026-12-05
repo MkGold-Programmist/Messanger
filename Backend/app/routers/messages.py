@@ -6,14 +6,14 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import dlp, gifs, notify, realtime
+from .. import dlp, gifs, linkpreview, notify, realtime
 from ..database import SessionLocal, get_db
 from ..deps import audit, get_current_user, get_membership, get_workspace
 import asyncio
 import json
 
 from ..models_extra import Call, MessageRevision, SavedGif, Sticker
-from ..models import ONE_TO_ONE, Chat, ChatMember, Message, MessageDecision, MessageView, Poll, PollVote, Reaction, StoredFile, User, utcnow
+from ..models import ONE_TO_ONE, Chat, ChatMember, ChatTopic, Message, MessageDecision, MessageView, Poll, PollVote, Reaction, StoredFile, User, utcnow
 from ..schemas import DecisionIn, MessageEdit, MessageIn, ReactionIn, RemindIn, VoteIn
 from ..security import decrypt_text, encrypt_text
 from ..services import (
@@ -75,6 +75,7 @@ def list_messages(
     before_id: int | None = Query(None),
     around_id: int | None = Query(None),
     limit: int = Query(50, ge=1, le=200),
+    topic: int | None = Query(None, ge=0),  # тема группы; 0 — «Общее»
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -82,6 +83,8 @@ def list_messages(
     purge_expired(db)
     release_scheduled(db)
     q = load_messages_query().where(Message.chat_id == chat_id, alive_filter())
+    if topic is not None:
+        q = q.where(Message.topic_id.is_(None) if topic == 0 else Message.topic_id == topic)
     if around_id is not None:
         before_id = around_id + limit // 2
     if before_id is not None:
@@ -141,6 +144,13 @@ def send_message(
     db: Session = Depends(get_db),
 ):
     chat, member = get_membership(db, chat_id, user)
+    # Повтор после обрыва связи: сообщение уже дошло — отдаём его, а не создаём второе.
+    if data.client_id:
+        dup = db.execute(
+            load_messages_query().where(Message.chat_id == chat.id, Message.sender_id == user.id, Message.client_id == data.client_id)
+        ).scalars().first()
+        if dup is not None:
+            return serialize_messages(db, [dup], user, _members(db, chat.id))[0]
     if chat.type not in ONE_TO_ONE and chat.only_admins_post and member.role not in ("owner", "admin"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "В этой группе пишут только администраторы")
     if chat.type == "channel" and member.role not in ("owner", "admin"):
@@ -312,9 +322,24 @@ def send_message(
         and MENTION_ALL_RE.search(text)
     )
 
+    topic_id = None
+    if chat.topics_enabled and chat.type == "group":
+        topic_id = data.topic_id
+        if topic_id is None and data.reply_to_id:
+            src = db.get(Message, data.reply_to_id)
+            topic_id = src.topic_id if src is not None and src.chat_id == chat.id else None
+        if topic_id is not None:
+            topic = db.get(ChatTopic, topic_id)
+            if topic is None or topic.chat_id != chat.id:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "Тема не найдена")
+            if topic.closed and not is_chat_admin:
+                raise HTTPException(status.HTTP_403_FORBIDDEN, "Тема закрыта: писать в неё могут только администраторы")
+
     msg = Message(
         chat_id=chat.id,
         sender_id=user.id,
+        client_id=data.client_id,
+        topic_id=topic_id,
         kind="poll" if data.poll else ("sticker" if sticker else (special or "text")),
         sticker=sticker,
         quote_enc=encrypt_text(quote) if quote else None,
@@ -362,6 +387,8 @@ def send_message(
     msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
     # Push уходит после ответа клиенту — отправитель не ждёт push-сервисы.
     background.add_task(notify.deliver_message, SessionLocal, msg.id)
+    if linkpreview.first_url(text) and linkpreview.wants_preview(msg, chat, get_workspace(db)):
+        background.add_task(linkpreview.attach, SessionLocal, msg.id)
     if chat.type not in ONE_TO_ONE and has_outgoing(db, chat.id):
         background.add_task(dispatch_outgoing, msg.id)
     return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
@@ -387,7 +414,9 @@ def message_thread(message_id: int, user: User = Depends(get_current_user), db: 
 
 
 @router.patch("/messages/{message_id}")
-def edit_message(message_id: int, data: MessageEdit, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def edit_message(
+    message_id: int, data: MessageEdit, background: BackgroundTasks, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+):
     msg, chat, _ = _own_message(db, message_id, user)
     if msg.sender_id != user.id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Можно редактировать только свои сообщения")
@@ -408,10 +437,17 @@ def edit_message(message_id: int, data: MessageEdit, user: User = Depends(get_cu
         return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
     # История правок: сохраняем прежний текст. В секретных чатах — только шифротекст, как и само сообщение.
     db.add(MessageRevision(message_id=msg.id, text_enc=msg.text_enc, created_at=msg.edited_at or msg.created_at))
+    old_url = linkpreview.first_url(decrypt_text(msg.text_enc))
     msg.text_enc = encrypt_text(new_text)
     msg.edited_at = now
     msg.updated_at = now
+    new_url = linkpreview.first_url(new_text)
+    if new_url != old_url:
+        msg.link_preview_enc = None  # ссылка поменялась — старая карточка уже не о том
+        msg.preview_file_id = None
     db.commit()
+    if new_url and new_url != old_url and linkpreview.wants_preview(msg, chat, get_workspace(db)):
+        background.add_task(linkpreview.attach, SessionLocal, msg.id)
     msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
     return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
 

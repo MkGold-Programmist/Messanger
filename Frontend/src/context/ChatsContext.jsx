@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useNavigate } from 'react-router-dom'
 import { api, absoluteUrl } from '../lib/api'
 import { prefetchMany } from '../lib/chatCache'
+import { startOutbox } from '../lib/outbox'
 import { currentSubscription, playMessageSound, refreshPushSubscription, registerServiceWorker } from '../lib/push'
 import { Avatar } from '../components/ui/kit'
 import { useApp } from './AppContext'
@@ -127,6 +128,10 @@ export const ChatsProvider = ({ children }) => {
   }, [tick])
 
   useEffect(() => {
+    startOutbox()
+  }, [])
+
+  useEffect(() => {
     tick()
     const wake = () => document.visibilityState === 'visible' && tick()
     document.addEventListener('visibilitychange', wake)
@@ -194,7 +199,7 @@ export const ChatsProvider = ({ children }) => {
   const unreadTotal = useMemo(() => chats.reduce((sum, c) => sum + (c.is_muted || c.is_archived ? 0 : c.unread_count), 0), [chats])
 
   useEffect(() => {
-    document.title = unreadTotal ? `(${unreadTotal}) Bastion` : 'Bastion'
+    document.title = unreadTotal ? `(${unreadTotal}) CompWork` : 'CompWork'
     if ('setAppBadge' in navigator) (unreadTotal ? navigator.setAppBadge(unreadTotal) : navigator.clearAppBadge?.())?.catch?.(() => {})
   }, [unreadTotal])
 

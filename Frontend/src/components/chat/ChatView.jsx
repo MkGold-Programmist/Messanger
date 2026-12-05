@@ -22,6 +22,8 @@ import { AI_LANGS, setGifs } from '../../lib/extras'
 import { startCall } from '../../lib/calls'
 import { parseLocation, shortPreview } from '../../lib/rich'
 import { AiModal, HistoryModal, LangPicker, QuoteModal } from './MessageTools'
+import { enqueue, flushOutbox, hasQueued, newClientId, useOutbox } from '../../lib/outbox'
+import { TopicBar, TopicModal } from './Topics'
 
 const SECRET_HINT = {
   waiting: 'Ждём, пока собеседник откроет секретный чат на своём устройстве',
@@ -272,6 +274,26 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     return () => clearInterval(id)
   }, [hasExpiring])
 
+  // ----- темы группы: -1 — все сообщения, 0 — «Общее», N — тема -----
+  const topicsOn = !!chat?.topics_enabled
+  const [topicSel, setTopicSel] = useState({ chatId: null, id: -1 })
+  const topicId = topicsOn && topicSel.chatId === chatId ? topicSel.id : -1
+  const pickTopic = (id) => setTopicSel({ chatId, id })
+  const [topicData, setTopicData] = useState({ chatId: null, list: [] })
+  const topics = useMemo(() => (topicsOn && topicData.chatId === chatId ? topicData.list : []), [topicsOn, topicData, chatId])
+  const [topicEdit, setTopicEdit] = useState(null) // { topic } | { topic: null }
+  const topicStamp = chat?.last_activity_at
+  useEffect(() => {
+    if (!topicsOn) return
+    let alive = true
+    api.get(`/api/chats/${chatId}/topics`).then((r) => alive && setTopicData({ chatId, list: r.topics })).catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [topicsOn, chatId, topicStamp])
+  const topicsById = useMemo(() => Object.fromEntries(topics.map((t) => [t.id, t])), [topics])
+  const activeTopic = topicId > 0 ? topicsById[topicId] : null
+
   // ----- секретный чат: согласование ключей и расшифровка на устройстве -----
   const isSecret = chat?.type === 'secret'
   const [secret, setSecret] = useState({ state: 'none' })
@@ -324,7 +346,35 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       return { ...m, text: plain[m.id] ?? '⚠ Не удалось расшифровать на этом устройстве' }
     })
   }, [messages, now, isSecret, plain])
-  const visible = shown
+  // Неотправленные (нет сети) лежат в очереди и показываются в ленте с часиками.
+  const outbox = useOutbox()
+  const visible = useMemo(() => {
+    const queuedHere = outbox.filter((i) => i.chatId === chatId).map((i) => i.message)
+    const all = queuedHere.length ? [...shown, ...queuedHere] : shown
+    if (!topicsOn || topicId < 0) return all
+    return all.filter((m) => m.kind === 'system' || (topicId === 0 ? m.topic_id == null : m.topic_id === topicId))
+  }, [shown, outbox, chatId, topicsOn, topicId])
+
+  useEffect(() => {
+    const sent = (e) => {
+      const d = e.detail
+      if (d.chatId !== chatId) return
+      setMessages((list) => mergeMessages(list.filter((m) => m.id !== d.tempId), [d.saved]))
+      readRef.current = Math.max(readRef.current, d.saved.id)
+    }
+    const failed = (e) => {
+      const d = e.detail
+      if (d.chatId !== chatId) return
+      setMessages((list) => [...list, { ...d.message, pending: false, queued: false, failed: true, retryPayload: d.retry }])
+      toast(d.error, 'error')
+    }
+    window.addEventListener('bastion:outbox-sent', sent)
+    window.addEventListener('bastion:outbox-failed', failed)
+    return () => {
+      window.removeEventListener('bastion:outbox-sent', sent)
+      window.removeEventListener('bastion:outbox-failed', failed)
+    }
+  }, [chatId, toast])
 
   // Прокрутка: держимся низа, при подгрузке истории сохраняем позицию.
   useLayoutEffect(() => {
@@ -473,8 +523,10 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       return
     }
     const tempId = `tmp-${Date.now()}`
+    const clientId = newClientId()
     const optimistic = {
       id: tempId,
+      client_id: clientId,
       chat_id: chatId,
       kind: 'text',
       pending: true,
@@ -489,9 +541,33 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       reactions: [],
     }
     stickRef.current = true
-    setMessages((list) => [...list, optimistic])
     const reply = replyTo
     setReplyTo(null)
+    const body = {
+      text,
+      reply_to_id: reply?.id,
+      quote: reply?._quote,
+      is_confidential: confidential,
+      request_kind: visa?.kind,
+      request_deadline: visa?.deadline ? visa.deadline.toISOString() : undefined,
+      request_assignee_id: visa?.assignee?.id,
+      urgent,
+      silent,
+      dlp_ack: dlpAck,
+      media,
+      client_id: clientId,
+      topic_id: topicId > 0 ? topicId : undefined,
+    }
+    // Без сети (или пока впереди есть неотправленные) текст встаёт в очередь и уйдёт сам.
+    const queueable = !file && !isSecret
+    const toQueue = () =>
+      enqueue({ key: clientId, chatId, tempId, body, message: { ...optimistic, topic_id: body.topic_id ?? null, pending: true, queued: true }, retry: { text: plainText, confidential, visa, urgent, silent, dlpAck } })
+    if (queueable && hasQueued(chatId)) {
+      toQueue()
+      flushOutbox()
+      return
+    }
+    setMessages((list) => [...list, { ...optimistic, topic_id: body.topic_id ?? null }])
     try {
       let fileId = null
       if (file) {
@@ -499,20 +575,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         setProgress(0)
         fileId = (await uploadFile(file, setProgress)).id
       }
-      const saved = await api.post(`/api/chats/${chatId}/messages`, {
-        text,
-        file_id: fileId,
-        reply_to_id: reply?.id,
-        quote: reply?._quote,
-        is_confidential: confidential,
-        request_kind: visa?.kind,
-        request_deadline: visa?.deadline ? visa.deadline.toISOString() : undefined,
-        request_assignee_id: visa?.assignee?.id,
-        urgent,
-        silent,
-        dlp_ack: dlpAck,
-        media,
-      })
+      const saved = await api.post(`/api/chats/${chatId}/messages`, { ...body, file_id: fileId })
       if (slowMode) setSlowLocal(Date.now() + chat.slow_mode_seconds * 1000)
       if (isSecret) setPlain((p) => ({ ...p, [saved.id]: plainText }))
       setMessages((list) => mergeMessages(list.filter((m) => m.id !== tempId), [saved]))
@@ -522,6 +585,12 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         last_activity_at: saved.created_at,
       })
     } catch (e) {
+      if (queueable && !e.status) {
+        setMessages((list) => list.filter((m) => m.id !== tempId))
+        toQueue()
+        toast('Нет сети — сообщение отправится само, когда связь вернётся')
+        return
+      }
       // Сообщение остаётся в ленте с кнопкой «Повторить» — текст не теряется.
       setMessages((list) => list.map((m) => (m.id === tempId ? { ...m, pending: false, failed: true, uploadProgress: undefined, retryPayload: { text: plainText, file, confidential, visa, urgent, silent, dlpAck, media } } : m)))
       if (e.status === 429 && slowMode) loadDetails() // сервер скажет точное время следующего сообщения
@@ -780,7 +849,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const copySelected = () => {
     const out = selectedMsgs
       .filter((m) => m.text && !(m.is_confidential && m.sender?.id !== user.id))
-      .map((m) => `${m.sender?.display_name || 'Bastion'}, ${timeHM(m.created_at)}:\n${m.text}`)
+      .map((m) => `${m.sender?.display_name || 'CompWork'}, ${timeHM(m.created_at)}:\n${m.text}`)
       .join('\n\n')
     if (!out) return toast('В выбранных сообщениях нет текста', 'error')
     navigator.clipboard?.writeText(out).then(() => toast(`Скопировано: ${selectedMsgs.length}`))
@@ -915,7 +984,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
             {selectedMsgs.some(canDeleteMsg) && <IconButton icon="trash" label="Удалить выбранные" onClick={deleteSelected} className="text-danger" />}
           </div>
         )}
-        <header className="shrink-0 h-14 sm:h-16 flex items-center gap-1 sm:gap-2 px-1.5 sm:px-3 bg-panel border-b border-line safe-top z-10">
+        <header className="shrink-0 h-14 sm:h-16 flex items-center gap-1 sm:gap-2 px-1.5 sm:px-3 bg-panel/90 backdrop-blur-xl backdrop-saturate-150 border-b border-line safe-top z-10">
           <IconButton icon="back" label="Назад" onClick={() => navigate('/')} className="md:hidden" />
           <button type="button" onClick={() => { setThreadOf(null); setInfoOpen((v) => !v) }} className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer rounded-xl px-1.5 py-1 hover:bg-hover/60">
             <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={42} online={chat.peer?.online} saved={chat.is_saved} group={isGroup} />
@@ -943,6 +1012,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           <IconButton icon="info" label="Информация о чате" active={infoOpen} onClick={() => { setThreadOf(null); setInfoOpen((v) => !v) }} />
         </header>
 
+        {topicsOn && <TopicBar topics={topics} active={topicId} onPick={pickTopic} onCreate={() => setTopicEdit({ topic: null })} onEdit={(t) => setTopicEdit({ topic: t })} />}
         {/* Закреплённое */}
         {searchOpen && <ChatSearchBar key={searchSeed} initialQuery={searchSeed} chatId={chatId} onClose={() => setSearchOpen(false)} onJump={jumpToMessage} />}
         {details?.pinned && (
@@ -988,6 +1058,11 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
                     )}
                     {firstUnread && (
                       <div className="my-2 py-1 text-center text-[13px] font-semibold text-accent-ink bg-panel/80">Непрочитанные сообщения</div>
+                    )}
+                    {topicsOn && topicId < 0 && m.topic_id && topicsById[m.topic_id] && m.kind !== 'system' && (!prev || prev.topic_id !== m.topic_id || newDay) && (
+                      <button type="button" onClick={() => pickTopic(m.topic_id)} className={`flex ${m.sender?.id === user.id ? 'ml-auto' : 'ml-11'} w-fit mt-1.5 mb-0.5 px-2 py-0.5 rounded-full bg-black/25 dark:bg-white/10 text-white text-[11.5px] font-semibold backdrop-blur-sm cursor-pointer`}>
+                        {topicsById[m.topic_id].emoji} {topicsById[m.topic_id].title}
+                      </button>
                     )}
                     <MessageBubble
                       msg={m}
@@ -1052,7 +1127,13 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
             </button>
           </div>
         )}
+        {activeTopic?.closed && !isChatAdmin ? (
+          <p className="shrink-0 px-4 py-3 text-center text-[13px] text-muted bg-panel border-t border-line safe-bottom">
+            <Icon name="lock" className="w-4 h-4 inline -mt-0.5" /> Тема «{activeTopic.title}» закрыта — писать в неё могут администраторы
+          </p>
+        ) : (
         <Composer
+          topicLabel={activeTopic ? `${activeTopic.emoji} ${activeTopic.title}` : topicsOn && topicId === 0 ? '💬 Общее' : null}
           chatId={chatId}
           onPoll={() => setPollOpen(true)}
           onEditLast={editLast}
@@ -1082,6 +1163,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           slowUntil={slowUntil}
           disabledReason={isSecret && secret.state !== 'ready' ? SECRET_HINT[secret.state] || 'Согласуем ключи шифрования…' : chat.can_post ? null : isChannel ? 'Вы подписаны на канал — публикуют администраторы' : 'Писать в этой группе могут только администраторы'}
         />
+        )}
 
         {dragOver && (
           <div className="absolute inset-3 z-20 rounded-2xl border-2 border-dashed border-accent bg-accent-soft backdrop-blur-sm grid place-items-center pointer-events-none">
@@ -1090,6 +1172,19 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         )}
       </section>
 
+      <TopicModal
+        open={!!topicEdit}
+        chatId={chatId}
+        topic={topicEdit?.topic || null}
+        isAdmin={isChatAdmin}
+        onClose={() => setTopicEdit(null)}
+        onSaved={(r) => {
+          setTopicData({ chatId, list: r.topics })
+          if (r.id) pickTopic(r.id)
+          else if (topicId > 0 && !r.topics.some((t) => t.id === topicId)) pickTopic(-1)
+        }}
+        onError={(m) => toast(m, 'error')}
+      />
       <PollModal open={pollOpen} onClose={() => setPollOpen(false)} onCreate={createPoll} />
       <RemindModal message={reminding} onClose={() => setReminding(null)} toast={toast} />
       {taskFrom && (

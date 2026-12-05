@@ -1,4 +1,4 @@
-"""Bastion — корпоративный мессенджер. FastAPI-бэкенд."""
+"""CompWork — корпоративный мессенджер. FastAPI-бэкенд."""
 from __future__ import annotations
 
 import time
@@ -11,10 +11,10 @@ from fastapi.responses import JSONResponse
 
 from .config import settings
 from . import realtime  # noqa: F401  регистрирует события мгновенного пробуждения
-from .routers import admin, ai, auth, bots, calendar, calls, chats, crm, extras, files, media, messages, push, social, tasks, timeman, users
+from .routers import admin, ai, auth, bots, calendar, calls, chats, crm, extras, files, media, messages, push, recovery, social, tasks, timeman, topics, users
 
 app = FastAPI(
-    title="Bastion Messenger API",
+    title="CompWork Messenger API",
     version="2.0.0",
     description="Закрытый мессенджер для компаний: личные чаты, группы, шифрование данных в базе, журнал аудита.",
     docs_url="/api/docs",
@@ -90,5 +90,5 @@ def health():
     }
 
 
-for module in (auth, users, chats, messages, files, media, push, admin, tasks, crm, calendar, timeman, extras, social, bots, calls, ai):
+for module in (auth, users, chats, messages, files, media, push, admin, tasks, crm, calendar, timeman, extras, social, bots, calls, ai, topics, recovery):
     app.include_router(module.router)

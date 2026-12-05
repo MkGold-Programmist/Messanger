@@ -54,14 +54,17 @@ def request(
     timeout: float = 10.0,
     max_bytes: int = MAX_BODY,
     check_host: bool = True,
+    truncate: bool = False,
 ) -> tuple[int, bytes, dict]:
     if check_host:
         check_public_https(url)
-    req = urllib.request.Request(url, data=body, method=method, headers={"User-Agent": "Bastion/2.0", **(headers or {})})
+    req = urllib.request.Request(url, data=body, method=method, headers={"User-Agent": "CompWork/2.0", **(headers or {})})
     try:
         with _opener.open(req, timeout=timeout) as resp:
             data = resp.read(max_bytes + 1)
             if len(data) > max_bytes:
+                if truncate:
+                    return resp.status, data[:max_bytes], dict(resp.headers)
                 raise OutboundError("Ответ слишком большой")
             return resp.status, data, dict(resp.headers)
     except urllib.error.HTTPError as exc:

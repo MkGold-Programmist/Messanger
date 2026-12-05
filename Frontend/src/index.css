@@ -2,62 +2,75 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ---------------------------------------------------------------
-   Bastion · фирменная палитра: красный + белый / красный + чёрный.
-   Красный — «сигнальный», как штамп на документе. Он отмечает
-   действие и «моё» (свои сообщения, активный чат), всё остальное
-   держится на нейтральных тонах, чтобы переписку было легко читать.
+   CompWork · «Пломба».
+   Интерфейс — графит на холодной бумаге: долгую переписку и таблицы CRM
+   легко читать. Красный — сигнал, как пломба на документе: он отмечает
+   только действие, непрочитанное и «моё». Навигация — тёмная графитовая
+   полоса, на которой держится узнаваемость продукта.
    --------------------------------------------------------------- */
 :root {
-  --bg: #f2efef;
+  --bg: #eceef1;              /* холодная бумага */
   --panel: #ffffff;
-  --raised: #f7f4f4;
-  --hover: #f3eded;
-  --line: #e8e1e1;
-  --fg: #1c1112;
-  --muted: #736668;
-  --faint: #ab9fa1;
+  --raised: #f5f6f8;
+  --hover: #eff1f4;
+  --line: #e1e4e9;
+  --fg: #15171c;              /* графит */
+  --muted: #626977;
+  --faint: #9aa0ab;
   --accent: #d71f2b;          /* сигнальный красный */
   --accent-ink: #b3121d;      /* красный для мелкого текста на белом */
-  --accent-soft: #fdecec;
+  --accent-soft: #fdeced;
   --accent-fg: #ffffff;
+  --select: #1c1f26;          /* выбранное: графит, а не красный — красный остаётся сигналом */
+  --select-fg: #ffffff;
+  --rail: #15171c;
+  --rail-fg: #ffffff;
+  --rail-muted: #8d94a1;
+  --rail-hover: rgba(255, 255, 255, 0.07);
   --bubble-in: #ffffff;
-  --bubble-in-fg: #1c1112;
+  --bubble-in-fg: #15171c;
   --bubble-out: #d71f2b;
   --bubble-out-fg: #ffffff;
   --seal: #b3121d;
-  --seal-soft: #fdecec;
+  --seal-soft: #fdeced;
   --danger: #c4151f;
   --ok: #1f9d55;
-  --chat-bg: #efe9e9;
-  --pattern: rgba(120, 20, 28, 0.07);
-  --shadow: 0 1px 1px rgba(60, 10, 14, 0.06), 0 10px 28px -8px rgba(60, 10, 14, 0.16);
-  --bubble-shadow: 0 1px 1.5px rgba(60, 10, 14, 0.12);
+  --chat-bg: #e6e9ee;
+  --pattern: rgba(21, 23, 28, 0.07);
+  --shadow: 0 1px 1px rgba(16, 20, 28, 0.05), 0 12px 32px -10px rgba(16, 20, 28, 0.18);
+  --bubble-shadow: 0 1px 1.5px rgba(16, 20, 28, 0.1);
   color-scheme: light;
 }
 
 .dark {
-  --bg: #000000;
-  --panel: #0f0f10;
-  --raised: #19191b;
-  --hover: #1d1c1e;
-  --line: #252326;
-  --fg: #f5efef;
-  --muted: #9b9193;
-  --faint: #625a5c;
-  --accent: #ee2b38;
-  --accent-ink: #ff5a63;
-  --accent-soft: #2a0c0f;
+  --bg: #0b0c0f;
+  --panel: #121418;
+  --raised: #191c21;
+  --hover: #1d2026;
+  --line: #252930;
+  --fg: #eceef2;
+  --muted: #8e95a2;
+  --faint: #5b616c;
+  --accent: #ef3340;
+  --accent-ink: #ff5c66;
+  --accent-soft: #2b0f13;
   --accent-fg: #ffffff;
-  --bubble-in: #1b1a1c;
-  --bubble-in-fg: #f5efef;
+  --select: #262a33;
+  --select-fg: #ffffff;
+  --rail: #07080a;
+  --rail-fg: #ffffff;
+  --rail-muted: #7c8390;
+  --rail-hover: rgba(255, 255, 255, 0.06);
+  --bubble-in: #1b1e24;
+  --bubble-in-fg: #eceef2;
   --bubble-out: #c8151f;
   --bubble-out-fg: #ffffff;
-  --seal: #ff5a63;
-  --seal-soft: #2a0c0f;
-  --danger: #ff5a63;
+  --seal: #ff5c66;
+  --seal-soft: #2b0f13;
+  --danger: #ff5c66;
   --ok: #3ccf7b;
-  --chat-bg: #070707;
-  --pattern: rgba(238, 43, 56, 0.09);
+  --chat-bg: #08090b;
+  --pattern: rgba(255, 255, 255, 0.06);
   --shadow: 0 1px 1px rgba(0, 0, 0, 0.6), 0 14px 34px -10px rgba(0, 0, 0, 0.9);
   --bubble-shadow: none;
   color-scheme: dark;
@@ -65,7 +78,8 @@
 
 @theme inline {
   --font-sans: "Golos Text", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Unbounded", "Golos Text", ui-sans-serif, sans-serif;
+  --font-display: "Golos Text", ui-sans-serif, system-ui, sans-serif;
+  --font-brand: "Unbounded", "Golos Text", ui-sans-serif, sans-serif;
   --color-bg: var(--bg);
   --color-panel: var(--panel);
   --color-raised: var(--raised);
@@ -78,6 +92,12 @@
   --color-accent-ink: var(--accent-ink);
   --color-accent-soft: var(--accent-soft);
   --color-accent-fg: var(--accent-fg);
+  --color-select: var(--select);
+  --color-select-fg: var(--select-fg);
+  --color-rail: var(--rail);
+  --color-rail-fg: var(--rail-fg);
+  --color-rail-muted: var(--rail-muted);
+  --color-rail-hover: var(--rail-hover);
   --color-seal: var(--seal);
   --color-seal-soft: var(--seal-soft);
   --color-danger: var(--danger);
@@ -104,9 +124,38 @@ body {
   overscroll-behavior: none;
 }
 
+/* Заголовки — тот же Golos, но плотнее; Unbounded остаётся только для знака CompWork. */
 .font-display {
   font-family: var(--font-display);
+  letter-spacing: -0.022em;
+  font-feature-settings: "ss01", "cv01";
+}
+.font-brand {
+  font-family: var(--font-brand);
   letter-spacing: -0.01em;
+}
+/* Цифры в счётчиках, суммах и времени не «прыгают». */
+.tabular-nums, time { font-variant-numeric: tabular-nums; }
+
+@layer base {
+  h1, h2, h3 { text-wrap: balance; }
+  p, li, dd { text-wrap: pretty; }
+  :root { interpolate-size: allow-keywords; }
+}
+
+/* Переходы между разделами — View Transitions API (Chrome, Edge, Safari 18+).
+   Короткий перекрёстный переход: экран меняется, но не «мигает». */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.16s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-old(main-pane) { animation: vt-out 0.14s ease-in both; }
+::view-transition-new(main-pane) { animation: vt-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes vt-out { to { opacity: 0; transform: translateY(-4px); } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 
 /* В слое base, чтобы outline-none у полей ввода (сообщение, поиск) мог его отключить. */
@@ -180,7 +229,7 @@ body {
 
 /* ---------- Штамп визы ---------- */
 .stamp {
-  font-family: var(--font-display);
+  font-family: var(--font-brand);
   border: 2.5px solid currentColor;
   border-radius: 6px;
   padding: 3px 9px 2px;
@@ -255,14 +304,14 @@ body {
    Узор — SVG-маска, окрашенная цветом темы: одна и та же картинка
    выглядит красной на белом и тёмно-алой на чёрном. */
 :root {
-  --wall-a: #fbf4f3;
-  --wall-b: #f1e2e2;
-  --wall-ink: rgba(183, 18, 29, 0.13);
+  --wall-a: #f3f5f8;
+  --wall-b: #e2e6ec;
+  --wall-ink: rgba(40, 48, 64, 0.075);
 }
 .dark {
-  --wall-a: #1b0709;
-  --wall-b: #050505;
-  --wall-ink: rgba(238, 43, 56, 0.16);
+  --wall-a: #12151b;
+  --wall-b: #060708;
+  --wall-ink: rgba(255, 255, 255, 0.045);
 }
 .backdrop-base {
   background: radial-gradient(120% 90% at 20% 0%, var(--wall-a), var(--wall-b));
@@ -273,7 +322,7 @@ body {
   mask-repeat: repeat;
 }
 
-/* Сенсорные экраны: долгое нажатие на сообщение открывает меню Bastion,
+/* Сенсорные экраны: долгое нажатие на сообщение открывает меню CompWork,
    а не системное выделение текста с лупой (iOS) и меню «Копировать» (Android). */
 @media (pointer: coarse) {
   .bubble {
@@ -311,4 +360,11 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .spoiler { animation: none; }
+}
+
+/* Пломба на экране входа: один раз «ложится» на полотно при загрузке. */
+.auth-seal { animation: seal-in 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; filter: drop-shadow(0 30px 60px rgba(215, 31, 43, 0.35)); }
+@keyframes seal-in {
+  from { opacity: 0; transform: rotate(-14deg) scale(1.08) translateY(30px); }
+  to { opacity: 1; transform: rotate(-8deg); }
 }

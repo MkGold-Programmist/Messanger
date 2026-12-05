@@ -189,6 +189,30 @@ const BareBody = ({ msg, mine, isGroup, showAuthor, nameColor, meta, onJump, onO
   </>
 )
 
+// Карточка ссылки: страницу заранее открыл сервер, картинка хранится у нас — сайт не видит читателей.
+const LinkCard = ({ card, mine }) => {
+  let host = card.site
+  try {
+    host = card.site || new URL(card.url).hostname
+  } catch {
+    /* оставляем как есть */
+  }
+  return (
+    <a
+      href={card.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => e.stopPropagation()}
+      className={`mt-1.5 mb-0.5 flex flex-col gap-1 pl-2.5 pr-2 py-1.5 rounded-lg border-l-[3px] clear-both no-underline ${mine ? 'border-white/80 bg-white/12 hover:bg-white/18' : 'border-accent bg-accent-soft/60 hover:bg-accent-soft'}`}
+    >
+      <span className={`text-[12.5px] font-bold truncate ${mine ? '' : 'text-accent-ink'}`}>{host}</span>
+      <span className="text-[13.5px] font-semibold leading-snug line-clamp-2">{card.title}</span>
+      {card.description && <span className={`text-[12.5px] leading-snug line-clamp-3 ${mine ? 'opacity-85' : 'text-muted'}`}>{card.description}</span>}
+      {card.image && <img src={absoluteUrl(card.image)} alt="" loading="lazy" className="mt-1 w-full max-h-52 object-cover rounded-md bg-black/10" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
+    </a>
+  )
+}
+
 const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, showAvatar, readCount, members, secure, highlighted, onContext, onReact, onJump, onReply, onDecide, onVote, onClosePoll, onRetry, onOpenRef, onOpenThread, onHistory, translation, onCloseTranslation, onOpenForeign, selectMode = false, selected = false, onSelect }) => {
   const [revealed, setRevealed] = useState(false)
   const timer = useRef(null)
@@ -288,7 +312,13 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
       {timeHM(msg.created_at)}
       {mine && !msg.deleted && !isChannel && (
         msg.pending ? (
-          <Icon name="timer" className="w-3.5 h-3.5" />
+          msg.queued ? (
+            <span className="inline-flex items-center gap-0.5" title="Нет сети — сообщение отправится само, когда связь вернётся">
+              <Icon name="timer" className="w-3.5 h-3.5" /> ждёт сети
+            </span>
+          ) : (
+            <Icon name="timer" className="w-3.5 h-3.5" />
+          )
         ) : msg.failed ? (
           <button
             type="button"
@@ -417,10 +447,13 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
                 <p className="h-3">{meta}</p>
               </>
             ) : msg.text ? (
-              <p className="whitespace-pre-wrap">
-                <RichText text={msg.text} mine={mine} meUsername={meUsername} mentionAll={msg.mention_all} />
-                {meta}
-              </p>
+              <>
+                <p className="whitespace-pre-wrap">
+                  <RichText text={msg.text} mine={mine} meUsername={meUsername} mentionAll={msg.mention_all} />
+                  {meta}
+                </p>
+                {msg.link_preview && <LinkCard card={msg.link_preview} mine={mine} />}
+              </>
             ) : (
               <p className="h-3">{meta}</p>
             )}

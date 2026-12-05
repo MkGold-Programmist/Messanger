@@ -69,7 +69,8 @@ const ChatRow = ({ chat, active, onOpen, meId, onMenu }) => {
         if (press.current === 'fired') return
         onMenu?.(chat, { x: e.clientX, y: e.clientY })
       }}
-      className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-xl text-left transition cursor-pointer ${active ? 'bg-accent text-accent-fg' : 'hover:bg-hover'}`}
+      aria-current={active ? 'page' : undefined}
+      className={`relative w-full flex items-center gap-3 px-2.5 py-2 rounded-2xl text-left transition-colors cursor-pointer ${active ? 'bg-select text-select-fg shadow-[var(--shadow)]' : 'hover:bg-hover'}`}
     >
       <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={52} online={chat.peer?.online} saved={chat.is_saved} group={chat.type === 'group' || chat.type === 'channel'} />
       <span className="flex-1 min-w-0">
@@ -309,7 +310,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                   onClick={() => setFolder(f.id)}
                   onContextMenu={(e) => { e.preventDefault(); if (f.id !== 'visas') tabMenu(f.id, { x: e.clientX, y: e.clientY }) }}
                   className={`shrink-0 flex items-center gap-1.5 h-8 px-3 rounded-full text-[13px] font-semibold transition cursor-pointer ${
-                    folder === f.id ? 'bg-accent text-accent-fg' : 'text-muted hover:bg-hover'
+                    folder === f.id ? 'bg-select text-select-fg' : 'text-muted hover:bg-hover'
                   }`}
                 >
                   {f.id === 'visas' && <Icon name="stamp" className="w-3.5 h-3.5" />}
@@ -331,7 +332,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                   onClick={() => setFolder(id)}
                   onContextMenu={(e) => { e.preventDefault(); tabMenu(id, { x: e.clientX, y: e.clientY }) }}
                   onDoubleClick={() => setEditor({ folder: f })}
-                  className={`shrink-0 flex items-center gap-1.5 h-8 px-3 rounded-full text-[13px] font-semibold transition cursor-pointer ${folder === id ? 'bg-accent text-accent-fg' : 'text-muted hover:bg-hover'}`}
+                  className={`shrink-0 flex items-center gap-1.5 h-8 px-3 rounded-full text-[13px] font-semibold transition cursor-pointer ${folder === id ? 'bg-select text-select-fg' : 'text-muted hover:bg-hover'}`}
                 >
                   {f.emoji && <span aria-hidden="true">{f.emoji}</span>}
                   {f.title}

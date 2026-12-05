@@ -185,7 +185,7 @@ const Agenda = ({ days, events, now, onOpen, onCreate }) => (
         const today = sameYmd(d, now)
         return (
           <section key={ymd(d)}>
-            <h3 className={`flex items-center gap-2 text-[13px] font-bold uppercase tracking-wide mb-1.5 ${today ? 'text-accent-ink' : 'text-muted'}`}>
+            <h3 className={`flex items-center gap-2 text-[13px] font-bold mb-1.5 ${today ? 'text-accent-ink' : 'text-muted'}`}>
               {weekdayShort(d)}, {dayMonth(d)}
               {today && <span className="normal-case bg-accent text-accent-fg rounded-full px-2 py-px text-[11px]">сегодня</span>}
               <button

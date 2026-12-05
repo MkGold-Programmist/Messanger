@@ -98,7 +98,15 @@ def workspace_public(db: Session = Depends(get_db)):
         "setup_code_required": users_count == 0 and bool(settings.setup_code),
         "registration_open": ws.registration_open,
         "allowed_email_domain": ws.allowed_email_domain,
+        "password_reset_email": _reset_by_email(ws),
     }
+
+
+def _reset_by_email(ws) -> bool:
+    from .. import mailer
+
+    cfg = mailer.config(ws)
+    return cfg is not None and cfg.app_url is not None
 
 
 @router.post("/auth/register", status_code=201)
@@ -252,7 +260,7 @@ def setup_2fa(user: User = Depends(get_current_user), db: Session = Depends(get_
     secret = totp.new_secret()
     user.totp_secret = encrypt_text(secret)
     db.commit()
-    return {"secret": secret, "uri": totp.otpauth_uri(secret, user.email, f"Bastion · {get_workspace(db).name}")}
+    return {"secret": secret, "uri": totp.otpauth_uri(secret, user.email, f"CompWork · {get_workspace(db).name}")}
 
 
 @router.post("/auth/2fa/enable")

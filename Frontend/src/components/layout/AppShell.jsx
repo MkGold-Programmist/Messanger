@@ -50,8 +50,8 @@ const Rail = () => {
   const dark = user?.theme === 'dark' || (user?.theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
   return (
-    <nav className="hidden md:flex w-[76px] shrink-0 flex-col items-center gap-1 py-3 bg-panel border-r border-line" aria-label="Разделы">
-      <div className="mb-4" title={workspace?.name}>
+    <nav className="hidden md:flex w-[76px] shrink-0 flex-col items-center gap-0.5 py-3 bg-rail text-rail-muted overflow-y-auto no-scrollbar" aria-label="Разделы">
+      <div className="mb-3 shrink-0" title={workspace?.name}>
         <Logo size={42} />
       </div>
       {NAV.filter((n) => !n.admin || isAdmin).map((n) => {
@@ -61,28 +61,30 @@ const Rail = () => {
             key={n.to}
             to={n.to}
             end={n.end}
+            viewTransition
             title={n.label}
-            className={`relative w-full py-2 flex flex-col items-center gap-1 text-[11px] font-semibold transition ${
-              active ? 'text-accent-ink' : 'text-muted hover:text-fg'
-            }`}
+            className={`group relative w-full py-1 flex flex-col items-center gap-0.5 text-[10.5px] font-semibold transition-colors ${active ? 'text-rail-fg' : 'hover:text-rail-fg'}`}
           >
-            {active && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-accent" />}
-            <Icon name={n.icon} className="w-[22px] h-[22px]" />
+            {/* Активный раздел — светлая «таблетка» под значком и красная пломба слева */}
+            {active && <span className="absolute left-0 top-1 h-8 w-[3px] rounded-r-full bg-accent" />}
+            <span className={`w-11 h-8 rounded-xl grid place-items-center transition-colors ${active ? 'bg-rail-hover ring-1 ring-white/10' : 'group-hover:bg-rail-hover'}`}>
+              <Icon name={n.icon} className="w-[21px] h-[21px]" />
+            </span>
             {n.label}
             {badges[n.to]?.n > 0 && (
-              <span className="absolute top-0.5 right-1.5">
+              <span className="absolute top-0 right-2 ring-2 ring-rail rounded-full">
                 <Badge>{badges[n.to].n}</Badge>
               </span>
             )}
           </NavLink>
         )
       })}
-      <div className="mt-auto flex flex-col items-center gap-2">
+      <div className="mt-auto pt-2 flex flex-col items-center gap-1.5">
         <WorkDayButton />
         <button
           type="button"
           onClick={() => window.dispatchEvent(new Event('bastion:palette'))}
-          className="w-10 h-10 rounded-full grid place-items-center text-muted hover:text-fg hover:bg-hover cursor-pointer"
+          className="w-10 h-10 rounded-xl grid place-items-center hover:text-rail-fg hover:bg-rail-hover cursor-pointer"
           title="Быстрый переход (Ctrl+K)"
           aria-label="Быстрый переход"
         >
@@ -91,14 +93,14 @@ const Rail = () => {
         <button
           type="button"
           onClick={() => updateProfile({ theme: dark ? 'light' : 'dark' })}
-          className="w-10 h-10 rounded-full grid place-items-center text-muted hover:text-fg hover:bg-hover cursor-pointer"
+          className="w-10 h-10 rounded-xl grid place-items-center hover:text-rail-fg hover:bg-rail-hover cursor-pointer"
           title={dark ? 'Светлая тема' : 'Тёмная тема'}
           aria-label="Сменить тему"
         >
           <Icon name={dark ? 'sun' : 'moon'} />
         </button>
-        <button type="button" onClick={() => navigate('/settings')} className="cursor-pointer" aria-label="Мой профиль">
-          <Avatar src={user?.avatar} name={user?.display_name} id={user?.id} size={40} online />
+        <button type="button" onClick={() => navigate('/settings')} className="cursor-pointer rounded-full ring-2 ring-white/10 hover:ring-white/30 transition" aria-label="Мой профиль">
+          <Avatar src={user?.avatar} name={user?.display_name} id={user?.id} size={38} online />
         </button>
       </div>
     </nav>
@@ -114,18 +116,20 @@ const BottomTabs = () => {
   if (pathname.startsWith('/c/')) return null
   const extra = NAV.filter((n) => !n.tab && (!n.admin || isAdmin))
   const moreActive = extra.some((n) => pathname.startsWith(n.to))
-  const tabCls = (active) => `relative flex-1 flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px] font-semibold ${active ? 'text-accent-ink' : 'text-muted'}`
+  const tabCls = (active) => `relative flex-1 flex flex-col items-center gap-0.5 pt-1.5 pb-1.5 text-[11px] font-semibold transition-colors ${active ? 'text-fg' : 'text-muted'}`
   return (
     <>
       <nav className="md:hidden flex shrink-0 bg-panel/95 backdrop-blur border-t border-line safe-bottom" aria-label="Разделы">
         {NAV.filter((n) => n.tab).map((n) => {
           const active = n.to === '/' ? isChatsPath(pathname) : pathname.startsWith(n.to)
           return (
-            <NavLink key={n.to} to={n.to} end={n.end} className={tabCls(active)}>
-              <Icon name={n.icon} className="w-6 h-6" />
+            <NavLink key={n.to} to={n.to} end={n.end} viewTransition className={tabCls(active)}>
+              <span className={`w-14 h-8 rounded-full grid place-items-center transition-colors ${active ? 'bg-select text-select-fg' : ''}`}>
+                <Icon name={n.icon} className="w-[22px] h-[22px]" />
+              </span>
               {n.label}
               {badges[n.to]?.n > 0 && (
-                <span className="absolute top-1 left-1/2 ml-1.5">
+                <span className="absolute top-0.5 left-1/2 ml-2.5 ring-2 ring-panel rounded-full">
                   <Badge>{badges[n.to].n}</Badge>
                 </span>
               )}
@@ -133,7 +137,9 @@ const BottomTabs = () => {
           )
         })}
         <button type="button" onClick={() => setMore(true)} className={`${tabCls(moreActive)} cursor-pointer`} aria-haspopup="dialog">
-          <Icon name="grid" className="w-6 h-6" />
+          <span className={`w-14 h-8 rounded-full grid place-items-center transition-colors ${moreActive ? 'bg-select text-select-fg' : ''}`}>
+            <Icon name="grid" className="w-[22px] h-[22px]" />
+          </span>
           Ещё
           {extra.some((n) => badges[n.to]?.n > 0) && <span className="absolute top-1.5 left-1/2 ml-2 w-2.5 h-2.5 rounded-full bg-accent" />}
         </button>
@@ -150,7 +156,7 @@ const BottomTabs = () => {
                   type="button"
                   onClick={() => {
                     setMore(false)
-                    navigate(n.to)
+                    navigate(n.to, { viewTransition: true })
                   }}
                   className={`flex flex-col items-center gap-1.5 py-3 rounded-2xl text-[12px] font-semibold cursor-pointer ${pathname.startsWith(n.to) ? 'bg-accent-soft text-accent-ink' : 'hover:bg-hover'}`}
                 >
@@ -198,7 +204,7 @@ const AppShell = () => (
   <ChatsProvider>
     <div className="h-dvh w-full flex flex-col md:flex-row overflow-hidden bg-bg">
       <Rail />
-      <main className="flex-1 min-h-0 min-w-0 flex">
+      <main className="flex-1 min-h-0 min-w-0 flex [view-transition-name:main-pane]">
         <Outlet />
       </main>
       <BottomTabs />

@@ -4,7 +4,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -116,7 +116,7 @@ def can_view_file(db: Session, f: StoredFile, viewer_id: str) -> bool:
     in_chat = db.execute(
         select(Message.id)
         .join(ChatMember, ChatMember.chat_id == Message.chat_id)
-        .where(Message.file_id == f.id, ChatMember.user_id == viewer_id, Message.deleted_at.is_(None))
+        .where(or_(Message.file_id == f.id, Message.preview_file_id == f.id), ChatMember.user_id == viewer_id, Message.deleted_at.is_(None))
         .limit(1)
     ).first()
     if in_chat:

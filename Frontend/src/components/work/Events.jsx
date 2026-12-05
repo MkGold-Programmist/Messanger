@@ -301,7 +301,7 @@ export const EventCard = ({ event, onClose, onChanged }) => {
       {ev.description && <p className="mt-4 text-[14.5px] whitespace-pre-wrap break-words">{ev.description}</p>}
 
       <div className="mt-4">
-        <p className="text-[13px] font-bold text-muted uppercase tracking-wide mb-2">
+        <p className="text-[13px] font-bold text-muted mb-2">
           Участники · {ev.attendees.length + 1}
           {counts.accepted ? <span className="normal-case font-semibold text-ok"> · {counts.accepted} придут</span> : null}
         </p>
