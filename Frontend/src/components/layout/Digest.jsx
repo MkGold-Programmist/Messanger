@@ -111,13 +111,13 @@ const Digest = () => {
         {/* Шапка — лист календаря: крупное число дня и приветствие на графите. */}
         <div className="relative flex items-center gap-4 px-5 pt-5 pb-5 bg-rail text-rail-fg">
           <span className="shrink-0 w-[68px] rounded-2xl overflow-hidden bg-white text-[#15171c] text-center shadow-[var(--shadow)]" aria-hidden="true">
-            <span className="block bg-accent text-white text-[11px] font-bold py-1 first-letter:uppercase">{weekday}</span>
+            <span className="block bg-leaf-top text-white text-[11px] font-bold py-1 first-letter:uppercase">{weekday}</span>
             <span className="block font-brand font-bold text-[30px] leading-[44px] tabular-nums">{new Date().getDate()}</span>
           </span>
           <div className="min-w-0">
             <p className="text-[13px] font-semibold text-rail-muted first-letter:uppercase">{today}</p>
             <h2 className="font-display text-[22px] font-bold leading-tight mt-0.5">{d.greeting}</h2>
-            <p className="text-[14px] text-white/80 mt-1">
+            <p className="text-[14px] text-white/85 mt-1">
               {empty ? 'Срочного ничего нет.' : 'Вот что ждёт вас сегодня.'}
             </p>
           </div>

@@ -70,7 +70,7 @@ const ChatRow = ({ chat, active, onOpen, meId, onMenu }) => {
         onMenu?.(chat, { x: e.clientX, y: e.clientY })
       }}
       aria-current={active ? 'page' : undefined}
-      className={`relative w-full flex items-center gap-3 px-2.5 py-2 rounded-2xl text-left transition-colors cursor-pointer ${active ? 'bg-select text-select-fg shadow-[var(--shadow)]' : 'hover:bg-hover'}`}
+      className={`relative w-full flex items-center gap-3 px-2.5 py-2 rounded-2xl text-left transition-colors cursor-pointer ${active ? 'bg-select text-select-fg glow-accent' : 'hover:bg-hover'}`}
     >
       <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={52} online={chat.peer?.online} saved={chat.is_saved} group={chat.type === 'group' || chat.type === 'channel'} />
       <span className="flex-1 min-w-0">
@@ -95,7 +95,7 @@ const ChatRow = ({ chat, active, onOpen, meId, onMenu }) => {
               @
             </span>
           )}
-          {chat.unread_count > 0 && <Badge muted={chat.is_muted}>{chat.unread_count}</Badge>}
+          {chat.unread_count > 0 && <Badge muted={chat.is_muted} className={active ? '!bg-white !text-accent' : ''}>{chat.unread_count}</Badge>}
         </span>
       </span>
     </button>
@@ -458,7 +458,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
         <button
           type="button"
           onClick={() => setMenuOpen((v) => !v)}
-          className="w-14 h-14 rounded-2xl bg-accent text-accent-fg grid place-items-center shadow-[var(--shadow)] hover:brightness-110 transition cursor-pointer"
+          className="w-14 h-14 rounded-2xl bg-accent text-accent-fg grid place-items-center glow-accent hover:brightness-110 hover:-translate-y-0.5 active:scale-95 transition cursor-pointer"
           aria-label="Создать"
         >
           <Icon name={menuOpen ? 'x' : 'edit'} className="w-6 h-6" />

@@ -939,7 +939,7 @@ const Composer = ({
                   onPointerUp={editing ? (e) => e.button === 0 && submit() : sendPressEnd}
                   onPointerLeave={() => pressTimer.current && clearTimeout(pressTimer.current)}
                   onContextMenu={(e) => { e.preventDefault(); if (!editing) setPanel('schedule') }}
-                  className={`w-10 h-10 rounded-full grid place-items-center bg-accent text-accent-fg shrink-0 transition hover:brightness-110 active:scale-95 cursor-pointer ${slowLeft && !editing ? 'opacity-50' : ''}`}
+                  className={`w-10 h-10 rounded-full grid place-items-center bg-accent text-accent-fg shrink-0 transition hover:brightness-110 active:scale-90 cursor-pointer glow-accent animate-swap ${slowLeft && !editing ? 'opacity-50' : ''}`}
                   aria-label={editing ? 'Сохранить' : 'Отправить (удерживайте, чтобы отложить)'}
                   title={editing ? 'Сохранить' : 'Отправить · правый клик — отправить позже'}
                 >
@@ -963,7 +963,7 @@ const Composer = ({
                   onPointerDown={micDown}
                   onClick={(e) => e.detail === 0 && !afterSend() && recorder.start()}
                   onContextMenu={(e) => e.preventDefault()}
-                  className="w-10 h-10 rounded-full grid place-items-center text-muted hover:text-accent-ink hover:bg-accent-soft shrink-0 transition cursor-pointer touch-none select-none"
+                  className="w-10 h-10 rounded-full grid place-items-center text-muted hover:text-accent-ink hover:bg-accent-soft shrink-0 transition cursor-pointer touch-none select-none animate-swap"
                   aria-label="Записать голосовое сообщение"
                   title="Голосовое: удерживайте и говорите · вверх — без рук · влево — отмена"
                 >

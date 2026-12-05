@@ -213,8 +213,22 @@ const LinkCard = ({ card, mine }) => {
   )
 }
 
+// Какие сообщения уже были на экране: анимация появления — только для действительно новых,
+// а не для всей истории при открытии чата и не повторно, когда «ждёт сети» сменяется сохранённым.
+const seenMessages = new Set()
+const isFreshMessage = (msg) => {
+  const key = msg.client_id || msg.id
+  if (key == null) return false
+  if (seenMessages.has(key)) return false
+  seenMessages.add(key)
+  if (msg.client_id && msg.id != null) seenMessages.add(msg.id)
+  const at = Date.parse(msg.created_at || '')
+  return !!msg.pending || (Number.isFinite(at) && Date.now() - at < 6000)
+}
+
 const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, showAvatar, readCount, members, secure, highlighted, onContext, onReact, onJump, onReply, onDecide, onVote, onClosePoll, onRetry, onOpenRef, onOpenThread, onHistory, translation, onCloseTranslation, onOpenForeign, selectMode = false, selected = false, onSelect }) => {
   const [revealed, setRevealed] = useState(false)
+  const [fresh] = useState(() => isFreshMessage(msg))
   const timer = useRef(null)
   const longPress = useRef(null)
   const touchStart = useRef(null)
@@ -376,10 +390,10 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
         }}
         className={
           isSticker
-            ? `relative max-w-[min(84%,560px)] flex flex-col ${mine ? 'items-end' : 'items-start'} select-none`
+            ? `relative max-w-[min(84%,560px)] flex flex-col ${mine ? 'items-end' : 'items-start'} select-none ${fresh ? (mine ? 'msg-new-out' : 'msg-new-in') : ''}`
             : `bubble relative max-w-[min(84%,560px)] px-3 pt-1.5 pb-2 rounded-[18px] shadow-[var(--bubble-shadow)] text-[15px] leading-[1.4] break-words ${
                 mine ? 'bg-bubble-out text-bubble-out-fg' : 'bg-bubble-in text-bubble-in-fg'
-              } ${showAvatar ? (mine ? 'rounded-br-[5px] bubble-tail-out' : 'rounded-bl-[5px] bubble-tail-in') : ''} ${sealed ? 'sealed cursor-pointer' : ''} ${secure ? 'no-copy' : ''}`
+              } ${showAvatar ? (mine ? 'rounded-br-[5px] bubble-tail-out' : 'rounded-bl-[5px] bubble-tail-in') : ''} ${sealed ? 'sealed cursor-pointer' : ''} ${secure ? 'no-copy' : ''} ${fresh ? (mine ? 'msg-new-out' : 'msg-new-in') : ''}`
         }
         onClick={reveal}
       >

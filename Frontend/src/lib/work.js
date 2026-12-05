@@ -13,10 +13,10 @@ export const TASK_STATUS = {
 // Этапы — последовательность, поэтому и цвет идёт по шкале: от светлого графита к тёмному,
 // а финальный счёт — красная «пломба». Итоги: зелёный — успех, серый — провал.
 export const DEAL_STAGES = [
-  { id: 'new', label: 'Новая', color: '#9aa1ad' },
-  { id: 'prep', label: 'Подготовка документов', color: '#7f8794' },
-  { id: 'invoice', label: 'Счёт выставлен', color: '#666e7b' },
-  { id: 'work', label: 'В работе', color: '#4f5663' },
+  { id: 'new', label: 'Новая', color: '#b4b4bb' },
+  { id: 'prep', label: 'Подготовка документов', color: '#8e8e95' },
+  { id: 'invoice', label: 'Счёт выставлен', color: '#68686f' },
+  { id: 'work', label: 'В работе', color: '#46464c' },
   { id: 'final', label: 'Финальный счёт', color: '#d71f2b' },
   { id: 'won', label: 'Сделка успешна', color: '#1f9d55' },
   { id: 'lost', label: 'Сделка провалена', color: '#9aa0ab' },

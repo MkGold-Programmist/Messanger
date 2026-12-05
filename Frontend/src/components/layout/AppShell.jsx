@@ -50,9 +50,9 @@ const Rail = () => {
   const dark = user?.theme === 'dark' || (user?.theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
   return (
-    <nav className="hidden md:flex w-[76px] shrink-0 flex-col items-center gap-0.5 py-3 bg-rail text-rail-muted overflow-y-auto no-scrollbar" aria-label="Разделы">
+    <nav className="hidden md:flex w-[76px] shrink-0 flex-col items-center gap-0.5 py-3 bg-rail text-rail-muted border-r border-rail-line overflow-y-auto no-scrollbar" aria-label="Разделы">
       <div className="mb-3 shrink-0" title={workspace?.name}>
-        <Logo size={42} />
+        <Logo size={42} tone="rail" />
       </div>
       {NAV.filter((n) => !n.admin || isAdmin).map((n) => {
         const active = n.to === '/' ? isChatsPath(pathname) : pathname.startsWith(n.to)
@@ -66,14 +66,17 @@ const Rail = () => {
             className={`group relative w-full py-1 flex flex-col items-center gap-0.5 text-[10.5px] font-semibold transition-colors ${active ? 'text-rail-fg' : 'hover:text-rail-fg'}`}
           >
             {/* Активный раздел — светлая «таблетка» под значком и красная пломба слева */}
-            {active && <span className="absolute left-0 top-1 h-8 w-[3px] rounded-r-full bg-accent" />}
-            <span className={`w-11 h-8 rounded-xl grid place-items-center transition-colors ${active ? 'bg-rail-hover ring-1 ring-white/10' : 'group-hover:bg-rail-hover'}`}>
-              <Icon name={n.icon} className="w-[21px] h-[21px]" />
+            {/* Подсветка активного раздела «переезжает» к новому значку через View Transitions — без JS-анимаций. */}
+            {active && <span className="absolute left-0 top-1 h-8 w-[3px] rounded-r-full bg-rail-mark [view-transition-name:rail-mark]" />}
+            <span className="relative w-11 h-8 grid place-items-center">
+              {active && <span className="absolute inset-0 rounded-xl bg-rail-hover ring-1 ring-white/15 [view-transition-name:rail-pill]" />}
+              {!active && <span className="absolute inset-0 rounded-xl group-hover:bg-rail-hover transition-colors" />}
+              <Icon name={n.icon} className="relative w-[21px] h-[21px] transition-transform duration-200 group-hover:scale-110 group-active:scale-95" />
             </span>
             {n.label}
             {badges[n.to]?.n > 0 && (
               <span className="absolute top-0 right-2 ring-2 ring-rail rounded-full">
-                <Badge>{badges[n.to].n}</Badge>
+                <Badge className="!bg-rail-badge-bg !text-rail-badge-fg">{badges[n.to].n}</Badge>
               </span>
             )}
           </NavLink>
@@ -124,8 +127,9 @@ const BottomTabs = () => {
           const active = n.to === '/' ? isChatsPath(pathname) : pathname.startsWith(n.to)
           return (
             <NavLink key={n.to} to={n.to} end={n.end} viewTransition className={tabCls(active)}>
-              <span className={`w-14 h-8 rounded-full grid place-items-center transition-colors ${active ? 'bg-select text-select-fg' : ''}`}>
-                <Icon name={n.icon} className="w-[22px] h-[22px]" />
+              <span className="relative w-14 h-8 grid place-items-center">
+                {active && <span className="absolute inset-0 rounded-full bg-select [view-transition-name:tab-pill]" />}
+                <Icon name={n.icon} className={`relative w-[22px] h-[22px] transition-colors ${active ? 'text-select-fg' : ''}`} />
               </span>
               {n.label}
               {badges[n.to]?.n > 0 && (
@@ -137,8 +141,9 @@ const BottomTabs = () => {
           )
         })}
         <button type="button" onClick={() => setMore(true)} className={`${tabCls(moreActive)} cursor-pointer`} aria-haspopup="dialog">
-          <span className={`w-14 h-8 rounded-full grid place-items-center transition-colors ${moreActive ? 'bg-select text-select-fg' : ''}`}>
-            <Icon name="grid" className="w-[22px] h-[22px]" />
+          <span className="relative w-14 h-8 grid place-items-center">
+            {moreActive && <span className="absolute inset-0 rounded-full bg-select [view-transition-name:tab-pill]" />}
+            <Icon name="grid" className={`relative w-[22px] h-[22px] ${moreActive ? 'text-select-fg' : ''}`} />
           </span>
           Ещё
           {extra.some((n) => badges[n.to]?.n > 0) && <span className="absolute top-1.5 left-1/2 ml-2 w-2.5 h-2.5 rounded-full bg-accent" />}

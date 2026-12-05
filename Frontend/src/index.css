@@ -2,76 +2,92 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ---------------------------------------------------------------
-   CompWork · «Пломба».
-   Интерфейс — графит на холодной бумаге: долгую переписку и таблицы CRM
-   легко читать. Красный — сигнал, как пломба на документе: он отмечает
-   только действие, непрочитанное и «моё». Навигация — тёмная графитовая
-   полоса, на которой держится узнаваемость продукта.
+   CompWork · «Красная печать».
+   Светлая тема — красное и белое: красная навигация, белые листы, красные
+   «мои» сообщения и выбранное. Тёмная — красное и чёрное: настоящий чёрный
+   (экономит батарею на OLED) и красный, который на нём горит.
+   Нейтральные тона без синевы и без розового — чистый белый и чистый чёрный.
    --------------------------------------------------------------- */
 :root {
-  --bg: #eceef1;              /* холодная бумага */
+  --bg: #f5f5f6;
   --panel: #ffffff;
-  --raised: #f5f6f8;
-  --hover: #eff1f4;
-  --line: #e1e4e9;
-  --fg: #15171c;              /* графит */
-  --muted: #626977;
-  --faint: #9aa0ab;
-  --accent: #d71f2b;          /* сигнальный красный */
-  --accent-ink: #b3121d;      /* красный для мелкого текста на белом */
-  --accent-soft: #fdeced;
+  --raised: #f6f6f7;
+  --hover: #f1f1f3;
+  --line: #e9e9ec;
+  --fg: #141416;
+  --muted: #6b6b73;
+  --faint: #a2a2a9;
+  --accent: #d71f2b;
+  --accent-ink: #b5121e;
+  --accent-soft: #fdebec;
   --accent-fg: #ffffff;
-  --select: #1c1f26;          /* выбранное: графит, а не красный — красный остаётся сигналом */
+  --select: #d71f2b;
   --select-fg: #ffffff;
-  --rail: #15171c;
+  --rail: #d71f2b;
   --rail-fg: #ffffff;
-  --rail-muted: #8d94a1;
-  --rail-hover: rgba(255, 255, 255, 0.07);
+  --rail-muted: rgba(255, 255, 255, 0.78);
+  --rail-hover: rgba(0, 0, 0, 0.16);
+  --rail-mark: #ffffff;
+  --rail-line: transparent;
+  --rail-badge-bg: #ffffff;
+  --rail-badge-fg: #c4151f;
+  --rail-logo-bg: #ffffff;
+  --rail-logo-fg: #d71f2b;
+  --leaf-top: #141416;
   --bubble-in: #ffffff;
-  --bubble-in-fg: #15171c;
+  --bubble-in-fg: #141416;
   --bubble-out: #d71f2b;
   --bubble-out-fg: #ffffff;
-  --seal: #b3121d;
-  --seal-soft: #fdeced;
+  --seal: #b5121e;
+  --seal-soft: #fdebec;
   --danger: #c4151f;
   --ok: #1f9d55;
-  --chat-bg: #e6e9ee;
-  --pattern: rgba(21, 23, 28, 0.07);
-  --shadow: 0 1px 1px rgba(16, 20, 28, 0.05), 0 12px 32px -10px rgba(16, 20, 28, 0.18);
-  --bubble-shadow: 0 1px 1.5px rgba(16, 20, 28, 0.1);
+  --chat-bg: #f3f3f4;
+  --pattern: rgba(215, 31, 43, 0.08);
+  --glow: rgba(215, 31, 43, 0.28);
+  --shadow: 0 1px 1px rgba(20, 20, 22, 0.04), 0 12px 32px -12px rgba(20, 20, 22, 0.16);
+  --bubble-shadow: 0 1px 1.5px rgba(20, 20, 22, 0.08);
   color-scheme: light;
 }
 
 .dark {
-  --bg: #0b0c0f;
-  --panel: #121418;
-  --raised: #191c21;
-  --hover: #1d2026;
-  --line: #252930;
-  --fg: #eceef2;
-  --muted: #8e95a2;
-  --faint: #5b616c;
-  --accent: #ef3340;
-  --accent-ink: #ff5c66;
-  --accent-soft: #2b0f13;
+  --bg: #000000;
+  --panel: #0b0b0c;
+  --raised: #141416;
+  --hover: #18181b;
+  --line: #202023;
+  --fg: #f4f4f5;
+  --muted: #8d8d95;
+  --faint: #56565c;
+  --accent: #ec2533;
+  --accent-ink: #ff5a64;
+  --accent-soft: #2a0a0d;
   --accent-fg: #ffffff;
-  --select: #262a33;
+  --select: #ec2533;
   --select-fg: #ffffff;
-  --rail: #07080a;
+  --rail: #000000;
   --rail-fg: #ffffff;
-  --rail-muted: #7c8390;
-  --rail-hover: rgba(255, 255, 255, 0.06);
-  --bubble-in: #1b1e24;
-  --bubble-in-fg: #eceef2;
-  --bubble-out: #c8151f;
+  --rail-muted: #77777e;
+  --rail-hover: rgba(255, 255, 255, 0.07);
+  --rail-mark: #ec2533;
+  --rail-line: rgba(255, 255, 255, 0.07);
+  --rail-badge-bg: #ec2533;
+  --rail-badge-fg: #ffffff;
+  --rail-logo-bg: #ec2533;
+  --rail-logo-fg: #ffffff;
+  --leaf-top: #ec2533;
+  --bubble-in: #161618;
+  --bubble-in-fg: #f4f4f5;
+  --bubble-out: #c8141f;
   --bubble-out-fg: #ffffff;
-  --seal: #ff5c66;
-  --seal-soft: #2b0f13;
-  --danger: #ff5c66;
+  --seal: #ff5a64;
+  --seal-soft: #2a0a0d;
+  --danger: #ff5a64;
   --ok: #3ccf7b;
-  --chat-bg: #08090b;
-  --pattern: rgba(255, 255, 255, 0.06);
-  --shadow: 0 1px 1px rgba(0, 0, 0, 0.6), 0 14px 34px -10px rgba(0, 0, 0, 0.9);
+  --chat-bg: #000000;
+  --pattern: rgba(236, 37, 51, 0.1);
+  --glow: rgba(236, 37, 51, 0.45);
+  --shadow: 0 1px 1px rgba(0, 0, 0, 0.7), 0 14px 34px -10px rgba(0, 0, 0, 0.95);
   --bubble-shadow: none;
   color-scheme: dark;
 }
@@ -98,6 +114,13 @@
   --color-rail-fg: var(--rail-fg);
   --color-rail-muted: var(--rail-muted);
   --color-rail-hover: var(--rail-hover);
+  --color-rail-mark: var(--rail-mark);
+  --color-rail-line: var(--rail-line);
+  --color-rail-badge-bg: var(--rail-badge-bg);
+  --color-rail-badge-fg: var(--rail-badge-fg);
+  --color-rail-logo-bg: var(--rail-logo-bg);
+  --color-rail-logo-fg: var(--rail-logo-fg);
+  --color-leaf-top: var(--leaf-top);
   --color-seal: var(--seal);
   --color-seal-soft: var(--seal-soft);
   --color-danger: var(--danger);
@@ -304,14 +327,14 @@ body {
    Узор — SVG-маска, окрашенная цветом темы: одна и та же картинка
    выглядит красной на белом и тёмно-алой на чёрном. */
 :root {
-  --wall-a: #f3f5f8;
-  --wall-b: #e2e6ec;
-  --wall-ink: rgba(40, 48, 64, 0.075);
+  --wall-a: #ffffff;
+  --wall-b: #f0eeee;
+  --wall-ink: rgba(215, 31, 43, 0.075);
 }
 .dark {
-  --wall-a: #12151b;
-  --wall-b: #060708;
-  --wall-ink: rgba(255, 255, 255, 0.045);
+  --wall-a: #1a0507;
+  --wall-b: #000000;
+  --wall-ink: rgba(236, 37, 51, 0.11);
 }
 .backdrop-base {
   background: radial-gradient(120% 90% at 20% 0%, var(--wall-a), var(--wall-b));
@@ -363,8 +386,78 @@ body {
 }
 
 /* Пломба на экране входа: один раз «ложится» на полотно при загрузке. */
-.auth-seal { animation: seal-in 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; filter: drop-shadow(0 30px 60px rgba(215, 31, 43, 0.35)); }
+:root { --auth-seal: #141416; --auth-seal-shadow: rgba(0, 0, 0, 0.35); }
+.dark { --auth-seal: #ec2533; --auth-seal-shadow: rgba(236, 37, 51, 0.4); }
+.auth-seal { animation: seal-in 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; filter: drop-shadow(0 30px 60px var(--auth-seal-shadow)); }
 @keyframes seal-in {
   from { opacity: 0; transform: rotate(-14deg) scale(1.08) translateY(30px); }
   to { opacity: 1; transform: rotate(-8deg); }
 }
+
+/* ---------- Анимации «Красной печати» ----------
+   Всё анимируется только через transform и opacity — это считает видеокарта,
+   без перерасчёта раскладки. Длительности короткие (120–320 мс), а при
+   prefers-reduced-motion общая заглушка выше сводит их к нулю. */
+
+/* Подсветка раздела «переезжает» между значками (View Transitions). */
+::view-transition-group(rail-pill),
+::view-transition-group(rail-mark),
+::view-transition-group(tab-pill) {
+  animation-duration: 0.32s;
+  animation-timing-function: cubic-bezier(0.3, 1.25, 0.5, 1);
+}
+::view-transition-old(rail-pill), ::view-transition-new(rail-pill),
+::view-transition-old(rail-mark), ::view-transition-new(rail-mark),
+::view-transition-old(tab-pill), ::view-transition-new(tab-pill) {
+  animation: none;
+  mix-blend-mode: normal;
+  height: 100%;
+}
+
+/* Счётчик «подпрыгивает», когда число меняется. */
+@keyframes badge-pop {
+  0% { transform: scale(0.4); opacity: 0; }
+  60% { transform: scale(1.18); opacity: 1; }
+  100% { transform: scale(1); }
+}
+.animate-badge { animation: badge-pop 0.32s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+
+/* Новое сообщение выезжает со своей стороны — как в живом разговоре. */
+@keyframes msg-in-out {
+  from { opacity: 0; transform: translate(14px, 10px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes msg-in-in {
+  from { opacity: 0; transform: translate(-14px, 10px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+.msg-new-out { animation: msg-in-out 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards; transform-origin: bottom right; }
+.msg-new-in { animation: msg-in-in 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards; transform-origin: bottom left; }
+
+/* Окна открываются с лёгкой пружиной. */
+@keyframes pop-spring {
+  0% { opacity: 0; transform: translateY(10px) scale(0.96); }
+  100% { opacity: 1; transform: none; }
+}
+@media (min-width: 40rem) {
+  .sm\:animate-pop { animation: pop-spring 0.24s cubic-bezier(0.25, 1.3, 0.5, 1) both; }
+}
+
+/* Красное свечение у главной кнопки — заметнее в тёмной теме. */
+.glow-accent { box-shadow: 0 8px 24px -8px var(--glow); }
+
+/* Карточки сделок и задач приподнимаются под курсором (только там, где есть мышь). */
+@media (hover: hover) {
+  .lift { transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.18s; }
+  .lift:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+}
+
+/* Длинные списки: браузер не рисует строки за пределами экрана. */
+.cv-auto { content-visibility: auto; contain-intrinsic-size: auto 72px; }
+
+/* Микрофон ↔ «отправить»: кнопка поворачивается и вырастает на месте прежней. */
+@keyframes swap-in {
+  from { opacity: 0; transform: scale(0.5) rotate(-60deg); }
+  to { opacity: 1; transform: none; }
+}
+.animate-swap { animation: swap-in 0.22s cubic-bezier(0.3, 1.4, 0.5, 1) backwards; }
