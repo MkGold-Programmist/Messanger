@@ -122,7 +122,7 @@ const BottomTabs = () => {
   const tabCls = (active) => `relative flex-1 flex flex-col items-center gap-0.5 pt-1.5 pb-1.5 text-[11px] font-semibold transition-colors ${active ? 'text-fg' : 'text-muted'}`
   return (
     <>
-      <nav className="md:hidden flex shrink-0 bg-panel/95 backdrop-blur border-t border-line safe-bottom" aria-label="Разделы">
+      <nav className="md:hidden flex shrink-0 glass border-t border-glass safe-bottom" aria-label="Разделы">
         {NAV.filter((n) => n.tab).map((n) => {
           const active = n.to === '/' ? isChatsPath(pathname) : pathname.startsWith(n.to)
           return (
@@ -152,7 +152,7 @@ const BottomTabs = () => {
       {more && (
         <div className="md:hidden fixed inset-0 z-[80] flex items-end" role="dialog" aria-modal="true" aria-label="Другие разделы">
           <div className="absolute inset-0 bg-black/45 animate-fade" onClick={() => setMore(false)} />
-          <div className="relative w-full bg-panel rounded-t-2xl p-3 pb-4 animate-sheet safe-bottom">
+          <div className="relative w-full glass-strong border-t border-glass rounded-t-3xl p-3 pb-4 animate-sheet safe-bottom">
             <div className="w-10 h-1 rounded-full bg-line mx-auto mb-3" />
             <div className="grid grid-cols-4 gap-2">
               {extra.map((n) => (
@@ -209,7 +209,7 @@ const AppShell = () => (
   <ChatsProvider>
     <div className="h-dvh w-full flex flex-col md:flex-row overflow-hidden bg-bg">
       <Rail />
-      <main className="flex-1 min-h-0 min-w-0 flex [view-transition-name:main-pane]">
+      <main className="flex-1 min-h-0 min-w-0 flex main-pane">
         <Outlet />
       </main>
       <BottomTabs />

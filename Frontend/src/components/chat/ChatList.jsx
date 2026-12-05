@@ -70,7 +70,7 @@ const ChatRow = ({ chat, active, onOpen, meId, onMenu }) => {
         onMenu?.(chat, { x: e.clientX, y: e.clientY })
       }}
       aria-current={active ? 'page' : undefined}
-      className={`relative w-full flex items-center gap-3 px-2.5 py-2 rounded-2xl text-left transition-colors cursor-pointer ${active ? 'bg-select text-select-fg glow-accent' : 'hover:bg-hover'}`}
+      className={`relative w-full flex items-center gap-3 px-2.5 py-2 rounded-2xl text-left transition-colors cursor-pointer ${active ? 'select-grad text-select-fg glow-accent' : 'hover:bg-hover'}`}
     >
       <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={52} online={chat.peer?.online} saved={chat.is_saved} group={chat.type === 'group' || chat.type === 'channel'} />
       <span className="flex-1 min-w-0">
@@ -275,7 +275,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
   }
 
   return (
-    <div className="h-full flex flex-col bg-panel">
+    <div className="h-full flex flex-col bg-panel list-ambient">
       <header className="px-3 pt-3 pb-2 safe-top">
         <div className="flex items-center gap-2 mb-3 md:hidden px-1">
           <p className="font-display font-bold text-xl flex-1 truncate">{workspace?.name || 'Чаты'}</p>
@@ -439,17 +439,17 @@ const ChatList = ({ activeId, onOpenMessage }) => {
         {menuOpen && (
           <>
             <div className="fixed inset-0" onClick={() => setMenuOpen(false)} />
-            <div className="absolute bottom-16 right-0 w-56 py-1.5 rounded-2xl bg-panel border border-line shadow-[var(--shadow)] animate-pop">
-              <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen('group') }}>
+            <div className="absolute bottom-16 right-0 w-60 p-1.5 rounded-2xl glass-strong border border-glass animate-pop origin-bottom-right">
+              <button type="button" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen('group') }}>
                 <Icon name="users" className="text-muted" /> Новая группа
               </button>
-              <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen('channel') }}>
+              <button type="button" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen('channel') }}>
                 <Icon name="megaphone" className="text-muted" /> Новый канал
               </button>
-              <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setSecretOpen(true) }}>
+              <button type="button" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setSecretOpen(true) }}>
                 <Icon name="lock" className="text-ok" /> Секретный чат
               </button>
-              <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); navigate('/people') }}>
+              <button type="button" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); navigate('/people') }}>
                 <Icon name="user" className="text-muted" /> Написать сотруднику
               </button>
             </div>
@@ -458,7 +458,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
         <button
           type="button"
           onClick={() => setMenuOpen((v) => !v)}
-          className="w-14 h-14 rounded-2xl bg-accent text-accent-fg grid place-items-center glow-accent hover:brightness-110 hover:-translate-y-0.5 active:scale-95 transition cursor-pointer"
+          className="w-14 h-14 rounded-2xl select-grad text-accent-fg grid place-items-center glow-accent hover:brightness-110 hover:-translate-y-0.5 active:scale-95 transition cursor-pointer"
           aria-label="Создать"
         >
           <Icon name={menuOpen ? 'x' : 'edit'} className="w-6 h-6" />

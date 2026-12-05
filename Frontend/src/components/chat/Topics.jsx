@@ -7,7 +7,7 @@ import Icon from '../ui/Icon'
 const EMOJI = ['💬', '🚀', '📌', '🛠', '📈', '🎯', '📣', '🧾', '🤝', '❓', '🔥', '✅']
 
 export const TopicBar = ({ topics, active, onPick, onCreate, onEdit }) => (
-  <nav aria-label="Темы группы" className="shrink-0 border-b border-line bg-panel/95 backdrop-blur">
+  <nav aria-label="Темы группы" className="border-t border-glass">
     <div className="max-w-3xl mx-auto flex items-center gap-1.5 px-2 sm:px-4 py-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none]">
       <Chip label="Все" emoji="🗂" active={active < 0} onClick={() => onPick(-1)} />
       {topics.map((t) => (

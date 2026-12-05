@@ -238,7 +238,7 @@ const mentionQuery = (text, caret) => {
 }
 
 const MentionList = ({ items, active, onPick }) => (
-  <div className="absolute bottom-full left-2 sm:left-4 mb-2 z-20 w-72 max-h-64 overflow-y-auto py-1.5 rounded-2xl bg-panel border border-line shadow-[var(--shadow)] animate-pop" role="listbox" aria-label="Упомянуть">
+  <div className="absolute bottom-full left-2 sm:left-4 mb-2 z-20 w-72 max-h-64 overflow-y-auto py-1.5 rounded-2xl glass-strong border border-glass animate-pop" role="listbox" aria-label="Упомянуть">
     {items.map((u, i) => (
       <button
         key={u.id}
@@ -263,7 +263,7 @@ const MentionList = ({ items, active, onPick }) => (
 )
 
 const QuickReplyList = ({ items, active, onPick, empty }) => (
-  <div className="absolute bottom-full left-2 sm:left-4 mb-2 z-20 w-80 max-w-[calc(100%-1rem)] max-h-72 overflow-y-auto py-1.5 rounded-2xl bg-panel border border-line shadow-[var(--shadow)] animate-pop" role="listbox" aria-label="Быстрые ответы">
+  <div className="absolute bottom-full left-2 sm:left-4 mb-2 z-20 w-80 max-w-[calc(100%-1rem)] max-h-72 overflow-y-auto py-1.5 rounded-2xl glass-strong border border-glass animate-pop" role="listbox" aria-label="Быстрые ответы">
     <p className="px-3 pt-0.5 pb-1 text-[13px] font-bold text-muted">Быстрые ответы</p>
     {items.length === 0 && <p className="px-3 py-2 text-[13px] text-muted">{empty}</p>}
     {items.map((q, i) => (
@@ -643,7 +643,7 @@ const Composer = ({
 
   if (disabledReason) {
     return (
-      <div className="shrink-0 px-4 py-4 text-center text-sm text-muted bg-panel/95 backdrop-blur border-t border-line safe-bottom flex items-center justify-center gap-2">
+      <div className="px-4 py-4 text-center text-sm text-muted glass border-t border-glass safe-bottom flex items-center justify-center gap-2">
         <Icon name="lock" className="w-4 h-4" /> {disabledReason}
       </div>
     )
@@ -681,7 +681,7 @@ const Composer = ({
   }
 
   return (
-    <div className="relative shrink-0 px-2 sm:px-4 pt-2 pb-2 safe-bottom">
+    <div className="relative px-2 sm:px-4 pt-2 pb-2.5 safe-bottom">
       <div className="max-w-3xl mx-auto">
         {!panel && slash !== null && (
           <QuickReplyList
@@ -695,7 +695,7 @@ const Composer = ({
         {panel === 'menu' && (
           <>
             <div className="fixed inset-0 z-10" onClick={() => setPanel(null)} />
-            <div className="absolute bottom-full left-2 sm:left-4 mb-2 z-20 w-72 py-1.5 rounded-2xl bg-panel border border-line shadow-[var(--shadow)] animate-pop">
+            <div className="absolute bottom-full left-2 sm:left-4 mb-2 z-20 w-72 py-1.5 rounded-2xl glass-strong border border-glass animate-pop">
               {menuItems.map((m) => (
                 <button
                   key={m.label}
@@ -710,7 +710,7 @@ const Composer = ({
             </div>
           </>
         )}
-        <div className="bg-panel rounded-[22px] shadow-[var(--shadow)] border border-line overflow-hidden">
+        <div className="glass-strong rounded-[24px] border border-glass overflow-hidden">
           {banner && (
             <div className="flex items-center gap-3 px-3 pt-2.5">
               <Icon name={editing ? 'edit' : 'reply'} className="w-5 h-5 text-accent-ink shrink-0" />

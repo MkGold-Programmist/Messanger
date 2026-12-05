@@ -88,8 +88,10 @@ const PATHS = {
 
 }
 
-export const Icon = ({ name, className = 'w-5 h-5', strokeWidth = 1.9 }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+// Без явного размера (className="text-muted") значок занял бы всю ширину родителя — подставляем 20 px.
+const SIZED = /(^|\s)(w-|size-|h-)/
+export const Icon = ({ name, className = '', strokeWidth = 1.9 }) => (
+  <svg className={SIZED.test(className) ? className : `w-5 h-5 shrink-0 ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {PATHS[name]}
   </svg>
 )

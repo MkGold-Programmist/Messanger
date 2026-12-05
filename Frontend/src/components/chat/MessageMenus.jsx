@@ -46,15 +46,15 @@ export const ContextMenu = ({ state, actions, onReact, onClose }) => {
     <div className="fixed inset-0 z-[85] bg-black/10 dark:bg-black/30 animate-fade" onClick={closeIfIntended} onContextMenu={closeIfIntended} onTouchEnd={(e) => fresh() && e.preventDefault()}>
       <div ref={ref} style={pos} className="absolute w-64 animate-pop" onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
         {onReact && (
-          <div role="group" aria-label="Реакции" className="flex justify-between gap-0.5 p-1.5 mb-1.5 rounded-full bg-panel border border-line shadow-[var(--shadow)]">
-            {QUICK_REACTIONS.map((e) => (
-              <button key={e} type="button" aria-label={`Реакция ${e}`} onClick={() => { onReact(e); onClose() }} className="w-9 h-9 rounded-full text-xl hover:bg-hover hover:scale-110 transition cursor-pointer">
+          <div role="group" aria-label="Реакции" className="flex justify-between gap-0.5 p-1.5 mb-1.5 rounded-full glass-strong border border-glass">
+            {QUICK_REACTIONS.map((e, i) => (
+              <button key={e} type="button" aria-label={`Реакция ${e}`} onClick={() => { onReact(e); onClose() }} style={{ animationDelay: `${40 + i * 28}ms` }} className="w-9 h-9 rounded-full text-xl hover:bg-hover hover:scale-125 active:scale-90 transition pop-stagger cursor-pointer">
                 {e}
               </button>
             ))}
           </div>
         )}
-        <div role="menu" aria-label="Действия с сообщением" className="py-1.5 rounded-2xl bg-panel border border-line shadow-[var(--shadow)] max-h-[min(70dvh,560px)] overflow-y-auto overscroll-contain">
+        <div role="menu" aria-label="Действия с сообщением" className="py-1.5 rounded-2xl glass-strong border border-glass max-h-[min(70dvh,560px)] overflow-y-auto overscroll-contain">
           {actions.map((a) => (
             <button
               key={a.label}

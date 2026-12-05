@@ -1,5 +1,6 @@
 /* Базовые элементы интерфейса CompWork. */
 import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { avatarColor, initials } from '../../lib/format'
 import { absoluteUrl } from '../../lib/api'
 import Icon from './Icon'
@@ -94,11 +95,12 @@ export const Modal = ({ open, onClose, title, children, footer, wide = false }) 
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
   if (!open) return null
-  return (
+  // Портал в <body>: окно всегда поверх всего, какой бы стековый контекст ни был у родителя.
+  return createPortal(
     <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 bg-black/40 backdrop-blur-[3px] animate-fade" onClick={onClose} />
       <div
-        className={`relative w-full ${wide ? 'sm:max-w-xl' : 'sm:max-w-md'} max-h-[88dvh] flex flex-col bg-panel sm:rounded-3xl rounded-t-3xl border border-line/60 shadow-[var(--shadow)] animate-sheet sm:animate-pop safe-bottom`}
+        className={`relative w-full ${wide ? 'sm:max-w-xl' : 'sm:max-w-md'} max-h-[88dvh] flex flex-col glass-strong sm:rounded-3xl rounded-t-3xl border border-glass animate-sheet sm:animate-pop safe-bottom`}
       >
         <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-2">
           <h2 className="text-[17px] font-bold">{title}</h2>
@@ -107,7 +109,8 @@ export const Modal = ({ open, onClose, title, children, footer, wide = false }) 
         <div className="px-5 pb-4 overflow-y-auto">{children}</div>
         {footer && <div className="px-5 py-3 border-t border-line flex justify-end gap-2">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
