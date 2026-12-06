@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .database import Base
@@ -185,6 +185,71 @@ class WorkDay(Base):
     paused_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
     paused_seconds: Mapped[int] = mapped_column(Integer, default=0)
     report_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Присутствие: office — подтверждено (Wi-Fi/геозона/QR), remote — по графику (удалёнка,
+    # командировка), outside — не подтверждено. Координаты не храним — только итог проверки.
+    presence: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    presence_method: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    office_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    end_presence: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    late_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Причина работы вне офиса и решение руководителя: pending | approved | rejected.
+    reason_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    review: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    reviewed_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # День, который забыли завершить, закрывается автоматически по последней активности.
+    auto_closed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+
+
+class WorkMark(Base):
+    """Журнал отметок дня: кто, когда и чем подтвердил присутствие. Только итог проверки
+    (метод, расстояние до офиса, точность) — без координат сотрудника."""
+
+    __tablename__ = "work_marks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    day_id: Mapped[int] = mapped_column(ForeignKey("work_days.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(10))  # start | pause | resume | finish | verify | auto
+    at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+    presence: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    method: Mapped[str | None] = mapped_column(String(12), nullable=True)  # wifi | geo | qr | remote | none
+    office_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    distance_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    accuracy_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    device: Mapped[str | None] = mapped_column(String(80), nullable=True)
+
+
+class Office(Base):
+    """Офис компании: геозона, сети (публичные IP офисного Wi-Fi) и QR-киоск на входе."""
+
+    __tablename__ = "offices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(80))
+    address: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lng: Mapped[float | None] = mapped_column(Float, nullable=True)
+    radius_m: Mapped[int] = mapped_column(Integer, default=150)
+    networks: Mapped[str | None] = mapped_column(Text, nullable=True)  # IP или CIDR, по одному в строке
+    qr_secret: Mapped[str] = mapped_column(String(64))
+    kiosk_key: Mapped[str] = mapped_column(String(64), index=True)
+    created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+
+
+class TimePolicy(Base):
+    """Правила учёта времени компании (одна строка)."""
+
+    __tablename__ = "time_policy"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # off — без проверки; soft — отмечать, где начат день; strict — вне офиса только с причиной.
+    mode: Mapped[str] = mapped_column(String(8), default="soft")
+    work_start: Mapped[str | None] = mapped_column(String(5), nullable=True, default="09:00")
+    grace_minutes: Mapped[int] = mapped_column(Integer, default=10)
+    # Через сколько часов незавершённый день закрывается сам.
+    auto_close_hours: Mapped[int] = mapped_column(Integer, default=14)
+    # Проверять место и при завершении дня (ушёл ли из офиса раньше — видно в журнале).
+    verify_finish: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
 ABSENCE_KINDS = ("vacation", "sick", "trip", "dayoff", "remote")

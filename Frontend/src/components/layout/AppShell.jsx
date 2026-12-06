@@ -9,7 +9,8 @@ import CommandPalette from './CommandPalette'
 import CatchUp from './CatchUp'
 import TwoFactor from './TwoFactor'
 import { useWorkCounters } from '../../lib/work'
-import { WorkDayButton } from '../work/WorkDay'
+import { WorkDayButton, WorkDayLayer } from '../work/WorkDay'
+import { navigateSmooth, prefetchRoute, useNavClick } from '../../lib/nav'
 import CallLayer from '../chat/CallWindow'
 import Digest from './Digest'
 import { useFeedUnread } from '../../lib/social'
@@ -47,6 +48,7 @@ const Rail = () => {
   const badges = useNavBadges()
   const { pathname } = useLocation()
   const navigate = useNavigate()
+  const navClick = useNavClick()
   const dark = user?.theme === 'dark' || (user?.theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
   return (
@@ -62,6 +64,9 @@ const Rail = () => {
             to={n.to}
             end={n.end}
             viewTransition
+            onClick={(e) => navClick(e, n.to)}
+            onPointerEnter={() => prefetchRoute(n.to)}
+            onFocus={() => prefetchRoute(n.to)}
             title={n.label}
             className={`group relative w-full py-1 flex flex-col items-center gap-0.5 text-[10.5px] font-semibold transition-colors ${active ? 'text-rail-fg' : 'hover:text-rail-fg'}`}
           >
@@ -115,6 +120,7 @@ const BottomTabs = () => {
   const badges = useNavBadges()
   const { pathname } = useLocation()
   const navigate = useNavigate()
+  const navClick = useNavClick()
   const [more, setMore] = useState(false)
   if (pathname.startsWith('/c/')) return null
   const extra = NAV.filter((n) => !n.tab && (!n.admin || isAdmin))
@@ -126,7 +132,7 @@ const BottomTabs = () => {
         {NAV.filter((n) => n.tab).map((n) => {
           const active = n.to === '/' ? isChatsPath(pathname) : pathname.startsWith(n.to)
           return (
-            <NavLink key={n.to} to={n.to} end={n.end} viewTransition className={tabCls(active)}>
+            <NavLink key={n.to} to={n.to} end={n.end} viewTransition onClick={(e) => navClick(e, n.to)} onTouchStart={() => prefetchRoute(n.to)} className={tabCls(active)}>
               <span className="relative w-14 h-8 grid place-items-center">
                 {active && <span className="absolute inset-0 rounded-full select-grad glow-accent [view-transition-name:tab-pill]" />}
                 <Icon name={n.icon} className={`relative w-[22px] h-[22px] transition-colors ${active ? 'text-select-fg' : ''}`} />
@@ -140,7 +146,7 @@ const BottomTabs = () => {
             </NavLink>
           )
         })}
-        <button type="button" onClick={() => setMore(true)} className={`${tabCls(moreActive)} cursor-pointer`} aria-haspopup="dialog">
+        <button type="button" onClick={() => setMore(true)} onTouchStart={() => extra.forEach((n) => prefetchRoute(n.to))} className={`${tabCls(moreActive)} cursor-pointer`} aria-haspopup="dialog">
           <span className="relative w-14 h-8 grid place-items-center">
             {moreActive && <span className="absolute inset-0 rounded-full select-grad glow-accent [view-transition-name:tab-pill]" />}
             <Icon name="grid" className={`relative w-[22px] h-[22px] ${moreActive ? 'text-select-fg' : ''}`} />
@@ -161,7 +167,7 @@ const BottomTabs = () => {
                   type="button"
                   onClick={() => {
                     setMore(false)
-                    navigate(n.to, { viewTransition: true })
+                    if (!pathname.startsWith(n.to)) navigateSmooth(navigate, n.to)
                   }}
                   className={`flex flex-col items-center gap-1.5 py-3 rounded-2xl text-[12px] font-semibold cursor-pointer ${pathname.startsWith(n.to) ? 'bg-accent-soft text-accent-ink' : 'hover:bg-hover'}`}
                 >
@@ -220,6 +226,7 @@ const AppShell = () => (
     <CatchUp />
     <Digest />
     <CallLayer />
+    <WorkDayLayer />
   </ChatsProvider>
 )
 

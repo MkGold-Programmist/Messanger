@@ -6,6 +6,10 @@
 // • refresh-токен — в httpOnly-cookie, JavaScript его вообще не видит;
 // • при 401 клиент один раз тихо обновляет токен и повторяет запрос.
 const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
+// Прямой адрес API без прокси фронтенда. Нужен там, где серверу важен настоящий IP
+// клиента (проверка офисной сети при отметке рабочего дня): прокси подставил бы свой.
+const DIRECT = (import.meta.env.VITE_DIRECT_API_URL || '').replace(/\/$/, '')
+let directBroken = false
 
 let accessToken = null
 let refreshing = null
@@ -25,9 +29,10 @@ export const tokenStore = {
 }
 
 export class ApiError extends Error {
-  constructor(message, status) {
+  constructor(message, status, data = null) {
     super(message)
     this.status = status
+    this.data = data
   }
 }
 
@@ -53,8 +58,9 @@ export const refreshSession = () => {
   return refreshing
 }
 
-async function request(method, path, { body, query, signal, form, raw, retried = false } = {}) {
-  let url = `${BASE}${path}`
+async function request(method, path, { body, query, signal, form, raw, retried = false, direct = false } = {}) {
+  const base = direct && DIRECT && !directBroken ? DIRECT : BASE
+  let url = `${base}${path}`
   if (query) {
     const params = new URLSearchParams()
     Object.entries(query).forEach(([k, v]) => v !== undefined && v !== null && params.set(k, v))
@@ -78,6 +84,11 @@ async function request(method, path, { body, query, signal, form, raw, retried =
     res = await fetch(url, { method, headers, body: payload, signal, credentials: 'include' })
   } catch (err) {
     if (err.name === 'AbortError') throw err
+    if (base !== BASE) {
+      // Прямой адрес недоступен (CORS, блокировка) — дальше ходим через прокси.
+      directBroken = true
+      return request(method, path, { body, query, signal, form, raw, retried })
+    }
     emitNet(false)
     throw new ApiError('Нет связи с сервером. Проверьте подключение.', 0)
   }
@@ -86,7 +97,7 @@ async function request(method, path, { body, query, signal, form, raw, retried =
   if (res.status === 401 && !retried && !path.startsWith('/api/auth/login') && !path.startsWith('/api/auth/register')) {
     try {
       await refreshSession()
-      return request(method, path, { body, query, signal, form, raw, retried: true })
+      return request(method, path, { body, query, signal, form, raw, retried: true, direct })
     } catch {
       accessToken = null
       window.dispatchEvent(new Event('bastion:logout'))
@@ -97,8 +108,8 @@ async function request(method, path, { body, query, signal, form, raw, retried =
   const data = await res.json().catch(() => null)
   if (!res.ok) {
     const detail = data?.detail
-    const message = typeof detail === 'string' ? detail : Array.isArray(detail) ? detail[0]?.msg : `Ошибка ${res.status}`
-    throw new ApiError(message || 'Неизвестная ошибка', res.status)
+    const message = typeof detail === 'string' ? detail : Array.isArray(detail) ? detail[0]?.msg : detail?.message || `Ошибка ${res.status}`
+    throw new ApiError(message || 'Неизвестная ошибка', res.status, detail && typeof detail === 'object' && !Array.isArray(detail) ? detail : null)
   }
   return data
 }

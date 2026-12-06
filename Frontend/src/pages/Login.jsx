@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { api } from '../lib/api'
 import { Button, Field, inputClass } from '../components/ui/kit'
 import Icon from '../components/ui/Icon'
 import AuthFrame from './AuthFrame'
 
+// Куда вернуться после входа: только внутренний путь приложения.
+const backTo = (state) => (typeof state?.from === 'string' && state.from.startsWith('/') && !state.from.startsWith('//') ? state.from : '/')
+
 const Login = () => {
   const { acceptAuth } = useApp()
   const navigate = useNavigate()
+  const location = useLocation()
   const [params] = useSearchParams()
   const [ws, setWs] = useState(null)
   const [login, setLogin] = useState(params.get('login') || '')
@@ -37,7 +41,7 @@ const Login = () => {
         return
       }
       acceptAuth(res)
-      navigate('/', { replace: true })
+      navigate(backTo(location.state), { replace: true })
     } catch (err) {
       setError(err.message)
     } finally {
@@ -51,7 +55,7 @@ const Login = () => {
     setLoading(true)
     try {
       acceptAuth(await api.post('/api/auth/login/2fa', { mfa_token: mfa, code }))
-      navigate('/', { replace: true })
+      navigate(backTo(location.state), { replace: true })
     } catch (err) {
       setError(err.message)
       if (err.status === 401 && /устарел/.test(err.message)) setMfa(null)
