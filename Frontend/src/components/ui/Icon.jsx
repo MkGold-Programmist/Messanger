@@ -63,6 +63,11 @@ const PATHS = {
   building: <><path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M2 21h20" /><path d="M8 7h4M8 11h4M8 15h4" /></>,
   grid: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
   round: <><circle cx="12" cy="12" r="9.5" /><rect x="7" y="9" width="7" height="6" rx="1.4" /><path d="m14 11 3-1.6v5.2L14 13" /></>,
+  wifi: <><path d="M2.5 9a14 14 0 0 1 19 0" /><path d="M5.8 12.5a9 9 0 0 1 12.4 0" /><path d="M9.2 16a4 4 0 0 1 5.6 0" /><path d="M12 19.5h.01" /></>,
+  qr: <><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.2" /><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.2" /><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.2" /><path d="M14 14h2.5v2.5H14zM18 18h2.5v2.5H18zM14 20.5h1M20.5 14v1.5M17.5 14h1" /></>,
+  home: <><path d="m3 11 9-7.5 9 7.5" /><path d="M5.5 9.5V20h13V9.5" /><path d="M10 20v-5.5h4V20" /></>,
+  alert: <><path d="M10.3 3.9 2.4 17.6A2 2 0 0 0 4.1 20.6h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" /><path d="M12 9.5v4M12 17h.01" /></>,
+  expand: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
   location: <><path d="M12 21s-7-6.3-7-11.5a7 7 0 0 1 14 0C19 14.7 12 21 12 21Z" /><circle cx="12" cy="9.5" r="2.5" /></>,
   contact: <><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="9" cy="10.5" r="2.2" /><path d="M5.8 16.5a3.4 3.4 0 0 1 6.4 0M14.5 9.5h3.5M14.5 13h3.5" /></>,
   folder: <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Z" />,
@@ -84,12 +89,16 @@ const PATHS = {
   gift: <><rect x="3" y="8" width="18" height="5" rx="1" /><path d="M5 13v8h14v-8M12 8v13M12 8S10.5 3 8 3.5 7 8 12 8Zm0 0s1.5-5 4-4.5S17 8 12 8Z" /></>,
   bot: <><rect x="4" y="8" width="16" height="12" rx="3" /><path d="M12 4v4M9 13v1M15 13v1M9 17h6" /><circle cx="12" cy="3.5" r="1" /></>,
   sticker: <><path d="M20 12a8 8 0 1 1-8-8h3l5 5Z" /><path d="M15 4v3a2 2 0 0 0 2 2h3M8.5 14.5s1.2 1.5 3.5 1.5 3.5-1.5 3.5-1.5" /><path d="M9 10h.01M14 10h.01" /></>,
+  volume: <><path d="M11 5 6 9H3v6h3l5 4V5Z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" /></>,
+  volumeOff: <><path d="M11 5 6 9H3v6h3l5 4V5Z" /><path d="m16 9.5 5 5M21 9.5l-5 5" /></>,
   stop: <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />,
 
 }
 
-export const Icon = ({ name, className = 'w-5 h-5', strokeWidth = 1.9 }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+// Без явного размера (className="text-muted") значок занял бы всю ширину родителя — подставляем 20 px.
+const SIZED = /(^|\s)(w-|size-|h-)/
+export const Icon = ({ name, className = '', strokeWidth = 1.9 }) => (
+  <svg className={SIZED.test(className) ? className : `w-5 h-5 shrink-0 ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {PATHS[name]}
   </svg>
 )

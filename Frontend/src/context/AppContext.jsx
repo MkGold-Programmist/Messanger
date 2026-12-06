@@ -14,7 +14,7 @@ const applyAppearance = (theme = 'system') => {
   try {
     localStorage.setItem('bastion.theme', theme)
   } catch { /* ignore */ }
-  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#121418' : '#ffffff'))
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#0b0b0c' : '#ffffff'))
 }
 
 export const AppProvider = ({ children }) => {

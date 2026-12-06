@@ -145,7 +145,9 @@ def feed_unread(user: User = Depends(get_current_user), db: Session = Depends(ge
     seen = db.get(FeedSeen, user.id)
     last = seen.last_post_id if seen else 0
     n = db.scalar(select(func.count(FeedPost.id)).where(FeedPost.id > last, or_(FeedPost.author_id.is_(None), FeedPost.author_id != user.id))) or 0
-    return {"count": n}
+    from .stories import unseen_count
+
+    return {"count": n, "stories": unseen_count(db, user)}
 
 
 @router.post("/feed", status_code=201)

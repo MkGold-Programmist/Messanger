@@ -75,7 +75,7 @@ const Kanban = ({ columns, renderCard, onMove, getId = (x) => x.id, empty = 'ĞŸÑ
                     setDragId(null)
                     setDragFrom(null)
                   }}
-                  className={dragId === getId(item) ? 'dragging' : ''}
+                  className={`lift rounded-2xl ${dragId === getId(item) ? 'dragging' : ''}`}
                 >
                   {renderCard(item, col)}
                 </div>

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
 
 
 def _bool(name: str, default: bool) -> bool:
@@ -54,9 +55,7 @@ class Settings:
     # Большие файлы загружаются частями, поэтому лимит Vercel на запрос их не касается.
     max_upload_mb: float = field(default_factory=lambda: float(os.getenv("MAX_UPLOAD_MB", "50")))
     chunk_bytes: int = 3 * 1024 * 1024
-    cors_origins: list[str] = field(
-        default_factory=lambda: [o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",") if o.strip()]
-    )
+    cors_origins: list[str] = field(default_factory=lambda: _cors_origins())
     # Код первичной настройки: если задан, первый (владелец) может зарегистрироваться только с ним.
     setup_code: str = field(default_factory=lambda: os.getenv("SETUP_CODE", ""))
     online_window_seconds: int = 60
@@ -65,6 +64,18 @@ class Settings:
     max_login_attempts: int = 5
     lock_minutes: int = 15
     debug: bool = field(default_factory=lambda: _bool("DEBUG", False))
+
+
+def _cors_origins() -> list[str]:
+    """CORS_ORIGINS плюс собственный фронтенд (APP_URL): ему нужен прямой доступ к API,
+    например чтобы сервер видел настоящий IP при проверке офисной сети."""
+    origins = [o.strip().rstrip("/") for o in os.getenv("CORS_ORIGINS", "*").split(",") if o.strip()]
+    app = urlsplit(os.getenv("APP_URL", "").strip())
+    if "*" not in origins and app.scheme in ("http", "https") and app.netloc:
+        own = f"{app.scheme}://{app.netloc}"
+        if own not in origins:
+            origins.append(own)
+    return origins
 
 
 settings = Settings()

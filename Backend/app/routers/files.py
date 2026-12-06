@@ -108,8 +108,8 @@ def complete_upload(file_id: str, request: Request, user: User = Depends(get_cur
 
 
 def can_view_file(db: Session, f: StoredFile, viewer_id: str) -> bool:
-    """Доступ: владелец; участник чата, где файл отправлен; стикеры, сохранённые GIF и лента — по своим правилам."""
-    from ..models_extra import FeedPost, SavedGif, Sticker
+    """Доступ: владелец; участник чата, где файл отправлен; стикеры, сохранённые GIF, лента и истории — по своим правилам."""
+    from ..models_extra import FeedPost, SavedGif, Sticker, Story
 
     if f.owner_id == viewer_id:
         return True
@@ -125,6 +125,8 @@ def can_view_file(db: Session, f: StoredFile, viewer_id: str) -> bool:
     if db.execute(select(Sticker.id).where(Sticker.file_id == f.id).limit(1)).first():
         return True
     if db.execute(select(FeedPost.id).where(FeedPost.file_id == f.id).limit(1)).first():
+        return True
+    if db.execute(select(Story.id).where(Story.file_id == f.id).limit(1)).first():
         return True
     return db.execute(select(SavedGif.id).where(SavedGif.file_id == f.id, SavedGif.user_id == viewer_id).limit(1)).first() is not None
 

@@ -213,8 +213,40 @@ const LinkCard = ({ card, mine }) => {
   )
 }
 
+// Какие сообщения уже были на экране: анимация появления — только для действительно новых,
+// а не для всей истории при открытии чата и не повторно, когда «ждёт сети» сменяется сохранённым.
+const seenMessages = new Set()
+const isFreshMessage = (msg) => {
+  const key = msg.client_id || msg.id
+  if (key == null) return false
+  if (seenMessages.has(key)) return false
+  seenMessages.add(key)
+  if (msg.client_id && msg.id != null) seenMessages.add(msg.id)
+  const at = Date.parse(msg.created_at || '')
+  return !!msg.pending || (Number.isFinite(at) && Date.now() - at < 6000)
+}
+
+const NO_POP = new Set()
+const reactionSig = (list) => (list || []).map((r) => `${r.emoji}\u0001${r.count}\u0001${r.mine ? 1 : 0}`).join('\u0002')
+const changedReactions = (before, after) => {
+  const old = new Set(before.split('\u0002'))
+  const out = new Set()
+  for (const part of after.split('\u0002')) if (part && !old.has(part)) out.add(part.split('\u0001')[0])
+  return out
+}
+
 const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, showAvatar, readCount, members, secure, highlighted, onContext, onReact, onJump, onReply, onDecide, onVote, onClosePoll, onRetry, onOpenRef, onOpenThread, onHistory, translation, onCloseTranslation, onOpenForeign, selectMode = false, selected = false, onSelect }) => {
   const [revealed, setRevealed] = useState(false)
+  const [fresh] = useState(() => isFreshMessage(msg))
+  // Реакция «прыгает», только когда её счётчик изменился у уже показанного сообщения
+  // (при открытии чата ничего не анимируется). Шаблон «предыдущее значение» из документации React.
+  const reactSig = reactionSig(msg.reactions)
+  const [prevReactSig, setPrevReactSig] = useState(reactSig)
+  const [popped, setPopped] = useState(NO_POP)
+  if (prevReactSig !== reactSig) {
+    setPrevReactSig(reactSig)
+    setPopped(changedReactions(prevReactSig, reactSig))
+  }
   const timer = useRef(null)
   const longPress = useRef(null)
   const touchStart = useRef(null)
@@ -376,10 +408,10 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
         }}
         className={
           isSticker
-            ? `relative max-w-[min(84%,560px)] flex flex-col ${mine ? 'items-end' : 'items-start'} select-none`
-            : `bubble relative max-w-[min(84%,560px)] px-3 pt-1.5 pb-2 rounded-[18px] shadow-[var(--bubble-shadow)] text-[15px] leading-[1.4] break-words ${
-                mine ? 'bg-bubble-out text-bubble-out-fg' : 'bg-bubble-in text-bubble-in-fg'
-              } ${showAvatar ? (mine ? 'rounded-br-[5px] bubble-tail-out' : 'rounded-bl-[5px] bubble-tail-in') : ''} ${sealed ? 'sealed cursor-pointer' : ''} ${secure ? 'no-copy' : ''}`
+            ? `relative max-w-[min(84%,560px)] flex flex-col ${mine ? 'items-end' : 'items-start'} select-none ${fresh ? (mine ? 'msg-new-out' : 'msg-new-in') : ''}`
+            : `bubble relative max-w-[min(84%,560px)] px-3 pt-1.5 pb-2 rounded-[20px] text-[15px] leading-[1.4] break-words ${
+                mine ? 'bubble-out' : 'bubble-in'
+              } ${showAvatar ? (mine ? 'rounded-br-[6px] bubble-tail-out' : 'rounded-bl-[6px] bubble-tail-in') : ''} ${sealed ? 'sealed cursor-pointer' : ''} ${secure ? 'no-copy' : ''} ${fresh ? (mine ? 'msg-new-out' : 'msg-new-in') : ''}`
         }
         onClick={reveal}
       >
@@ -499,13 +531,13 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
           <div className="flex flex-wrap gap-1 mt-1.5 clear-both">
             {msg.reactions.map((r) => (
               <button
-                key={r.emoji}
+                key={popped.has(r.emoji) ? `${r.emoji}:${r.count}:${r.mine}` : r.emoji}
                 type="button"
                 onClick={(e) => { e.stopPropagation(); onReact(msg, r.emoji) }}
                 title={members ? r.user_ids.map((id) => members[id]?.display_name).filter(Boolean).join(', ') : undefined}
-                className={`h-7 pl-1.5 pr-2 rounded-full flex items-center gap-1 text-[13px] font-bold transition cursor-pointer ${
-                  r.mine ? (mine ? 'bg-bubble-out-fg text-bubble-out' : 'bg-accent text-accent-fg') : mine ? 'bg-black/15' : 'bg-accent-soft text-accent-ink'
-                }`}
+                className={`h-7 pl-1.5 pr-2 rounded-full flex items-center gap-1 text-[13px] font-bold tabular-nums transition-transform active:scale-90 cursor-pointer ${
+                  r.mine ? (mine ? 'react-mine-out' : 'react-mine-in') : mine ? 'react-out' : 'react-in'
+                } ${popped.has(r.emoji) ? 'react-pop' : ''}`}
               >
                 <span className="text-base leading-none">{r.emoji}</span>
                 {r.count}

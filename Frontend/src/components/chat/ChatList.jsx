@@ -11,6 +11,7 @@ import DealsPanel from './DealsPanel'
 import { prefetchChat } from '../../lib/chatCache'
 import { SecretChatModal } from './SecretChat'
 import { FolderEditor, PopMenu } from './FolderTools'
+import HScroll from '../ui/HScroll'
 import { inFolder, MUTE_OPTIONS, readAll, setMute } from '../../lib/folders'
 
 const FOLDERS = [
@@ -35,7 +36,7 @@ const Highlight = ({ text, term }) => {
   )
 }
 
-const ChatRow = ({ chat, active, onOpen, meId, onMenu }) => {
+const ChatRow = ({ chat, active, onOpen, meId, onMenu, index = 0 }) => {
   const press = useRef(null)
   const last = chat.last_message
   const typing = chat.typing?.length > 0
@@ -47,6 +48,8 @@ const ChatRow = ({ chat, active, onOpen, meId, onMenu }) => {
     <button
       type="button"
       onClick={onOpen}
+      // Строки появляются «волной» один раз — при монтировании (новый чат, смена папки).
+      style={index < 14 ? { animationDelay: `${index * 22}ms` } : undefined}
       onPointerEnter={() => prefetchChat(chat.id)}
       onTouchStart={(e) => {
         prefetchChat(chat.id)
@@ -70,7 +73,7 @@ const ChatRow = ({ chat, active, onOpen, meId, onMenu }) => {
         onMenu?.(chat, { x: e.clientX, y: e.clientY })
       }}
       aria-current={active ? 'page' : undefined}
-      className={`relative w-full flex items-center gap-3 px-2.5 py-2 rounded-2xl text-left transition-colors cursor-pointer ${active ? 'bg-select text-select-fg shadow-[var(--shadow)]' : 'hover:bg-hover'}`}
+      className={`row-in relative w-full flex items-center gap-3 px-2.5 py-2 rounded-2xl text-left transition-colors cursor-pointer ${active ? 'select-grad text-select-fg glow-accent' : 'hover:bg-hover'}`}
     >
       <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={52} online={chat.peer?.online} saved={chat.is_saved} group={chat.type === 'group' || chat.type === 'channel'} />
       <span className="flex-1 min-w-0">
@@ -95,7 +98,7 @@ const ChatRow = ({ chat, active, onOpen, meId, onMenu }) => {
               @
             </span>
           )}
-          {chat.unread_count > 0 && <Badge muted={chat.is_muted}>{chat.unread_count}</Badge>}
+          {chat.unread_count > 0 && <Badge muted={chat.is_muted} className={active ? '!bg-white !text-accent' : ''}>{chat.unread_count}</Badge>}
         </span>
       </span>
     </button>
@@ -275,7 +278,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
   }
 
   return (
-    <div className="h-full flex flex-col bg-panel">
+    <div className="h-full flex flex-col bg-panel list-ambient">
       <header className="px-3 pt-3 pb-2 safe-top">
         <div className="flex items-center gap-2 mb-3 md:hidden px-1">
           <p className="font-display font-bold text-xl flex-1 truncate">{workspace?.name || 'Чаты'}</p>
@@ -288,7 +291,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
             placeholder="Поиск"
-            className="w-full h-10 pl-10 pr-9 rounded-full bg-raised border border-transparent focus:border-accent focus:bg-panel outline-none text-[15px] placeholder:text-faint transition"
+            className="w-full h-10 pl-10 pr-9 rounded-full field-glass border border-transparent focus:border-accent focus:bg-panel outline-none text-[15px] placeholder:text-faint transition"
             aria-label="Поиск"
           />
           {query && (
@@ -298,7 +301,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
           )}
         </div>
         {!term && (
-          <div className="flex gap-1 mt-2.5 overflow-x-auto no-scrollbar -mx-1 px-1" role="tablist">
+          <HScroll className="mt-2 -mx-1" innerClassName="gap-1 px-1 py-1" role="tablist" label="Папки" activeKey={folder} pill>
             {FOLDERS.map((f) => {
               const count = f.id === 'unread' ? counts.unread : f.id === 'archive' ? counts.archive : f.id === 'visas' ? pending.length : 0
               if (f.id === 'archive' && !chats.some((c) => c.is_archived)) return null
@@ -309,8 +312,8 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                   aria-selected={folder === f.id}
                   onClick={() => setFolder(f.id)}
                   onContextMenu={(e) => { e.preventDefault(); if (f.id !== 'visas') tabMenu(f.id, { x: e.clientX, y: e.clientY }) }}
-                  className={`shrink-0 flex items-center gap-1.5 h-8 px-3 rounded-full text-[13px] font-semibold transition cursor-pointer ${
-                    folder === f.id ? 'bg-select text-select-fg' : 'text-muted hover:bg-hover'
+                  className={`shrink-0 flex items-center gap-1.5 h-8 px-3 rounded-full text-[13px] font-semibold transition-colors duration-300 cursor-pointer ${
+                    folder === f.id ? 'text-select-fg' : 'text-muted hover:text-fg hover:bg-hover'
                   }`}
                 >
                   {f.id === 'visas' && <Icon name="stamp" className="w-3.5 h-3.5" />}
@@ -332,7 +335,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                   onClick={() => setFolder(id)}
                   onContextMenu={(e) => { e.preventDefault(); tabMenu(id, { x: e.clientX, y: e.clientY }) }}
                   onDoubleClick={() => setEditor({ folder: f })}
-                  className={`shrink-0 flex items-center gap-1.5 h-8 px-3 rounded-full text-[13px] font-semibold transition cursor-pointer ${folder === id ? 'bg-select text-select-fg' : 'text-muted hover:bg-hover'}`}
+                  className={`shrink-0 flex items-center gap-1.5 h-8 px-3 rounded-full text-[13px] font-semibold transition-colors duration-300 cursor-pointer ${folder === id ? 'text-select-fg' : 'text-muted hover:text-fg hover:bg-hover'}`}
                 >
                   {f.emoji && <span aria-hidden="true">{f.emoji}</span>}
                   {f.title}
@@ -353,7 +356,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
             >
               <Icon name={custom ? 'more' : 'plus'} className="w-4 h-4" />
             </button>
-          </div>
+          </HScroll>
         )}
       </header>
 
@@ -429,7 +432,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                 <Icon name="checks" className="w-4 h-4" /> Прочитать все
               </button>
             )}
-            {visible.map((c) => <ChatRow key={c.id} chat={c} meId={user.id} active={c.id === activeId} onOpen={() => navigate(`/c/${c.id}`)} onMenu={chatMenu} />)}
+            {visible.map((c, i) => <ChatRow key={c.id} index={i} chat={c} meId={user.id} active={c.id === activeId} onOpen={() => navigate(`/c/${c.id}`)} onMenu={chatMenu} />)}
           </>
         )}
       </div>
@@ -439,17 +442,17 @@ const ChatList = ({ activeId, onOpenMessage }) => {
         {menuOpen && (
           <>
             <div className="fixed inset-0" onClick={() => setMenuOpen(false)} />
-            <div className="absolute bottom-16 right-0 w-56 py-1.5 rounded-2xl bg-panel border border-line shadow-[var(--shadow)] animate-pop">
-              <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen('group') }}>
+            <div className="absolute bottom-16 right-0 w-60 p-1.5 rounded-2xl glass-strong border border-glass animate-pop origin-bottom-right">
+              <button type="button" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen('group') }}>
                 <Icon name="users" className="text-muted" /> Новая группа
               </button>
-              <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen('channel') }}>
+              <button type="button" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen('channel') }}>
                 <Icon name="megaphone" className="text-muted" /> Новый канал
               </button>
-              <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setSecretOpen(true) }}>
+              <button type="button" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setSecretOpen(true) }}>
                 <Icon name="lock" className="text-ok" /> Секретный чат
               </button>
-              <button type="button" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); navigate('/people') }}>
+              <button type="button" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); navigate('/people') }}>
                 <Icon name="user" className="text-muted" /> Написать сотруднику
               </button>
             </div>
@@ -458,7 +461,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
         <button
           type="button"
           onClick={() => setMenuOpen((v) => !v)}
-          className="w-14 h-14 rounded-2xl bg-accent text-accent-fg grid place-items-center shadow-[var(--shadow)] hover:brightness-110 transition cursor-pointer"
+          className="w-14 h-14 rounded-2xl select-grad text-accent-fg grid place-items-center glow-accent hover:brightness-110 hover:-translate-y-0.5 active:scale-95 transition cursor-pointer"
           aria-label="Создать"
         >
           <Icon name={menuOpen ? 'x' : 'edit'} className="w-6 h-6" />

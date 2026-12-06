@@ -7,6 +7,7 @@ import { useChats } from '../context/ChatsContext'
 import { Avatar, Empty, RoleTag, Spinner } from '../components/ui/kit'
 import Icon from '../components/ui/Icon'
 import { celebrationEmoji, celebrationTitle, dayMonth, whenLabel } from '../lib/social'
+import HScroll from '../components/ui/HScroll'
 import CongratsModal from '../components/social/Congrats'
 
 // Справочник сотрудников компании, сгруппированный по отделам.
@@ -87,7 +88,7 @@ const People = () => {
         {celebrations.length > 0 && !q && (
           <section className="mb-6">
             <h2 className="text-[13px] font-bold text-muted mb-2 px-1">🎉 Праздники на неделе</h2>
-            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+            <HScroll innerClassName="gap-2 pb-1">
               {celebrations.map((c) => (
                 <div key={`${c.kind}-${c.user.id}`} className={`shrink-0 w-44 rounded-2xl border p-3 flex flex-col items-center text-center gap-1.5 ${c.in_days === 0 ? 'bg-accent-soft border-accent/40' : 'bg-panel border-line'}`}>
                   <span className="relative">
@@ -103,7 +104,7 @@ const People = () => {
                   )}
                 </div>
               ))}
-            </div>
+            </HScroll>
           </section>
         )}
 

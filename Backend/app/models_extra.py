@@ -155,6 +155,40 @@ class FeedSeen(Base):
     last_post_id: Mapped[int] = mapped_column(Integer, default=0)
 
 
+# ---------- Истории компании ----------
+
+
+class Story(Base):
+    """История: фото, короткое видео или текст на цветном фоне. Видна всем сотрудникам,
+    сама исчезает через сутки (или через выбранный срок)."""
+
+    __tablename__ = "stories"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    author_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(8), default="text")  # text | photo | video
+    text_enc: Mapped[str | None] = mapped_column(Text, nullable=True)  # текст карточки или подпись
+    file_id: Mapped[str | None] = mapped_column(ForeignKey("files.id", ondelete="SET NULL"), nullable=True)
+    bg: Mapped[str | None] = mapped_column(String(24), nullable=True)  # фон текстовой истории
+    important: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)  # от руководства — в начале ряда
+    created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(TZDateTime(), index=True)
+
+
+class StoryView(Base):
+    """Кто посмотрел историю и какой реакцией ответил."""
+
+    __tablename__ = "story_views"
+    __table_args__ = (UniqueConstraint("story_id", "user_id", name="uq_story_view"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    story_id: Mapped[int] = mapped_column(ForeignKey("stories.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    reaction: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    viewed_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+    reacted_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
+
+
 # ---------- База знаний ----------
 
 

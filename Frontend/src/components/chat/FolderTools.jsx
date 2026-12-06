@@ -116,7 +116,7 @@ export const PopMenu = ({ at, items, onClose }) => {
       <div
         ref={ref}
         role="menu"
-        className="fixed z-[71] w-60 max-h-[70dvh] overflow-y-auto py-1.5 rounded-2xl bg-panel border border-line shadow-[var(--shadow)] animate-pop"
+        className="fixed z-[71] w-60 max-h-[70dvh] overflow-y-auto py-1.5 rounded-2xl glass-strong border border-glass animate-pop"
         style={{ left: pos.left, top: pos.top, visibility: pos.ready ? 'visible' : 'hidden' }}
       >
         {items.map((it, i) =>

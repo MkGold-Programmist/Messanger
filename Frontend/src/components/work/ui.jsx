@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Avatar, Button, IconButton, Modal } from '../ui/kit'
 import Icon from '../ui/Icon'
+import HScroll from '../ui/HScroll'
 import UserPicker from '../chat/UserPicker'
 
 // Раздел уже подсвечен в навигации, поэтому заголовок держится на типографике, без значка.
@@ -20,7 +21,7 @@ export const PageHeader = ({ title, subtitle, actions, children }) => (
 
 // Переключатель вкладок-«таблеток» с необязательными счётчиками.
 export const Segmented = ({ items, value, onChange, className = '' }) => (
-  <div className={`flex gap-1 overflow-x-auto no-scrollbar ${className}`} role="tablist">
+  <HScroll className={className} innerClassName="gap-1 py-1 -my-1" role="tablist" activeKey={value} pill>
     {items.map((it) => {
       const on = it.id === value
       return (
@@ -30,8 +31,8 @@ export const Segmented = ({ items, value, onChange, className = '' }) => (
           role="tab"
           aria-selected={on}
           onClick={() => onChange(it.id)}
-          className={`h-8.5 px-3 rounded-full text-[13px] font-semibold whitespace-nowrap flex items-center gap-1.5 transition cursor-pointer ${
-            on ? 'bg-select text-select-fg' : 'text-muted hover:text-fg hover:bg-hover'
+          className={`shrink-0 h-8.5 px-3 rounded-full text-[13px] font-semibold whitespace-nowrap flex items-center gap-1.5 transition-colors duration-300 cursor-pointer ${
+            on ? 'text-select-fg' : 'text-muted hover:text-fg hover:bg-hover'
           }`}
         >
           {it.icon && <Icon name={it.icon} className="w-4 h-4" />}
@@ -44,7 +45,7 @@ export const Segmented = ({ items, value, onChange, className = '' }) => (
         </button>
       )
     })}
-  </div>
+  </HScroll>
 )
 
 export const AvatarStack = ({ users = [], size = 24, max = 4 }) => (

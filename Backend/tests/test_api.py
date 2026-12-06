@@ -1373,3 +1373,197 @@ def test_password_reset_by_email(monkeypatch):
     assert client.post("/api/auth/reset", json={"token": link["path"].split("token=")[1], "password": "supersecret1"}).status_code == 200
     STATE["carol"]["token"] = client.post("/api/auth/login", json={"login": "carol", "password": "supersecret1"}).json()["access_token"]
     client.patch("/api/admin/workspace", json={"smtp_host": "", "smtp_password": "", "app_url": ""}, headers=auth("alice"))
+
+
+def test_office_presence_and_kiosk():
+    from datetime import datetime
+
+    from app.models_work import TimePolicy
+    from app.presence import distance_m, late_minutes, qr_now, qr_office
+
+    # Чистые функции: расстояние, опоздание, QR живёт ~минуту.
+    assert 1100 < distance_m(55.7558, 37.6173, 55.7658, 37.6173) < 1125
+    pol = TimePolicy(work_start="09:00", grace_minutes=10)
+    assert late_minutes(pol, datetime(2026, 12, 7, 9, 5)) is None  # понедельник, в пределах 10 минут
+    assert late_minutes(pol, datetime(2026, 12, 7, 9, 25)) == 25
+    assert late_minutes(pol, datetime(2026, 12, 6, 11, 0)) is None  # воскресенье
+
+    # Пока офисов нет — проверка выключена, день начинается как раньше.
+    assert client.get("/api/timeman/today", headers=auth("bob")).json()["check"]["active"] is False
+
+    assert client.get("/api/timeman/settings", headers=auth("bob")).status_code == 403
+    bad = client.post("/api/timeman/offices", json={"name": "X", "networks": "not-an-ip"}, headers=auth("alice"))
+    assert bad.status_code == 422
+    assert client.post("/api/timeman/offices", json={"name": "X", "networks": "10.0.0.0/8"}, headers=auth("alice")).status_code == 422
+    r = client.post(
+        "/api/timeman/offices",
+        json={"name": "Главный", "address": "Тверская, 1", "lat": 55.7558, "lng": 37.6173, "radius_m": 150, "networks": "203.0.113.7\n198.51.100.0/24"},
+        headers=auth("alice"),
+    )
+    assert r.status_code == 201, r.text
+    office = r.json()
+    assert office["networks"] == "203.0.113.7\n198.51.100.0/24"
+    assert client.patch("/api/timeman/settings", json={"mode": "strict", "work_start": "09:00"}, headers=auth("alice")).json()["mode"] == "strict"
+
+    info = client.get("/api/timeman/today", headers={**auth("bob"), "x-real-ip": "198.51.100.42"}).json()["check"]
+    assert info["active"] and info["network"]["name"] == "Главный"
+
+    # Дома: ни сети, ни геозоны — в строгом режиме нужна причина.
+    far = {"lat": 55.80, "lng": 37.70, "accuracy": 20}
+    home = {**auth("bob"), "x-real-ip": "192.0.2.10"}
+    r = client.post("/api/timeman/start", json=far, headers=home)
+    assert r.status_code == 428
+    assert r.json()["detail"]["check"]["presence"] == "outside"
+    assert "км" in r.json()["detail"]["check"]["problems"][0]
+    chk = client.post("/api/timeman/check", json={"lat": 55.7562, "lng": 37.6175, "accuracy": 30}, headers=home).json()
+    assert chk["presence"] == "office" and chk["method"] == "geo" and chk["distance_m"] < 100
+    imprecise = client.post("/api/timeman/check", json={"lat": 55.7562, "lng": 37.6175, "accuracy": 5000}, headers=home).json()
+    assert imprecise["presence"] == "outside"
+
+    started = client.post("/api/timeman/start", json={**far, "reason": "Жду курьера дома"}, headers=home).json()
+    assert started["presence"] == "outside" and started["review"] == "pending" and started["reason"] == "Жду курьера дома"
+
+    # Пришёл в офис и отсканировал QR на входе — день подтверждён.
+    kiosk = client.get(f"/api/kiosk/{office['kiosk_key']}").json()
+    assert kiosk["office"]["name"] == "Главный" and 0 < kiosk["expires_in"] <= kiosk["period"]
+    assert client.get("/api/kiosk/wrong-key-wrong-key").status_code == 404
+    v = client.post("/api/timeman/verify", json={"qr": kiosk["code"]}, headers=home).json()
+    assert v["presence"] == "office" and v["presence_method"] == "qr" and v["review"] is None and v["office"] == "Главный"
+    assert client.post("/api/timeman/verify", json={"qr": f"{office['id']}.AAAAAAAA"}, headers=home).json()["check"]["presence"] == "outside"
+    assert client.get(f"/api/kiosk/{office['kiosk_key']}").json()["recent"][0]["name"] == "Bob"
+
+    # Старый QR (больше минуты назад) не принимается.
+    import time as _t
+
+    from app.models_work import Office
+
+    with SessionLocal() as db:
+        o = db.get(Office, office["id"])
+        old, _ = qr_now(o, _t.time() - 120)
+        assert qr_office(old, [o]) is None
+        assert qr_office(qr_now(o)[0], [o]) is not None
+
+    # Коллеги видят «в офисе», журнал дня — владельцу и админу, IP — только админу.
+    team = client.get("/api/timeman/team", headers=auth("carol")).json()
+    bob_row = next(m for m in team["members"] if m["user"]["id"] == STATE["bob"]["id"])
+    assert bob_row["presence"] == "office" and bob_row["method"] is None
+    day_id = started["id"]
+    assert client.get(f"/api/timeman/days/{day_id}", headers=auth("carol")).status_code == 404
+    mine = client.get(f"/api/timeman/days/{day_id}", headers=auth("bob")).json()
+    assert [m["kind"] for m in mine["marks"]][:2] == ["start", "verify"] and "ip" not in mine["marks"][0]
+    assert client.get(f"/api/timeman/days/{day_id}", headers=auth("alice")).json()["marks"][0]["ip"] == "192.0.2.10"
+
+    # Завершение фиксирует, откуда ушёл; руководитель отклоняет день — время не в зачёт.
+    fin = client.post("/api/timeman/finish", json={"report": "ok"}, headers={**auth("bob"), "x-real-ip": "203.0.113.7"}).json()
+    assert fin["end_presence"] == "office"
+    assert client.post(f"/api/timeman/days/{day_id}/review", json={"decision": "rejected"}, headers=auth("bob")).status_code == 403
+    assert client.post(f"/api/timeman/days/{day_id}/review", json={"decision": "rejected"}, headers=auth("alice")).json()["review"] == "rejected"
+    rep = client.get(f"/api/timeman/report?user_id={STATE['bob']['id']}", headers=auth("alice")).json()
+    assert rep["total_seconds"] == 0 and rep["office_days"] == 1
+    summ = client.get("/api/timeman/summary", headers=auth("alice")).json()
+    assert summ["workdays"] >= 19 and any(r["user"]["id"] == STATE["bob"]["id"] and r["office_days"] == 1 for r in summ["rows"])
+    assert client.get("/api/timeman/summary", headers=auth("bob")).status_code == 403
+
+    # Мягкий режим: вне офиса достаточно подтвердить; удалёнка по графику подтверждается сама.
+    client.patch("/api/timeman/settings", json={"mode": "soft"}, headers=auth("alice"))
+    today = client.get("/api/timeman/today", headers=auth("alice")).json()
+    if today["status"] in ("working", "paused"):
+        client.post("/api/timeman/finish", json={}, headers=auth("alice"))
+    d0 = datetime.now().date().isoformat()
+    from datetime import date as _date
+    from datetime import timedelta as _td
+
+    client.post("/api/absences", json={"kind": "remote", "start_date": (_date.fromisoformat(d0) - _td(days=1)).isoformat(), "end_date": (_date.fromisoformat(d0) + _td(days=1)).isoformat()}, headers=auth("alice"))
+    r = client.post("/api/timeman/start", json={}, headers={**auth("alice"), "x-real-ip": "192.0.2.99"})
+    assert r.status_code == 200, r.text
+    assert r.json()["presence"] == "remote"
+
+    # Ротация киоска — старая ссылка больше не работает.
+    rot = client.post(f"/api/timeman/offices/{office['id']}/rotate", headers=auth("alice")).json()
+    assert client.get(f"/api/kiosk/{office['kiosk_key']}").status_code == 404
+    assert client.get(f"/api/kiosk/{rot['kiosk_key']}").status_code == 200
+    client.patch("/api/timeman/settings", json={"mode": "off"}, headers=auth("alice"))
+
+
+def test_forgotten_day_auto_closes():
+    from app.models_work import WorkDay
+
+    with SessionLocal() as db:
+        d = WorkDay(user_id=STATE["carol"]["id"], day="2020-01-01", started_at=utcnow() - timedelta(days=3))
+        db.add(d)
+        db.commit()
+        day_id = d.id
+    # Незакрытый старый день закрывается сам, а «сегодня» снова можно начать.
+    state = client.get("/api/timeman/today", headers=auth("carol")).json()
+    assert state["id"] != day_id
+    with SessionLocal() as db:
+        d = db.get(WorkDay, day_id)
+        assert d.ended_at is not None and d.auto_closed
+        assert (d.ended_at - d.started_at).total_seconds() == 9 * 3600
+    fixed = client.patch(f"/api/timeman/days/{day_id}", json={"ended_at": (utcnow() - timedelta(days=3) + timedelta(hours=7)).isoformat()}, headers=auth("alice")).json()
+    assert fixed["auto_closed"] is False
+
+
+def test_company_stories():
+    # Текстовая история, фото и правила.
+    assert client.post("/api/stories", json={"kind": "text", "text": "  "}, headers=auth("bob")).status_code == 400
+    assert client.post("/api/stories", json={"kind": "text", "text": "Привет", "hours": 5}, headers=auth("bob")).status_code == 400
+    assert client.post("/api/stories", json={"kind": "text", "text": "Важно", "important": True}, headers=auth("bob")).status_code == 403
+    t = client.post("/api/stories", json={"kind": "text", "text": "Сегодня релиз 🚀", "bg": "ocean"}, headers=auth("bob"))
+    assert t.status_code == 201, t.text
+    t = t.json()
+    assert t["bg"] == "ocean" and t["mine"] and t["stats"]["views"] == 0
+    txt = client.post("/api/files", files={"file": ("a.txt", b"hello", "text/plain")}, headers=auth("bob")).json()
+    assert client.post("/api/stories", json={"kind": "photo", "file_id": txt["id"]}, headers=auth("bob")).status_code == 400
+    img = client.post("/api/files", files={"file": ("office.jpg", b"\xff\xd8\xff fake jpeg", "image/jpeg")}, headers=auth("bob")).json()
+    assert client.post("/api/stories", json={"kind": "photo", "file_id": img["id"]}, headers=auth("carol")).status_code == 400  # чужой файл
+    ph = client.post("/api/stories", json={"kind": "photo", "file_id": img["id"], "text": "Новый офис", "hours": 6}, headers=auth("bob")).json()
+    imp = client.post("/api/stories", json={"kind": "text", "text": "Всем собраться в 15:00", "important": True}, headers=auth("alice")).json()
+    assert imp["important"] is True
+
+    # Carol видит группы: важная история руководителя — первой, непросмотренные истории считаются.
+    s = client.get("/api/stories", headers=auth("carol")).json()
+    assert s["mine"] is None and s["unseen"] == 3
+    assert [g["author"]["id"] for g in s["groups"]] == [STATE["alice"]["id"], STATE["bob"]["id"]]
+    bob_group = s["groups"][1]
+    assert [x["id"] for x in bob_group["stories"]] == [t["id"], ph["id"]] and "stats" not in bob_group["stories"][0]
+    assert client.get("/api/feed/unread", headers=auth("carol")).json()["stories"] == 3
+    # Файл истории доступен всем сотрудникам по своей подписи.
+    assert client.get(bob_group["stories"][1]["file"]["url"]).status_code == 200
+
+    # Просмотр и реакция.
+    assert client.post(f"/api/stories/{t['id']}/view", headers=auth("carol")).json()["ok"]
+    assert client.post(f"/api/stories/{t['id']}/view", headers=auth("carol")).status_code == 200  # повтор не дублирует
+    assert client.post(f"/api/stories/{t['id']}/react", json={"emoji": "💩"}, headers=auth("carol")).status_code == 400
+    r = client.post(f"/api/stories/{t['id']}/react", json={"emoji": "🔥"}, headers=auth("carol")).json()
+    assert r["reaction"] == "🔥" and r["seen"]
+    assert client.post(f"/api/stories/{t['id']}/react", json={"emoji": "🔥"}, headers=auth("bob")).status_code == 400  # на свою — нельзя
+    client.post(f"/api/stories/{ph['id']}/react", json={"emoji": "❤️"}, headers=auth("alice"))
+    s = client.get("/api/stories", headers=auth("carol")).json()
+    assert s["unseen"] == 2 and s["groups"][1]["unseen"] == 1
+
+    # Автор видит статистику и список посмотревших; другие — нет.
+    mine = client.get("/api/stories", headers=auth("bob")).json()["mine"]
+    assert mine["stories"][0]["stats"] == {"views": 1, "reactions": {"🔥": 1}}
+    v = client.get(f"/api/stories/{t['id']}/viewers", headers=auth("bob")).json()
+    assert v["views"] == 1 and v["items"][0]["user"]["id"] == STATE["carol"]["id"] and v["items"][0]["reaction"] == "🔥"
+    assert client.get(f"/api/stories/{t['id']}/viewers", headers=auth("carol")).status_code == 403
+    assert client.get(f"/api/stories/{t['id']}/viewers", headers=auth("alice")).status_code == 200  # администратор
+
+    # Удаление: чужую нельзя, свою можно, файл удаляется вместе с историей.
+    assert client.delete(f"/api/stories/{ph['id']}", headers=auth("carol")).status_code == 403
+    assert client.delete(f"/api/stories/{ph['id']}", headers=auth("bob")).json()["ok"]
+    from app.models import StoredFile
+
+    with SessionLocal() as db:
+        assert db.get(StoredFile, img["id"]) is None
+
+    # Истёкшая история исчезает из ряда и не принимает реакции.
+    from app.models_extra import Story
+
+    with SessionLocal() as db:
+        db.get(Story, t["id"]).expires_at = utcnow() - timedelta(minutes=1)
+        db.commit()
+    s = client.get("/api/stories", headers=auth("carol")).json()
+    assert [g["author"]["id"] for g in s["groups"]] == [STATE["alice"]["id"]]
+    assert client.post(f"/api/stories/{t['id']}/react", json={"emoji": "👏"}, headers=auth("carol")).status_code == 404

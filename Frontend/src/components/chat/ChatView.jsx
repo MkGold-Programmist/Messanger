@@ -111,6 +111,9 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const [insert, setInsert] = useState(null)
 
   const scrollRef = useRef(null)
+  const paneRef = useRef(null)
+  const topRef = useRef(null)
+  const botRef = useRef(null)
   const syncRef = useRef(null)
   const stickRef = useRef(true)
   const prevHeight = useRef(null)
@@ -936,6 +939,27 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     if (f && chat?.can_post) setAttachFile(f)
   }
 
+  // Шапка и поле ввода парят над лентой: их высоту отдаём CSS-переменным
+  // (без ререндера React), лента отступает на столько же. Если были внизу —
+  // остаёмся внизу, когда поле ввода растёт (ответ, длинный текст).
+  const hasChat = !!chat
+  useLayoutEffect(() => {
+    const pane = paneRef.current
+    const top = topRef.current
+    const bot = botRef.current
+    if (!pane || !top || !bot || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => {
+      const el = scrollRef.current
+      const near = el && el.scrollHeight - el.scrollTop - el.clientHeight < 80
+      pane.style.setProperty('--top-h', `${top.offsetHeight}px`)
+      pane.style.setProperty('--bot-h', `${bot.offsetHeight}px`)
+      if (near) el.scrollTop = el.scrollHeight
+    })
+    ro.observe(top)
+    ro.observe(bot)
+    return () => ro.disconnect()
+  }, [chatId, hasChat])
+
   if (!chat) {
     return (
       <div className="flex-1 grid place-items-center">
@@ -966,8 +990,9 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const unreadBelow = chat.unread_count
 
   return (
-    <div className="flex-1 flex min-w-0 h-full">
+    <div className="flex-1 flex min-w-0 h-full chat-enter">
       <section
+        ref={paneRef}
         className="flex-1 flex flex-col min-w-0 h-full relative isolate"
         onDragOver={(e) => { e.preventDefault(); if (chat.can_post) setDragOver(true) }}
         onDragLeave={() => setDragOver(false)}
@@ -984,7 +1009,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
             {selectedMsgs.some(canDeleteMsg) && <IconButton icon="trash" label="Удалить выбранные" onClick={deleteSelected} className="text-danger" />}
           </div>
         )}
-        <header className="shrink-0 h-14 sm:h-16 flex items-center gap-1 sm:gap-2 px-1.5 sm:px-3 bg-panel/90 backdrop-blur-xl backdrop-saturate-150 border-b border-line safe-top z-10">
+        <div ref={topRef} className="absolute inset-x-0 top-0 z-10 glass border-b border-glass">
+        <header className="h-14 sm:h-16 flex items-center gap-1 sm:gap-2 px-1.5 sm:px-3 safe-top">
           <IconButton icon="back" label="Назад" onClick={() => navigate('/')} className="md:hidden" />
           <button type="button" onClick={() => { setThreadOf(null); setInfoOpen((v) => !v) }} className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer rounded-xl px-1.5 py-1 hover:bg-hover/60">
             <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={42} online={chat.peer?.online} saved={chat.is_saved} group={isGroup} />
@@ -1016,7 +1042,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         {/* Закреплённое */}
         {searchOpen && <ChatSearchBar key={searchSeed} initialQuery={searchSeed} chatId={chatId} onClose={() => setSearchOpen(false)} onJump={jumpToMessage} />}
         {details?.pinned && (
-          <button type="button" onClick={() => jumpToMessage(details.pinned.id)} className="shrink-0 flex items-center gap-3 px-4 py-2 bg-panel/95 backdrop-blur border-b border-line text-left cursor-pointer z-10">
+          <button type="button" onClick={() => jumpToMessage(details.pinned.id)} className="w-full flex items-center gap-3 px-4 py-2 border-t border-glass text-left cursor-pointer hover:bg-hover/40">
             <span className="w-0.5 self-stretch rounded bg-accent" />
             <span className="flex-1 min-w-0">
               <span className="block text-[13px] font-bold text-accent-ink">Закреплённое сообщение</span>
@@ -1025,9 +1051,10 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
             <Icon name="pin" className="w-4 h-4 text-muted rotate-45" />
           </button>
         )}
+        </div>
 
         {/* Лента */}
-        <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto overflow-x-hidden py-3" role="log" aria-live="polite">
+        <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto overflow-x-hidden chat-scroll" role="log" aria-live="polite">
           {loading ? (
             <div className="h-full grid place-items-center"><Spinner /></div>
           ) : (
@@ -1052,15 +1079,19 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
                 return (
                   <div key={m.id}>
                     {newDay && (
-                      <div className="sticky top-1 z-[5] flex justify-center my-2 pointer-events-none">
-                        <span className="px-3 py-1 rounded-full text-[13px] font-semibold bg-black/25 dark:bg-white/10 text-white backdrop-blur-sm">{dayLabel(m.created_at)}</span>
+                      <div className="sticky chat-day z-[5] flex justify-center my-2 pointer-events-none">
+                        <span className="px-3 py-1 rounded-full text-[12.5px] font-semibold glass-chip">{dayLabel(m.created_at)}</span>
                       </div>
                     )}
                     {firstUnread && (
-                      <div className="my-2 py-1 text-center text-[13px] font-semibold text-accent-ink bg-panel/80">Непрочитанные сообщения</div>
+                      <div className="my-3 flex items-center gap-3 px-4" role="separator">
+                        <span className="flex-1 h-px bg-gradient-to-r from-transparent to-accent/50" />
+                        <span className="px-3 py-1 rounded-full text-[12.5px] font-bold text-accent-ink glass-chip">Непрочитанные сообщения</span>
+                        <span className="flex-1 h-px bg-gradient-to-l from-transparent to-accent/50" />
+                      </div>
                     )}
                     {topicsOn && topicId < 0 && m.topic_id && topicsById[m.topic_id] && m.kind !== 'system' && (!prev || prev.topic_id !== m.topic_id || newDay) && (
-                      <button type="button" onClick={() => pickTopic(m.topic_id)} className={`flex ${m.sender?.id === user.id ? 'ml-auto' : 'ml-11'} w-fit mt-1.5 mb-0.5 px-2 py-0.5 rounded-full bg-black/25 dark:bg-white/10 text-white text-[11.5px] font-semibold backdrop-blur-sm cursor-pointer`}>
+                      <button type="button" onClick={() => pickTopic(m.topic_id)} className={`flex ${m.sender?.id === user.id ? 'ml-auto' : 'ml-11'} w-fit mt-1.5 mb-0.5 px-2 py-0.5 rounded-full glass-chip text-[11.5px] font-semibold cursor-pointer`}>
                         {topicsById[m.topic_id].emoji} {topicsById[m.topic_id].title}
                       </button>
                     )}
@@ -1105,22 +1136,23 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           <button
             type="button"
             onClick={scrollToBottom}
-            className="absolute right-4 bottom-24 w-11 h-11 rounded-full bg-panel border border-line shadow-[var(--shadow)] grid place-items-center text-muted hover:text-fg z-10 cursor-pointer"
+            className="absolute right-4 chat-fab w-11 h-11 rounded-full glass-strong grid place-items-center text-muted hover:text-fg z-10 cursor-pointer animate-pop"
             aria-label="Вниз"
           >
             <Icon name="back" className="w-5 h-5 -rotate-90" />
             {unreadBelow > 0 && (
-              <span className="absolute -top-2 left-1/2 -translate-x-1/2 min-w-5 h-5 px-1.5 rounded-full bg-accent text-accent-fg text-[11px] font-bold grid place-items-center">{unreadBelow}</span>
+              <span className="absolute -top-2 left-1/2 -translate-x-1/2 min-w-5 h-5 px-1.5 rounded-full bg-accent text-accent-fg text-[11px] font-bold grid place-items-center glow-accent">{unreadBelow}</span>
             )}
           </button>
         )}
 
+        <div ref={botRef} className="absolute inset-x-0 bottom-0 z-10">
         {scheduledCount > 0 && (
-          <div className="relative shrink-0 flex justify-center -mb-1 pt-1">
+          <div className="relative flex justify-center -mb-1 pt-1">
             <button
               type="button"
               onClick={() => setScheduledOpen(true)}
-              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-panel/95 border border-line shadow-[var(--bubble-shadow)] text-[13px] font-semibold text-accent-ink cursor-pointer hover:bg-panel"
+              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full glass-chip !text-accent-ink text-[13px] font-semibold cursor-pointer"
             >
               <Icon name="timer" className="w-4 h-4" />
               Отложенные: {scheduledCount}
@@ -1128,7 +1160,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           </div>
         )}
         {activeTopic?.closed && !isChatAdmin ? (
-          <p className="shrink-0 px-4 py-3 text-center text-[13px] text-muted bg-panel border-t border-line safe-bottom">
+          <p className="px-4 py-3 text-center text-[13px] text-muted glass border-t border-glass safe-bottom">
             <Icon name="lock" className="w-4 h-4 inline -mt-0.5" /> Тема «{activeTopic.title}» закрыта — писать в неё могут администраторы
           </p>
         ) : (
@@ -1164,6 +1196,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           disabledReason={isSecret && secret.state !== 'ready' ? SECRET_HINT[secret.state] || 'Согласуем ключи шифрования…' : chat.can_post ? null : isChannel ? 'Вы подписаны на канал — публикуют администраторы' : 'Писать в этой группе могут только администраторы'}
         />
         )}
+        </div>
 
         {dragOver && (
           <div className="absolute inset-3 z-20 rounded-2xl border-2 border-dashed border-accent bg-accent-soft backdrop-blur-sm grid place-items-center pointer-events-none">

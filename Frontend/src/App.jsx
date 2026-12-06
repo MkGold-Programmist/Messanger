@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
+import { createBrowserRouter, Navigate, RouterProvider, useLocation } from 'react-router-dom'
 import AppShell from './components/layout/AppShell'
 import { AppProvider, useApp } from './context/AppContext'
 import { Spinner } from './components/ui/kit'
@@ -9,31 +9,38 @@ import Register from './pages/Register'
 import Forgot from './pages/Forgot'
 import ResetPassword from './pages/ResetPassword'
 import RouteError from './components/layout/RouteError'
-// Редкие экраны грузятся отдельно — первый запуск чатов быстрее.
-const Settings = lazy(() => import('./pages/Settings'))
-const People = lazy(() => import('./pages/People'))
-const Admin = lazy(() => import('./pages/Admin'))
-const Tasks = lazy(() => import('./pages/Tasks'))
-const Crm = lazy(() => import('./pages/Crm'))
-const Calendar = lazy(() => import('./pages/Calendar'))
-const Timeman = lazy(() => import('./pages/Timeman'))
-const Feed = lazy(() => import('./pages/Feed'))
-const Wiki = lazy(() => import('./pages/Wiki'))
+import { ROUTES } from './lib/nav'
+// Редкие экраны грузятся отдельно — первый запуск чатов быстрее. Загрузчики общие
+// с предзагрузкой (lib/nav): код раздела подгружается ещё при наведении на пункт меню.
+const Settings = lazy(ROUTES['/settings'])
+const People = lazy(ROUTES['/people'])
+const Admin = lazy(ROUTES['/admin'])
+const Tasks = lazy(ROUTES['/tasks'])
+const Crm = lazy(ROUTES['/crm'])
+const Calendar = lazy(ROUTES['/calendar'])
+const Feed = lazy(ROUTES['/feed'])
+const Wiki = lazy(ROUTES['/wiki'])
 
 const Page = ({ children }) => (
   <Suspense fallback={<div className="flex-1 grid place-items-center"><Spinner /></div>}>{children}</Suspense>
 )
 
+// Без входа — на страницу входа, а после входа обратно туда, куда шли
+// (например, ссылка на задачу из письма).
 const Protected = ({ children }) => {
   const { user, booting } = useApp()
+  const location = useLocation()
   if (booting) return null
-  return user ? children : <Navigate to="/login" replace />
+  const from = location.pathname + location.search
+  return user ? children : <Navigate to="/login" replace state={from !== '/' ? { from } : undefined} />
 }
 
 const GuestOnly = ({ children }) => {
   const { user, booting } = useApp()
+  const location = useLocation()
   if (booting) return null
-  return user ? <Navigate to="/" replace /> : children
+  const from = location.state?.from
+  return user ? <Navigate to={typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/'} replace /> : children
 }
 
 const AdminOnly = ({ children }) => {
@@ -60,7 +67,6 @@ const router = createBrowserRouter([
           { path: 'tasks/:taskId?', element: <Page><Tasks /></Page> },
           { path: 'crm/:dealId?', element: <Page><Crm /></Page> },
           { path: 'calendar', element: <Page><Calendar /></Page> },
-          { path: 'timeman', element: <Page><Timeman /></Page> },
           { path: 'feed', element: <Page><Feed /></Page> },
           { path: 'wiki/:pageId?', element: <Page><Wiki /></Page> },
           { path: 'people', element: <Page><People /></Page> },

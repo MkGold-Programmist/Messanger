@@ -25,9 +25,10 @@ export const tokenStore = {
 }
 
 export class ApiError extends Error {
-  constructor(message, status) {
+  constructor(message, status, data = null) {
     super(message)
     this.status = status
+    this.data = data
   }
 }
 
@@ -97,8 +98,8 @@ async function request(method, path, { body, query, signal, form, raw, retried =
   const data = await res.json().catch(() => null)
   if (!res.ok) {
     const detail = data?.detail
-    const message = typeof detail === 'string' ? detail : Array.isArray(detail) ? detail[0]?.msg : `Ошибка ${res.status}`
-    throw new ApiError(message || 'Неизвестная ошибка', res.status)
+    const message = typeof detail === 'string' ? detail : Array.isArray(detail) ? detail[0]?.msg : detail?.message || `Ошибка ${res.status}`
+    throw new ApiError(message || 'Неизвестная ошибка', res.status, detail && typeof detail === 'object' && !Array.isArray(detail) ? detail : null)
   }
   return data
 }
