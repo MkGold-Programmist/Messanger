@@ -89,6 +89,8 @@ const PATHS = {
   gift: <><rect x="3" y="8" width="18" height="5" rx="1" /><path d="M5 13v8h14v-8M12 8v13M12 8S10.5 3 8 3.5 7 8 12 8Zm0 0s1.5-5 4-4.5S17 8 12 8Z" /></>,
   bot: <><rect x="4" y="8" width="16" height="12" rx="3" /><path d="M12 4v4M9 13v1M15 13v1M9 17h6" /><circle cx="12" cy="3.5" r="1" /></>,
   sticker: <><path d="M20 12a8 8 0 1 1-8-8h3l5 5Z" /><path d="M15 4v3a2 2 0 0 0 2 2h3M8.5 14.5s1.2 1.5 3.5 1.5 3.5-1.5 3.5-1.5" /><path d="M9 10h.01M14 10h.01" /></>,
+  volume: <><path d="M11 5 6 9H3v6h3l5 4V5Z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" /></>,
+  volumeOff: <><path d="M11 5 6 9H3v6h3l5 4V5Z" /><path d="m16 9.5 5 5M21 9.5l-5 5" /></>,
   stop: <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />,
 
 }

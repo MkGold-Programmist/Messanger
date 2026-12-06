@@ -12,8 +12,10 @@ export const refreshFeedUnread = () =>
   api
     .get('/api/feed/unread')
     .then((r) => {
-      if (r.count !== feedUnread) {
-        feedUnread = r.count
+      // Новые посты + непросмотренные истории коллег.
+      const n = r.count + (r.stories || 0)
+      if (n !== feedUnread) {
+        feedUnread = n
         emit()
       }
     })

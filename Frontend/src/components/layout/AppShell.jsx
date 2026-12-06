@@ -9,7 +9,6 @@ import CommandPalette from './CommandPalette'
 import CatchUp from './CatchUp'
 import TwoFactor from './TwoFactor'
 import { useWorkCounters } from '../../lib/work'
-import { WorkDayButton, WorkDayLayer } from '../work/WorkDay'
 import { navigateSmooth, prefetchRoute, useNavClick } from '../../lib/nav'
 import CallLayer from '../chat/CallWindow'
 import Digest from './Digest'
@@ -22,7 +21,6 @@ const NAV = [
   { to: '/crm', icon: 'funnel', label: 'CRM', tab: true },
   { to: '/feed', icon: 'feed', label: 'Лента' },
   { to: '/wiki', icon: 'book', label: 'Знания' },
-  { to: '/timeman', icon: 'clock', label: 'Время' },
   { to: '/people', icon: 'users', label: 'Сотрудники' },
   { to: '/settings', icon: 'settings', label: 'Настройки' },
   { to: '/admin', icon: 'shield', label: 'Защита', admin: true },
@@ -88,7 +86,6 @@ const Rail = () => {
         )
       })}
       <div className="mt-auto pt-2 flex flex-col items-center gap-1.5">
-        <WorkDayButton />
         <button
           type="button"
           onClick={() => window.dispatchEvent(new Event('bastion:palette'))}
@@ -226,7 +223,6 @@ const AppShell = () => (
     <CatchUp />
     <Digest />
     <CallLayer />
-    <WorkDayLayer />
   </ChatsProvider>
 )
 

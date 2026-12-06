@@ -86,7 +86,6 @@ export const ROUTES = {
   '/tasks': () => import('../pages/Tasks'),
   '/crm': () => import('../pages/Crm'),
   '/calendar': () => import('../pages/Calendar'),
-  '/timeman': () => import('../pages/Timeman'),
   '/feed': () => import('../pages/Feed'),
   '/wiki': () => import('../pages/Wiki'),
   '/people': () => import('../pages/People'),

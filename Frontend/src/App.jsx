@@ -18,17 +18,15 @@ const Admin = lazy(ROUTES['/admin'])
 const Tasks = lazy(ROUTES['/tasks'])
 const Crm = lazy(ROUTES['/crm'])
 const Calendar = lazy(ROUTES['/calendar'])
-const Timeman = lazy(ROUTES['/timeman'])
 const Feed = lazy(ROUTES['/feed'])
 const Wiki = lazy(ROUTES['/wiki'])
-const Kiosk = lazy(() => import('./pages/Kiosk'))
 
 const Page = ({ children }) => (
   <Suspense fallback={<div className="flex-1 grid place-items-center"><Spinner /></div>}>{children}</Suspense>
 )
 
 // Без входа — на страницу входа, а после входа обратно туда, куда шли
-// (например, ссылка из QR-кода на входе в офис).
+// (например, ссылка на задачу из письма).
 const Protected = ({ children }) => {
   const { user, booting } = useApp()
   const location = useLocation()
@@ -69,7 +67,6 @@ const router = createBrowserRouter([
           { path: 'tasks/:taskId?', element: <Page><Tasks /></Page> },
           { path: 'crm/:dealId?', element: <Page><Crm /></Page> },
           { path: 'calendar', element: <Page><Calendar /></Page> },
-          { path: 'timeman', element: <Page><Timeman /></Page> },
           { path: 'feed', element: <Page><Feed /></Page> },
           { path: 'wiki/:pageId?', element: <Page><Wiki /></Page> },
           { path: 'people', element: <Page><People /></Page> },
@@ -79,8 +76,6 @@ const router = createBrowserRouter([
       },
     ],
   },
-  // Экран у входа в офис: открывается по секретной ссылке, без входа в аккаунт.
-  { path: '/kiosk/:key', element: <Page><Kiosk /></Page>, errorElement: <RouteError /> },
   { path: '/login', element: <GuestOnly><Login /></GuestOnly>, errorElement: <RouteError /> },
   { path: '/register', element: <GuestOnly><Register /></GuestOnly>, errorElement: <RouteError /> },
   { path: '/forgot', element: <GuestOnly><Forgot /></GuestOnly>, errorElement: <RouteError /> },

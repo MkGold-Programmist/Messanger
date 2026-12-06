@@ -1502,3 +1502,68 @@ def test_forgotten_day_auto_closes():
         assert (d.ended_at - d.started_at).total_seconds() == 9 * 3600
     fixed = client.patch(f"/api/timeman/days/{day_id}", json={"ended_at": (utcnow() - timedelta(days=3) + timedelta(hours=7)).isoformat()}, headers=auth("alice")).json()
     assert fixed["auto_closed"] is False
+
+
+def test_company_stories():
+    # Текстовая история, фото и правила.
+    assert client.post("/api/stories", json={"kind": "text", "text": "  "}, headers=auth("bob")).status_code == 400
+    assert client.post("/api/stories", json={"kind": "text", "text": "Привет", "hours": 5}, headers=auth("bob")).status_code == 400
+    assert client.post("/api/stories", json={"kind": "text", "text": "Важно", "important": True}, headers=auth("bob")).status_code == 403
+    t = client.post("/api/stories", json={"kind": "text", "text": "Сегодня релиз 🚀", "bg": "ocean"}, headers=auth("bob"))
+    assert t.status_code == 201, t.text
+    t = t.json()
+    assert t["bg"] == "ocean" and t["mine"] and t["stats"]["views"] == 0
+    txt = client.post("/api/files", files={"file": ("a.txt", b"hello", "text/plain")}, headers=auth("bob")).json()
+    assert client.post("/api/stories", json={"kind": "photo", "file_id": txt["id"]}, headers=auth("bob")).status_code == 400
+    img = client.post("/api/files", files={"file": ("office.jpg", b"\xff\xd8\xff fake jpeg", "image/jpeg")}, headers=auth("bob")).json()
+    assert client.post("/api/stories", json={"kind": "photo", "file_id": img["id"]}, headers=auth("carol")).status_code == 400  # чужой файл
+    ph = client.post("/api/stories", json={"kind": "photo", "file_id": img["id"], "text": "Новый офис", "hours": 6}, headers=auth("bob")).json()
+    imp = client.post("/api/stories", json={"kind": "text", "text": "Всем собраться в 15:00", "important": True}, headers=auth("alice")).json()
+    assert imp["important"] is True
+
+    # Carol видит группы: важная история руководителя — первой, непросмотренные истории считаются.
+    s = client.get("/api/stories", headers=auth("carol")).json()
+    assert s["mine"] is None and s["unseen"] == 3
+    assert [g["author"]["id"] for g in s["groups"]] == [STATE["alice"]["id"], STATE["bob"]["id"]]
+    bob_group = s["groups"][1]
+    assert [x["id"] for x in bob_group["stories"]] == [t["id"], ph["id"]] and "stats" not in bob_group["stories"][0]
+    assert client.get("/api/feed/unread", headers=auth("carol")).json()["stories"] == 3
+    # Файл истории доступен всем сотрудникам по своей подписи.
+    assert client.get(bob_group["stories"][1]["file"]["url"]).status_code == 200
+
+    # Просмотр и реакция.
+    assert client.post(f"/api/stories/{t['id']}/view", headers=auth("carol")).json()["ok"]
+    assert client.post(f"/api/stories/{t['id']}/view", headers=auth("carol")).status_code == 200  # повтор не дублирует
+    assert client.post(f"/api/stories/{t['id']}/react", json={"emoji": "💩"}, headers=auth("carol")).status_code == 400
+    r = client.post(f"/api/stories/{t['id']}/react", json={"emoji": "🔥"}, headers=auth("carol")).json()
+    assert r["reaction"] == "🔥" and r["seen"]
+    assert client.post(f"/api/stories/{t['id']}/react", json={"emoji": "🔥"}, headers=auth("bob")).status_code == 400  # на свою — нельзя
+    client.post(f"/api/stories/{ph['id']}/react", json={"emoji": "❤️"}, headers=auth("alice"))
+    s = client.get("/api/stories", headers=auth("carol")).json()
+    assert s["unseen"] == 2 and s["groups"][1]["unseen"] == 1
+
+    # Автор видит статистику и список посмотревших; другие — нет.
+    mine = client.get("/api/stories", headers=auth("bob")).json()["mine"]
+    assert mine["stories"][0]["stats"] == {"views": 1, "reactions": {"🔥": 1}}
+    v = client.get(f"/api/stories/{t['id']}/viewers", headers=auth("bob")).json()
+    assert v["views"] == 1 and v["items"][0]["user"]["id"] == STATE["carol"]["id"] and v["items"][0]["reaction"] == "🔥"
+    assert client.get(f"/api/stories/{t['id']}/viewers", headers=auth("carol")).status_code == 403
+    assert client.get(f"/api/stories/{t['id']}/viewers", headers=auth("alice")).status_code == 200  # администратор
+
+    # Удаление: чужую нельзя, свою можно, файл удаляется вместе с историей.
+    assert client.delete(f"/api/stories/{ph['id']}", headers=auth("carol")).status_code == 403
+    assert client.delete(f"/api/stories/{ph['id']}", headers=auth("bob")).json()["ok"]
+    from app.models import StoredFile
+
+    with SessionLocal() as db:
+        assert db.get(StoredFile, img["id"]) is None
+
+    # Истёкшая история исчезает из ряда и не принимает реакции.
+    from app.models_extra import Story
+
+    with SessionLocal() as db:
+        db.get(Story, t["id"]).expires_at = utcnow() - timedelta(minutes=1)
+        db.commit()
+    s = client.get("/api/stories", headers=auth("carol")).json()
+    assert [g["author"]["id"] for g in s["groups"]] == [STATE["alice"]["id"]]
+    assert client.post(f"/api/stories/{t['id']}/react", json={"emoji": "👏"}, headers=auth("carol")).status_code == 404

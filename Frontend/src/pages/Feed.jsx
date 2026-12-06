@@ -9,6 +9,8 @@ import Icon from '../components/ui/Icon'
 import RichText from '../components/chat/RichText'
 import { AvatarStack, PageHeader, PeopleField, Segmented } from '../components/work/ui'
 import CongratsModal from '../components/social/Congrats'
+import { StoriesBar } from '../components/social/Stories'
+import { useSearchParams } from 'react-router-dom'
 
 const FILTERS = [
   { id: 'all', label: 'Все' },
@@ -135,7 +137,7 @@ const PostComposer = ({ onPosted }) => {
 }
 
 // ---------- Пост ----------
-const PostCard = ({ post, onChange, onRemove }) => {
+const PostCard = ({ post, onChange, onRemove, delay = 0 }) => {
   const { user, isAdmin, toast } = useApp()
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState(false)
@@ -204,7 +206,7 @@ const PostCard = ({ post, onChange, onRemove }) => {
   }
 
   return (
-    <article className={`rounded-2xl bg-panel border ${post.pinned ? 'border-accent/50' : 'border-line'} overflow-hidden`}>
+    <article className={`row-in rounded-2xl bg-panel border ${post.pinned ? 'border-accent/50' : 'border-line'} overflow-hidden`} style={{ animationDelay: `${delay}ms` }}>
       {post.kind === 'thanks' || post.kind === 'celebrate' ? (
         <div className={`px-4 py-3 flex items-center gap-3 ${post.kind === 'thanks' ? 'bg-[linear-gradient(120deg,#fff4d6,#ffe1c7)] dark:bg-[linear-gradient(120deg,#3a2e12,#3b2418)]' : 'bg-[linear-gradient(120deg,#efe6ff,#ffe0f0)] dark:bg-[linear-gradient(120deg,#2a2140,#3a1d2e)]'}`}>
           <span className="text-4xl drop-shadow-sm" aria-hidden="true">{post.kind === 'thanks' ? post.badge || '🏆' : '🎉'}</span>
@@ -403,6 +405,9 @@ const Feed = () => {
   const [loadingMore, setLoadingMore] = useState(false)
   const [celebrations, setCelebrations] = useState(null)
   const [congrats, setCongrats] = useState(null)
+  const [params, setParams] = useSearchParams()
+  const storyParam = params.get('story')
+  const storyOpened = useCallback(() => setParams((p) => (p.delete('story'), p), { replace: true }), [setParams])
 
   const load = useCallback(
     () =>
@@ -456,6 +461,7 @@ const Feed = () => {
       <div className="flex-1 overflow-y-auto">
         <div className="max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6 grid lg:grid-cols-[minmax(0,1fr)_300px] gap-4 items-start">
           <div className="space-y-3 min-w-0">
+            <StoriesBar openAuthor={storyParam} onOpened={storyOpened} />
             <PostComposer onPosted={posted} />
             <div className="lg:hidden">
               {celebrations?.some((c) => c.in_days <= 1 && !c.is_me) && <Celebrations list={celebrations.filter((c) => c.in_days <= 1)} onCongrats={setCongrats} />}
@@ -465,7 +471,7 @@ const Feed = () => {
             ) : !posts.length ? (
               <Empty icon="feed" title="Пока тихо" text="Поделитесь новостью или поблагодарите коллегу — это первая запись в ленте компании." />
             ) : (
-              posts.map((p) => <PostCard key={p.id} post={p} onChange={replace} onRemove={drop} />)
+              posts.map((p, i) => <PostCard key={p.id} post={p} onChange={replace} onRemove={drop} delay={Math.min(i, 8) * 45} />)
             )}
             {data?.has_more && (
               <div className="flex justify-center py-2">

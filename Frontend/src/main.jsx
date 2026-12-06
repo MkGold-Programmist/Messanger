@@ -22,4 +22,4 @@ setTimeout(() => {
 }, 15000)
 
 // После старта в свободное время подгружаем код остальных разделов — переходы без задержки.
-if (!window.location.pathname.startsWith('/kiosk/')) prefetchAllRoutes()
+prefetchAllRoutes()
