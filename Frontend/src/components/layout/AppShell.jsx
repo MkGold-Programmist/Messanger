@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useApp } from '../../context/AppContext'
 import { ChatsProvider, useChats } from '../../context/ChatsContext'
@@ -13,6 +13,19 @@ import { navigateSmooth, prefetchRoute, useNavClick } from '../../lib/nav'
 import CallLayer from '../chat/CallWindow'
 import Digest from './Digest'
 import { useFeedUnread } from '../../lib/social'
+import { useStoryLayer } from '../../lib/stories'
+
+// Просмотрщик историй грузится, только когда его впервые открыли.
+const StoryLayerLazy = lazy(() => import('../social/Stories').then((m) => ({ default: m.StoryLayer })))
+const StoriesHost = () => {
+  const { viewer, composer } = useStoryLayer()
+  if (!viewer && !composer) return null
+  return (
+    <Suspense fallback={null}>
+      <StoryLayerLazy />
+    </Suspense>
+  )
+}
 
 const NAV = [
   { to: '/', icon: 'chat', label: 'Чаты', end: true, tab: true },
@@ -223,6 +236,7 @@ const AppShell = () => (
     <CatchUp />
     <Digest />
     <CallLayer />
+    <StoriesHost />
   </ChatsProvider>
 )
 

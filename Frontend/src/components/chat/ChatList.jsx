@@ -12,6 +12,7 @@ import { prefetchChat } from '../../lib/chatCache'
 import { SecretChatModal } from './SecretChat'
 import { FolderEditor, PopMenu } from './FolderTools'
 import HScroll from '../ui/HScroll'
+import { ChatStories, StoryAvatarRing, StoryStack } from '../social/StoryStrip'
 import { inFolder, MUTE_OPTIONS, readAll, setMute } from '../../lib/folders'
 
 const FOLDERS = [
@@ -75,7 +76,9 @@ const ChatRow = ({ chat, active, onOpen, meId, onMenu, index = 0 }) => {
       aria-current={active ? 'page' : undefined}
       className={`row-in relative w-full flex items-center gap-3 px-2.5 py-2 rounded-2xl text-left transition-colors cursor-pointer ${active ? 'select-grad text-select-fg glow-accent' : 'hover:bg-hover'}`}
     >
-      <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={52} online={chat.peer?.online} saved={chat.is_saved} group={chat.type === 'group' || chat.type === 'channel'} />
+      <StoryAvatarRing userId={chat.type === 'direct' && !chat.is_saved ? chat.peer?.id : null} size={52}>
+        <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={52} online={chat.peer?.online} saved={chat.is_saved} group={chat.type === 'group' || chat.type === 'channel'} />
+      </StoryAvatarRing>
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-1.5">
           {chat.type === 'secret' && <Icon name="lock" className={`w-4 h-4 shrink-0 ${active ? '' : 'text-ok'}`} strokeWidth={2.4} />}
@@ -124,6 +127,9 @@ const ChatList = ({ activeId, onOpenMessage }) => {
   const [groupOpen, setGroupOpen] = useState(null)
   const [secretOpen, setSecretOpen] = useState(false)
   const searchRef = useRef(null)
+  const scrollRef = useRef(null)
+  const stripRef = useRef(null)
+  const [stripOut, setStripOut] = useState(false)
 
   // Команды из палитры (⌘K).
   useEffect(() => {
@@ -138,6 +144,16 @@ const ChatList = ({ activeId, onOpenMessage }) => {
   }, [])
 
   const term = query.trim()
+
+  // Ряд историй уехал за верхний край — в шапке появляется «стопка» аватаров.
+  useEffect(() => {
+    const el = stripRef.current
+    const root = scrollRef.current
+    if (!el || !root || typeof IntersectionObserver !== 'function') return
+    const io = new IntersectionObserver(([e]) => setStripOut(e.intersectionRatio < 0.35 && e.boundingClientRect.top < (e.rootBounds?.top ?? 0) + 4), { root, threshold: [0, 0.35, 1] })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [term, folder])
 
   useEffect(() => {
     if (!term) {
@@ -283,7 +299,8 @@ const ChatList = ({ activeId, onOpenMessage }) => {
         <div className="flex items-center gap-2 mb-3 md:hidden px-1">
           <p className="font-display font-bold text-xl flex-1 truncate">{workspace?.name || 'Чаты'}</p>
         </div>
-        <div className="relative">
+        <div className="flex items-center gap-1.5">
+        <div className="relative flex-1 min-w-0">
           <Icon name="search" className="w-[18px] h-[18px] absolute left-3.5 top-1/2 -translate-y-1/2 text-faint" />
           <input
             ref={searchRef}
@@ -299,6 +316,8 @@ const ChatList = ({ activeId, onOpenMessage }) => {
               <Icon name="x" className="w-4 h-4" />
             </button>
           )}
+        </div>
+        <StoryStack show={stripOut && !term && folder === 'all'} />
         </div>
         {!term && (
           <HScroll className="mt-2 -mx-1" innerClassName="gap-1 px-1 py-1" role="tablist" label="Папки" activeKey={folder} pill>
@@ -360,7 +379,12 @@ const ChatList = ({ activeId, onOpenMessage }) => {
         )}
       </header>
 
-      <div className="flex-1 overflow-y-auto px-1.5 pb-24 md:pb-4">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-1.5 pb-24 md:pb-4">
+        {!term && folder === 'all' && (
+          <div ref={stripRef}>
+            <ChatStories />
+          </div>
+        )}
         {term ? (
           searching && !results ? (
             <div className="py-10 grid place-items-center"><Spinner /></div>

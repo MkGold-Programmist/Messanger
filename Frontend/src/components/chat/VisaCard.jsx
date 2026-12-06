@@ -43,7 +43,7 @@ const VisaCard = ({ request, mine, onDecide }) => {
 
   return (
     <div
-      className={`relative mt-1.5 mb-1 -mx-1 rounded-xl text-fg p-3 text-[14px] leading-snug ${mine ? 'bg-panel' : 'bg-raised border border-line'}`}
+      className={`relative mt-1.5 mb-1 -mx-1 rounded-xl text-fg p-3 text-[14px] leading-snug ${mine ? 'visa-out' : 'bg-raised border border-line'}`}
       onClick={(e) => e.stopPropagation()}
     >
       {stamp && (

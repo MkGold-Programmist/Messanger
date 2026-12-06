@@ -235,6 +235,10 @@ const changedReactions = (before, after) => {
   return out
 }
 
+// По этим элементам нажатие работает как обычно — меню сообщения не открывается.
+const TAP_IGNORE = 'button, a, video, audio, input, textarea, select, label, summary, [role=button], [role=slider], [contenteditable], [data-no-menu], .spoiler'
+const bubbleEl = (node) => node?.closest?.('[data-bubble]') || null
+
 const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, showAvatar, readCount, members, secure, highlighted, onContext, onReact, onJump, onReply, onDecide, onVote, onClosePoll, onRetry, onOpenRef, onOpenThread, onHistory, translation, onCloseTranslation, onOpenForeign, selectMode = false, selected = false, onSelect }) => {
   const [revealed, setRevealed] = useState(false)
   const [fresh] = useState(() => isFreshMessage(msg))
@@ -252,9 +256,13 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
   const touchStart = useRef(null)
   const touchedAt = useRef(0)
   const fired = useRef(false)
+  const tapTimer = useRef(null)
   const [swipe, setSwipe] = useState(0)
 
-  useEffect(() => () => clearTimeout(timer.current), [])
+  useEffect(() => () => {
+    clearTimeout(timer.current)
+    clearTimeout(tapTimer.current)
+  }, [])
 
   if (msg.kind === 'system') {
     return (
@@ -292,7 +300,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
       touchStart.current = null
       fired.current = true
       navigator.vibrate?.(12) // лёгкий отклик, как в нативных мессенджерах
-      onContext(msg, { x: t.clientX, y: t.clientY, touch: true })
+      onContext(msg, { x: t.clientX, y: t.clientY, touch: true, el: bubbleEl(e.target) })
     }, 420)
   }
   const onTouchMove = (e) => {
@@ -314,6 +322,20 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
     setSwipe(0)
     touchStart.current = null
   }
+  // Одно нажатие по сообщению открывает меню (как в Telegram). Небольшая пауза —
+  // чтобы двойное нажатие успело стать быстрой реакцией, а не меню.
+  const onTap = (e) => {
+    if (sealed) return reveal()
+    if (e.defaultPrevented || e.detail > 1 || fired.current) return
+    if (e.target.closest(TAP_IGNORE)) return
+    const sel = window.getSelection?.()
+    if (sel && !sel.isCollapsed && e.currentTarget.contains(sel.anchorNode)) return // выделяют текст
+    const el = e.currentTarget
+    const point = { x: e.clientX, y: e.clientY, touch: true, el }
+    clearTimeout(tapTimer.current)
+    tapTimer.current = setTimeout(() => el.isConnected && onContext(msg, point), 230)
+  }
+
   const onTouchCancel = () => {
     clearTimeout(longPress.current)
     setSwipe(0)
@@ -370,7 +392,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
   return (
     <div
       id={`m-${msg.id}`}
-      className={`relative flex items-end gap-2 px-2 sm:px-4 ${showAuthor || !isGroup ? 'mt-1.5' : 'mt-0.5'} ${mine ? 'justify-end' : 'justify-start'} ${highlighted ? 'animate-highlight' : ''} ${selectMode ? `cursor-pointer pl-11 sm:pl-12 ${selected ? 'bg-accent/12' : ''}` : ''}`}
+      className={`relative flex items-end gap-2 px-2 sm:px-4 ${showAuthor ? 'mt-2' : 'mt-[3px]'} ${mine ? 'justify-end' : 'justify-start'} ${highlighted ? 'animate-highlight' : ''} ${selectMode ? `cursor-pointer pl-11 sm:pl-12 ${selected ? 'bg-accent/12' : ''}` : ''}`}
       style={{ transform: swipe ? `translateX(${swipe}px)` : undefined, transition: swipe ? 'none' : 'transform .2s' }}
       onClickCapture={
         selectMode
@@ -402,6 +424,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
         onTouchEnd={onTouchEnd}
         onTouchCancel={onTouchCancel}
         onDoubleClick={(e) => {
+          clearTimeout(tapTimer.current)
           if (msg.deleted || e.target.closest('button, a, video, input, textarea')) return
           window.getSelection?.()?.removeAllRanges()
           onReact(msg, getQuickReaction())
@@ -411,9 +434,10 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
             ? `relative max-w-[min(84%,560px)] flex flex-col ${mine ? 'items-end' : 'items-start'} select-none ${fresh ? (mine ? 'msg-new-out' : 'msg-new-in') : ''}`
             : `bubble relative max-w-[min(84%,560px)] px-3 pt-1.5 pb-2 rounded-[20px] text-[15px] leading-[1.4] break-words ${
                 mine ? 'bubble-out' : 'bubble-in'
-              } ${showAvatar ? (mine ? 'rounded-br-[6px] bubble-tail-out' : 'rounded-bl-[6px] bubble-tail-in') : ''} ${sealed ? 'sealed cursor-pointer' : ''} ${secure ? 'no-copy' : ''} ${fresh ? (mine ? 'msg-new-out' : 'msg-new-in') : ''}`
+              } ${mine ? `${showAuthor ? '' : 'rounded-tr-[7px]'} ${showAvatar ? 'rounded-br-[6px] bubble-tail-out' : 'rounded-br-[7px]'}` : `${showAuthor ? '' : 'rounded-tl-[7px]'} ${showAvatar ? 'rounded-bl-[6px] bubble-tail-in' : 'rounded-bl-[7px]'}`} ${sealed ? 'sealed cursor-pointer' : ''} ${secure ? 'no-copy' : ''} ${fresh ? (mine ? 'msg-new-out' : 'msg-new-in') : ''}`
         }
-        onClick={reveal}
+        onClick={onTap}
+        data-bubble=""
       >
         {isSticker ? (
           <BareBody msg={msg} mine={mine} isGroup={isGroup && !isChannel} showAuthor={showAuthor} nameColor={nameColor} meta={meta} onJump={onJump} onOpenForeign={onOpenForeign}>
