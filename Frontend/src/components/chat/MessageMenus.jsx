@@ -8,11 +8,43 @@ import Icon from '../ui/Icon'
 
 const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '🔥', '✅']
 
+// Копия пузыря для «фокуса»: без id, анимаций появления и интерактивности.
+const cloneBubble = (el) => {
+  const c = el.cloneNode(true)
+  c.removeAttribute('id')
+  c.removeAttribute('data-bubble')
+  c.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'))
+  c.classList.remove('msg-new-out', 'msg-new-in')
+  c.style.maxWidth = 'none'
+  c.style.width = '100%'
+  c.style.margin = '0'
+  c.querySelectorAll('video, audio').forEach((v) => {
+    v.removeAttribute('autoplay')
+    v.muted = true
+  })
+  return c
+}
+
+const GAP = 8
+const hideNode = (node, hide) => {
+  if (node) node.style.visibility = hide ? 'hidden' : ''
+}
+const EDGE = 10
+
 export const ContextMenu = ({ state, actions, onReact, onClose }) => {
   const ref = useRef(null)
+  const pillRef = useRef(null)
+  const listRef = useRef(null)
+  const cloneRef = useRef(null)
+  // Фокус-режим (нажатие/долгое нажатие): сообщение «всплывает» над размытым фоном.
+  const [rect] = useState(() => (state.el?.isConnected ? state.el.getBoundingClientRect() : null))
+  const focus = !!rect
   const [pos, setPos] = useState({ left: state.x, top: state.y })
+  const [lay, setLay] = useState(null)
+  const [settled, setSettled] = useState(false)
 
   useLayoutEffect(() => {
+    if (focus) return
     const el = ref.current
     if (!el) return
     const { innerWidth: w, innerHeight: h } = window
@@ -26,48 +58,120 @@ export const ContextMenu = ({ state, actions, onReact, onClose }) => {
       return
     }
     setPos({ left: Math.min(Math.max(8, state.x), w - r.width - 8), top: Math.min(Math.max(8, state.y), h - r.height - 8) })
-  }, [state.x, state.y, state.touch])
+  }, [state.x, state.y, state.touch, focus])
+
+  // Раскладка фокуса: реакции над сообщением, действия под ним; всё вместе
+  // сдвигается так, чтобы поместиться на экране.
+  useLayoutEffect(() => {
+    if (!focus) return
+    const holder = cloneRef.current
+    const src = state.el
+    if (holder && src && !holder.firstChild) holder.appendChild(cloneBubble(src))
+    const { innerWidth: w, innerHeight: h } = window
+    const pillH = pillRef.current ? pillRef.current.offsetHeight + GAP : 0
+    const listW = listRef.current?.offsetWidth || 240
+    const listH = listRef.current?.offsetHeight || 0
+    const room = h - EDGE * 2 - pillH - GAP - Math.min(listH, h * 0.5)
+    const bubbleH = Math.min(rect.height, Math.max(120, room))
+    const total = pillH + bubbleH + GAP + listH
+    let top = rect.top - pillH
+    top = Math.min(top, h - EDGE - total)
+    top = Math.max(EDGE, top)
+    const mine = src?.classList.contains('bubble-out') || rect.left + rect.width / 2 > w / 2
+    const side = (width) => Math.min(Math.max(EDGE, mine ? rect.right - width : rect.left), w - width - EDGE)
+    setLay({
+      pillTop: top,
+      bubbleTop: top + pillH,
+      bubbleH,
+      listTop: Math.min(top + pillH + bubbleH + GAP, h - EDGE - listH),
+      pillLeft: side(pillRef.current?.offsetWidth || 0),
+      listLeft: side(listW),
+      origin: mine ? 'right' : 'left',
+    })
+    // Оригинал прячем, пока над ним висит копия.
+    hideNode(src, true)
+    const raf = requestAnimationFrame(() => setSettled(true))
+    return () => {
+      cancelAnimationFrame(raf)
+      hideNode(src, false)
+    }
+  }, [focus, rect, state.el])
 
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose()
+    const onResize = () => onClose()
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+    if (focus) window.addEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [onClose, focus])
 
-  // Первые полсекунды после открытия фон не реагирует: это ещё «хвост» долгого нажатия.
+  // Первые мгновения после открытия фон не реагирует: это ещё «хвост» нажатия.
   const [openedAt] = useState(() => Date.now())
-  const fresh = () => Date.now() - openedAt < 600
+  const fresh = () => Date.now() - openedAt < (state.el ? 350 : 600)
   const closeIfIntended = (e) => {
     e.preventDefault()
     if (!fresh()) onClose()
   }
 
+  const pill = onReact && (
+    <div ref={pillRef} role="group" aria-label="Реакции" style={focus && lay ? { position: 'absolute', top: lay.pillTop, left: lay.pillLeft, transformOrigin: `${lay.origin} bottom` } : undefined} className={`flex justify-between gap-0.5 p-1.5 rounded-full glass-strong border border-glass ${focus ? 'ctx-pill w-max' : 'mb-1.5'}`} onClick={(e) => e.stopPropagation()}>
+      {QUICK_REACTIONS.map((e, i) => (
+        <button key={e} type="button" aria-label={`Реакция ${e}`} onClick={() => { onReact(e); onClose() }} style={{ animationDelay: `${40 + i * 28}ms` }} className="w-9 h-9 rounded-full text-xl hover:bg-hover hover:scale-125 active:scale-90 transition pop-stagger cursor-pointer">
+          {e}
+        </button>
+      ))}
+    </div>
+  )
+  const list = (
+    <div ref={listRef} role="menu" aria-label="Действия с сообщением" style={focus && lay ? { position: 'absolute', top: lay.listTop, left: lay.listLeft, transformOrigin: `${lay.origin} top` } : undefined} className={`py-1.5 rounded-2xl glass-strong border border-glass max-h-[min(50dvh,460px)] overflow-y-auto overscroll-contain ${focus ? 'ctx-list w-60' : ''}`} onClick={(e) => e.stopPropagation()}>
+      {actions.map((a, i) => (
+        <button
+          key={a.label}
+          type="button"
+          role="menuitem"
+          onClick={() => { a.run(); onClose() }}
+          style={focus ? { animationDelay: `${60 + i * 18}ms` } : undefined}
+          className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-[14px] font-semibold hover:bg-hover active:bg-hover cursor-pointer ${focus ? 'ctx-item' : ''} ${a.danger ? 'text-danger' : ''}`}
+        >
+          <Icon name={a.icon} aria-hidden="true" className={`w-[18px] h-[18px] shrink-0 ${a.danger ? '' : 'text-muted'}`} />
+          {a.label}
+        </button>
+      ))}
+    </div>
+  )
+
+  if (focus) {
+    const dy = lay ? lay.bubbleTop - rect.top : 0
+    return (
+      <div className={`ctx-focus fixed inset-0 z-[85] ${lay ? '' : 'invisible'}`} onClick={closeIfIntended} onContextMenu={closeIfIntended} onTouchEnd={(e) => fresh() && e.preventDefault()}>
+        <div className="ctx-dim absolute inset-0" aria-hidden="true" />
+        <div
+          ref={cloneRef}
+          aria-hidden="true"
+          className="ctx-bubble absolute flex flex-col pointer-events-none"
+          style={{
+            left: rect.left,
+            top: rect.top,
+            width: rect.width,
+            maxHeight: lay?.bubbleH,
+            overflow: lay && lay.bubbleH < rect.height ? 'hidden' : 'visible',
+            transform: settled ? `translateY(${dy}px) scale(1.015)` : 'none',
+          }}
+        />
+        {pill}
+        {list}
+      </div>
+    )
+  }
+
   return (
     <div className="fixed inset-0 z-[85] bg-black/10 dark:bg-black/30 animate-fade" onClick={closeIfIntended} onContextMenu={closeIfIntended} onTouchEnd={(e) => fresh() && e.preventDefault()}>
       <div ref={ref} style={pos} className="absolute w-64 animate-pop" onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
-        {onReact && (
-          <div role="group" aria-label="Реакции" className="flex justify-between gap-0.5 p-1.5 mb-1.5 rounded-full glass-strong border border-glass">
-            {QUICK_REACTIONS.map((e, i) => (
-              <button key={e} type="button" aria-label={`Реакция ${e}`} onClick={() => { onReact(e); onClose() }} style={{ animationDelay: `${40 + i * 28}ms` }} className="w-9 h-9 rounded-full text-xl hover:bg-hover hover:scale-125 active:scale-90 transition pop-stagger cursor-pointer">
-                {e}
-              </button>
-            ))}
-          </div>
-        )}
-        <div role="menu" aria-label="Действия с сообщением" className="py-1.5 rounded-2xl glass-strong border border-glass max-h-[min(70dvh,560px)] overflow-y-auto overscroll-contain">
-          {actions.map((a) => (
-            <button
-              key={a.label}
-              type="button"
-              role="menuitem"
-              onClick={() => { a.run(); onClose() }}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-[14px] font-semibold hover:bg-hover cursor-pointer ${a.danger ? 'text-danger' : ''}`}
-            >
-              <Icon name={a.icon} aria-hidden="true" className={`w-[18px] h-[18px] shrink-0 ${a.danger ? '' : 'text-muted'}`} />
-              {a.label}
-            </button>
-          ))}
-        </div>
+        {pill}
+        {list}
       </div>
     </div>
   )

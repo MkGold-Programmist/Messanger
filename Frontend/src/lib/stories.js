@@ -181,3 +181,35 @@ export const videoDuration = (file) =>
     }
     v.src = url
   })
+
+// ---------- общий слой просмотра: истории открываются из ленты, списка чатов, аватаров ----------
+let layer = { viewer: null, composer: false }
+const layerSubs = new Set()
+const setLayer = (patch) => {
+  layer = { ...layer, ...patch }
+  layerSubs.forEach((f) => f())
+}
+const subscribeLayer = (f) => {
+  layerSubs.add(f)
+  return () => layerSubs.delete(f)
+}
+export const useStoryLayer = () => useSyncExternalStore(subscribeLayer, () => layer)
+
+// Порядок авторов как в ряду: сначала мои, затем остальные (непросмотренные первыми — так отдаёт сервер).
+export const storyOrder = (d = snap.data) => (d ? [...(d.mine ? [d.mine] : []), ...d.groups] : [])
+export const hasStories = (authorId) => storyOrder().some((g) => g.author.id === authorId && g.stories.length)
+
+export const openStories = (authorId, el) => {
+  const ids = storyOrder().map((g) => g.author.id)
+  const gi = ids.indexOf(authorId)
+  if (gi < 0) return false
+  const r = el?.getBoundingClientRect()
+  setLayer({ viewer: { ids, gi, origin: r ? { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width } : null } })
+  return true
+}
+export const closeStories = () => {
+  setLayer({ viewer: null })
+  loadStories() // просмотренные уезжают в конец ряда
+}
+export const openStoryComposer = () => setLayer({ composer: true })
+export const closeStoryComposer = () => setLayer({ composer: false })

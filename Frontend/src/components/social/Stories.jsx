@@ -3,7 +3,7 @@
 // Просмотр как в привычных мессенджерах: полоски прогресса, нажатие справа/слева —
 // следующая/предыдущая история, удержание — пауза, свайп вниз — закрыть, свайп вбок —
 // следующий автор (с поворотом «куба»). Реакции летят вверх, ответ уходит автору в личку.
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { absoluteUrl, api } from '../../lib/api'
 import { fetchFileBlob, uploadFile } from '../../lib/files'
@@ -11,14 +11,17 @@ import { plural } from '../../lib/format'
 import {
   addMyStory,
   ago,
+  closeStories,
+  closeStoryComposer,
   BACKGROUNDS,
   BG_KEYS,
   compressImage,
   deleteStory,
   DURATIONS,
   leftLabel,
-  loadStories,
   markViewed,
+  openStories,
+  openStoryComposer,
   REACTIONS,
   reactStory,
   replyToStory,
@@ -26,6 +29,7 @@ import {
   textSize,
   useStories,
   useStoriesData,
+  useStoryLayer,
   videoDuration,
 } from '../../lib/stories'
 import { refreshFeedUnread } from '../../lib/social'
@@ -33,56 +37,9 @@ import { useApp } from '../../context/AppContext'
 import { Avatar, Spinner, Toggle } from '../ui/kit'
 import Icon from '../ui/Icon'
 import HScroll from '../ui/HScroll'
+import Ring from './StoryRing'
 
 const MAX_VIDEO_S = 60
-
-// ---------- кольцо вокруг аватара: по сегменту на историю ----------
-const Ring = ({ stories, size, mine }) => {
-  const id = useId().replace(/:/g, '')
-  const r = size / 2 - 2
-  const c = 2 * Math.PI * r
-  const n = Math.min(stories.length, 30)
-  const gap = n > 1 ? Math.min(6, c / n / 3) : 0
-  const seg = c / n
-  const important = stories.some((s) => s.important && !s.seen)
-  return (
-    <svg className="story-ring absolute inset-0" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-      <defs>
-        <linearGradient id={`g${id}`} x1="0" y1="1" x2="1" y2="0">
-          {important ? (
-            <>
-              <stop offset="0" stopColor="#f59e0b" />
-              <stop offset="0.5" stopColor="#ff3d4a" />
-              <stop offset="1" stopColor="#ffd166" />
-            </>
-          ) : (
-            <>
-              <stop offset="0" stopColor="#ff7a45" />
-              <stop offset="0.55" stopColor="#ec2533" />
-              <stop offset="1" stopColor="#ff4f8b" />
-            </>
-          )}
-        </linearGradient>
-      </defs>
-      <g transform={`rotate(-90 ${size / 2} ${size / 2})`}>
-        {stories.slice(0, n).map((s, i) => (
-          <circle
-            key={s.id}
-            cx={size / 2}
-            cy={size / 2}
-            r={r}
-            fill="none"
-            strokeLinecap={n > 1 ? 'round' : 'butt'}
-            strokeWidth={s.seen && !mine ? 1.6 : 2.6}
-            stroke={s.seen && !mine ? 'var(--faint)' : `url(#g${id})`}
-            strokeDasharray={`${Math.max(0.1, seg - gap)} ${c - seg + gap}`}
-            strokeDashoffset={-(i * seg) - gap / 2}
-          />
-        ))}
-      </g>
-    </svg>
-  )
-}
 
 const RING = 66
 
@@ -126,35 +83,15 @@ const StoryChip = ({ group, label, onOpen, onAdd, mine = false, delay = 0 }) => 
 export const StoriesBar = ({ openAuthor, onOpened }) => {
   const { user } = useApp()
   const data = useStories()
-  const [viewer, setViewer] = useState(null)
-  const [composer, setComposer] = useState(false)
-
-  const order = useMemo(() => (data ? [...(data.mine ? [data.mine] : []), ...data.groups] : []), [data])
-
-  const open = useCallback(
-    (authorId, el) => {
-      const ids = order.map((g) => g.author.id)
-      const gi = ids.indexOf(authorId)
-      if (gi < 0) return
-      const r = el?.getBoundingClientRect()
-      setViewer({ ids, gi, origin: r ? { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width } : null })
-    },
-    [order],
-  )
+  const open = (authorId, el) => openStories(authorId, el)
+  const setComposer = () => openStoryComposer()
 
   // Ссылка из уведомления: /feed?story=<id автора | me>
   useEffect(() => {
     if (!openAuthor || !data) return
-    const id = openAuthor === 'me' ? user.id : openAuthor
-    if (order.some((g) => g.author.id === id)) open(id, null)
+    openStories(openAuthor === 'me' ? user.id : openAuthor, null)
     onOpened?.()
-  }, [openAuthor, data, order, open, onOpened, user.id])
-
-  const close = () => {
-    setViewer(null)
-    loadStories() // просмотренные уезжают в конец ряда
-    refreshFeedUnread() // и значок «Ленты» в меню
-  }
+  }, [openAuthor, data, onOpened, user.id])
 
   const first = user.display_name.split(' ')[0]
   return (
@@ -185,9 +122,22 @@ export const StoriesBar = ({ openAuthor, onOpened }) => {
           </button>
         )}
       </HScroll>
-      {viewer && <StoryViewer ids={viewer.ids} startGi={viewer.gi} origin={viewer.origin} onClose={close} onCreate={() => setComposer(true)} />}
-      {composer && <StoryComposer onClose={() => setComposer(false)} />}
     </section>
+  )
+}
+
+// ---------- общий слой: просмотрщик и редактор, один на всё приложение ----------
+export const StoryLayer = () => {
+  const { viewer, composer } = useStoryLayer()
+  const close = () => {
+    closeStories()
+    refreshFeedUnread() // и значок «Ленты» в меню
+  }
+  return (
+    <>
+      {viewer && <StoryViewer key={`${viewer.ids[viewer.gi]}`} ids={viewer.ids} startGi={viewer.gi} origin={viewer.origin} onClose={close} onCreate={openStoryComposer} />}
+      {composer && <StoryComposer onClose={closeStoryComposer} />}
+    </>
   )
 }
 
