@@ -514,7 +514,9 @@ body {
   scroll-padding-top: calc(var(--top-h, 64px) + 10px);
   scroll-padding-bottom: calc(var(--bot-h, 72px) + 8px);
 }
-.chat-day { top: calc(var(--top-h, 64px) + 6px); }
+/* Липкий «день» отсчитывается от края контента ленты (после padding-top),
+   поэтому смещение — от него, а не от верха окна: иначе плашка наезжает на сообщения. */
+.chat-day { top: -4px; }
 .chat-fab { bottom: calc(var(--bot-h, 72px) + 14px); }
 
 /* ---------- Пузыри ---------- */
@@ -850,3 +852,8 @@ body {
   .bubble { transition: border-radius 0.2s ease, transform 0.18s cubic-bezier(0.3, 1.4, 0.5, 1); }
   .bubble:active { transform: scale(0.985); }
 }
+
+/* Галочка в чек-листе «выпрыгивает» при отметке. */
+.check-pop { animation: check-pop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes check-pop { from { transform: scale(0.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .check-pop { animation: none; } }

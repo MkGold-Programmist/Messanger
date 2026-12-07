@@ -190,3 +190,74 @@ def verify_reply_token(token: str) -> tuple[str, str, int] | None:
     if exp < time.time() or not hmac.compare_digest(_reply_sig(user_id, chat_id, mid, exp), sig):
         return None
     return user_id, chat_id, mid
+
+
+# ---------- вход без утечки по времени ----------
+# Если логина нет, всё равно тратим время на bcrypt — иначе по скорости ответа
+# можно перебором выяснить, какие логины существуют.
+
+@lru_cache
+def _dummy_hash() -> str:
+    return hash_password("timing-equalizer-not-a-real-password")
+
+
+def burn_password_check(password: str) -> None:
+    verify_password(password, _dummy_hash())
+
+
+# ---------- политика паролей ----------
+# Самые частые пароли из утечек (длиной от 8 символов) + «клавиатурные» и русские варианты.
+_COMMON = {
+    "password", "password1", "password12", "password123", "password1234", "passw0rd", "p@ssw0rd", "p@ssword",
+    "12345678", "123456789", "1234567890", "0123456789", "87654321", "11111111", "00000000", "12341234",
+    "123123123", "123321123", "11223344", "1q2w3e4r", "1q2w3e4r5t", "q1w2e3r4", "1qaz2wsx", "zaq12wsx",
+    "qwerty12", "qwerty123", "qwerty1234", "qwertyui", "qwertyuiop", "asdfghjk", "asdfghjkl", "zxcvbnm1",
+    "qazwsxedc", "iloveyou", "sunshine", "princess", "football", "baseball", "superman", "trustno1",
+    "letmein1", "welcome1", "welcome123", "admin123", "administrator", "changeme", "default1", "abc12345",
+    "abcd1234", "monkey12", "dragon12", "master12", "computer", "internet", "michael1", "jennifer",
+    "йцукенгш", "йцукенгшщз", "пароль123", "пароль12", "парольпароль", "qwerty2024", "qwerty2025", "qwerty2026",
+}
+
+
+def password_problem(password: str, *hints: str | None) -> str | None:
+    """Почему пароль слабый (текст для пользователя) или None, если всё в порядке."""
+    pw = password or ""
+    low = pw.lower()
+    if len(pw) < 8:
+        return "Пароль должен быть не короче 8 символов"
+    if low in _COMMON or low.rstrip("!.1") in _COMMON:
+        return "Этот пароль слишком распространён и есть в базах утечек — придумайте другой"
+    if len(set(low)) <= 2:
+        return "Пароль из одного-двух повторяющихся символов легко подобрать"
+    if low.isdigit() and len(pw) < 12:
+        return "Пароль только из цифр должен быть не короче 12 символов — или добавьте буквы"
+    for hint in hints:
+        h = (hint or "").lower().split("@")[0].strip()
+        if len(h) >= 4 and h in low:
+            return "Пароль не должен содержать ваш логин, имя или почту"
+    return None
+
+
+# ---------- «Это не я»: ссылка из оповещения о новом входе ----------
+NOT_ME_TTL = 7 * 24 * 3600
+
+
+def _not_me_sig(user_id: str, session_id: str, expires: int) -> str:
+    msg = f"not-me:{user_id}:{session_id}:{expires}".encode()
+    return base64.urlsafe_b64encode(hmac.new(settings.secret_key.encode(), msg, hashlib.sha256).digest()[:24]).decode().rstrip("=")
+
+
+def sign_not_me(user_id: str, session_id: str) -> str:
+    expires = int(time.time()) + NOT_ME_TTL
+    return f"{user_id}.{session_id}.{expires}.{_not_me_sig(user_id, session_id, expires)}"
+
+
+def verify_not_me(token: str) -> tuple[str, str] | None:
+    try:
+        user_id, session_id, expires, sig = token.split(".")
+        exp = int(expires)
+    except ValueError:
+        return None
+    if exp < time.time() or not hmac.compare_digest(_not_me_sig(user_id, session_id, exp), sig):
+        return None
+    return user_id, session_id

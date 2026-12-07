@@ -71,6 +71,10 @@ class ForgotIn(BaseModel):
     email: str = Field(min_length=3, max_length=255)
 
 
+class NotMeIn(BaseModel):
+    token: str = Field(min_length=20, max_length=300)
+
+
 class ResetIn(BaseModel):
     token: str = Field(min_length=20, max_length=200)
     password: str = Field(min_length=8, max_length=128)
@@ -231,6 +235,7 @@ class MessageIn(BaseModel):
     request_assignee_id: str | None = None
     scheduled_at: datetime | None = None
     poll: "PollIn | None" = None
+    checklist: "ChecklistIn | None" = None
     urgent: bool = False
     silent: bool = False
     dlp_ack: bool = False  # пользователь видел предупреждение DLP и всё равно отправляет
@@ -329,6 +334,28 @@ class WorkspaceUpdate(BaseModel):
 class DecisionIn(BaseModel):
     decision: str = Field(pattern="^(ack|approved|rejected|done)$")
     comment: str | None = Field(default=None, max_length=300)
+
+
+class ChecklistIn(BaseModel):
+    items: list[str] = Field(min_length=1, max_length=50)
+    others_mark: bool = True
+    others_add: bool = False
+
+    @field_validator("items")
+    @classmethod
+    def _items(cls, v: list[str]) -> list[str]:
+        clean = [i.strip()[:200] for i in v if i and i.strip()]
+        if not clean:
+            raise ValueError("Добавьте хотя бы один пункт")
+        return clean
+
+
+class ChecklistItemIn(BaseModel):
+    text: str = Field(min_length=1, max_length=200)
+
+
+class ChecklistToggleIn(BaseModel):
+    item: int
 
 
 class PollIn(BaseModel):

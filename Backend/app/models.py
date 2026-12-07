@@ -233,7 +233,12 @@ class StoredFile(Base):
 
 class Message(Base):
     __tablename__ = "messages"
-    __table_args__ = (Index("ix_messages_chat_id_id", "chat_id", "id"),)
+    __table_args__ = (
+        Index("ix_messages_chat_id_id", "chat_id", "id"),
+        # Счётчик ответов (треды) и «Мои визы» — без них Postgres читал бы всю таблицу сообщений.
+        Index("ix_messages_reply_to_id", "reply_to_id"),
+        Index("ix_messages_sender_request", "sender_id", "request_kind"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     chat_id: Mapped[str] = mapped_column(ForeignKey("chats.id", ondelete="CASCADE"))
@@ -362,6 +367,22 @@ class Poll(Base):
     multiple: Mapped[bool] = mapped_column(Boolean, default=False)
     anonymous: Mapped[bool] = mapped_column(Boolean, default=False)
     closed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Checklist(Base):
+    """Чек-лист, привязанный к сообщению (kind == "checklist"). Заголовок — в тексте сообщения.
+
+    Пункты хранятся зашифрованным JSON: [{"id", "text", "by", "at", "added_by"}].
+    """
+
+    __tablename__ = "checklists"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), unique=True, index=True)
+    items_enc: Mapped[str] = mapped_column(Text)
+    others_mark: Mapped[bool] = mapped_column(Boolean, default=True)
+    others_add: Mapped[bool] = mapped_column(Boolean, default=False)
+    completed_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
 
 
 class PollVote(Base):

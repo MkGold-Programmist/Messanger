@@ -84,7 +84,10 @@ def init_db() -> None:
 
 
 def schema_fingerprint() -> str:
-    parts = [f"{t.name}:{','.join(sorted(c.name for c in t.columns))}" for t in sorted(Base.metadata.sorted_tables, key=lambda t: t.name)]
+    parts = [
+        f"{t.name}:{','.join(sorted(c.name for c in t.columns))}:{','.join(sorted(i.name for i in t.indexes if i.name))}"
+        for t in sorted(Base.metadata.sorted_tables, key=lambda t: t.name)
+    ]
     return hashlib.sha256("|".join(parts).encode()).hexdigest()[:32]
 
 
@@ -107,6 +110,15 @@ def _add_missing_columns() -> None:
                     continue
                 ddl_type = column.type.compile(dialect=engine.dialect)
                 conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" {ddl_type}'))
+    # Новые индексы в уже существующих таблицах (create_all их тоже не создаёт).
+    with engine.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            if table.name not in existing_tables:
+                continue
+            have = {i["name"] for i in inspect(conn).get_indexes(table.name)}
+            for index in table.indexes:
+                if index.name and index.name not in have:
+                    index.create(bind=conn, checkfirst=True)
 
 
 def get_db() -> Iterator[Session]:
