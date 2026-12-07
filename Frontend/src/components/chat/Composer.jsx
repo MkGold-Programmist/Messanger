@@ -6,7 +6,7 @@ import { DLP_LABELS, scanSensitive } from '../../lib/dlp'
 import { shortPreview } from '../../lib/rich'
 import Icon from '../ui/Icon'
 import { ContactPicker, LocationPicker, RoundRecorder } from './RichMedia'
-import { flushDraft, loadQuickReplies, nowMs, slashQuery, syncDraft } from '../../lib/extras'
+import { cancelDraft, flushDraft, loadQuickReplies, nowMs, slashQuery, syncDraft } from '../../lib/extras'
 import HScroll from '../ui/HScroll'
 import { pushRecentSticker } from '../../lib/stickers'
 
@@ -418,6 +418,7 @@ const Composer = ({
   // Черновик: берём более свежий — локальный или пришедший с другого устройства.
   // Серверный черновик читаем только при открытии чата — дальше главнее поле ввода.
   const remoteDraft = useRef(null)
+  const touched = useRef(false) // человек уже печатал в этом чате
   useEffect(() => {
     remoteDraft.current = { text: serverDraft, at: serverDraftAt }
   })
@@ -430,13 +431,29 @@ const Composer = ({
       localAt = Number(localStorage.getItem(`${draftKey}.at`) || 0)
     } catch { /* приватный режим */ }
     const remoteAt = serverDraftAt ? Date.parse(serverDraftAt) : 0
-    setText(serverDraft && (!local || remoteAt > localAt) ? serverDraft : local)
+    // Пустое поле после отправки помнит время очистки, поэтому устаревший серверный черновик
+    // (из списка чатов, загруженного раньше) не вернётся.
+    setText(serverDraft && remoteAt > localAt ? serverDraft : local)
     setSlash(null)
     setConfidential(false)
     setVisa(null)
     setPanel(null)
+    touched.current = false
     // serverDraft читаем только при открытии чата — дальше поле ввода главнее.
   }, [draftKey])
+
+  // Список чатов (а с ним серверный черновик) мог прийти уже после открытия чата —
+  // например, при открытии по ссылке. Подставляем, пока человек сам ничего не набрал.
+  useEffect(() => {
+    if (touched.current || !serverDraft || editing) return
+    let localAt = 0
+    try {
+      if (localStorage.getItem(draftKey)) return
+      localAt = Number(localStorage.getItem(`${draftKey}.at`) || 0)
+    } catch { /* приватный режим */ }
+    if ((serverDraftAt ? Date.parse(serverDraftAt) : 0) > localAt) setText((cur) => cur || serverDraft)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverDraft, serverDraftAt])
 
   useEffect(() => () => flushDraft(chatId, areaRef.current?.value ?? ''), [chatId])
 
@@ -483,7 +500,7 @@ const Composer = ({
         localStorage.setItem(`${draftKey}.at`, String(nowMs()))
       } else {
         localStorage.removeItem(draftKey)
-        localStorage.removeItem(`${draftKey}.at`)
+        localStorage.setItem(`${draftKey}.at`, String(nowMs())) // «очищено в это время»
       }
     } catch { /* ignore */ }
     if (sync && !secret) syncDraft(chatId, value)
@@ -547,6 +564,7 @@ const Composer = ({
       if (next?.q !== mention?.q) setMentionIdx(0)
     }
     if (dlp) setDlp(null)
+    touched.current = true
     saveDraft(e.target.value)
     const now = nowMs()
     if (e.target.value && now - lastTyping.current > 4000) {
@@ -578,6 +596,7 @@ const Composer = ({
     setUrgent(false)
     setDlp(null)
     setText('')
+    cancelDraft(chatId)
     saveDraft('', false) // сервер сам очистит черновик при отправке
     setSlash(null)
     setAttachFile(null)

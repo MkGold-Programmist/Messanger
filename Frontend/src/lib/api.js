@@ -54,7 +54,7 @@ export const refreshSession = () => {
   return refreshing
 }
 
-async function request(method, path, { body, query, signal, form, raw, retried = false } = {}) {
+async function request(method, path, { body, query, signal, form, raw, keepalive, retried = false } = {}) {
   let url = `${BASE}${path}`
   if (query) {
     const params = new URLSearchParams()
@@ -76,7 +76,7 @@ async function request(method, path, { body, query, signal, form, raw, retried =
 
   let res
   try {
-    res = await fetch(url, { method, headers, body: payload, signal, credentials: 'include' })
+    res = await fetch(url, { method, headers, body: payload, signal, keepalive, credentials: 'include' })
   } catch (err) {
     if (err.name === 'AbortError') throw err
     emitNet(false)
@@ -108,7 +108,7 @@ export const api = {
   get: (path, query, opts) => request('GET', path, { query, ...opts }),
   post: (path, body, opts) => request('POST', path, { body, ...opts }),
   put: (path, raw, opts) => request('PUT', path, { raw, ...opts }),
-  putJson: (path, body) => request('PUT', path, { body }),
+  putJson: (path, body, opts = {}) => request('PUT', path, { body, ...opts }),
   patch: (path, body) => request('PATCH', path, { body }),
   del: (path) => request('DELETE', path),
   upload: (file) => {
