@@ -8,6 +8,8 @@ import VisaCard from './VisaCard'
 import RichText from './RichText'
 import PollCard from './PollCard'
 import ChecklistCard from './ChecklistCard'
+import AnimatedEmoji from '../ui/AnimatedEmoji'
+import { animatedFile } from '../../lib/emojiAnimated'
 import { VideoPlayer, VoicePlayer } from './MediaPlayer'
 import { StickerView } from './Sticker'
 import { ContactCard, LocationCard, RoundVideo } from './RichMedia'
@@ -446,6 +448,10 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
               <KlipyGif gif={gif} />
             ) : isRound ? (
               <RoundVideo file={msg.file} />
+            ) : jumbo === 1 && animatedFile(msg.text) ? (
+              <span className="block py-0.5 animate-pop">
+                <AnimatedEmoji emoji={msg.text.trim()} size={128} title={msg.text} />
+              </span>
             ) : jumbo ? (
               <span className={`block leading-none py-1 select-text ${jumbo === 1 ? 'text-[64px] animate-pop' : jumbo === 2 ? 'text-[52px]' : 'text-[44px]'}`} role="img" aria-label={msg.text}>{msg.text}</span>
             ) : (

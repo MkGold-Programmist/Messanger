@@ -11,8 +11,8 @@ import HScroll from '../ui/HScroll'
 import { pushRecentSticker } from '../../lib/stickers'
 
 const MediaPanel = lazy(() => import('./MediaPanel'))
+const EmojiPanel = lazy(() => import('./EmojiPanel'))
 
-const EMOJI = ['👍', '😂', '❤️', '🔥', '🙏', '👀', '✅', '🎉', '🤝', '😉', '🤔', '😅', '👏', '💯', '🚀', '📌', '☕', '📎', '📊', '⏰', '💼', '🎯', '⚡', '🙌']
 
 const KIND_LABEL = { approve: 'Запрос согласования', ack: 'Запрос ознакомления', task: 'Поручение' }
 
@@ -663,6 +663,23 @@ const Composer = ({
     }
   }
 
+  // Эмодзи встаёт туда, где курсор (а не в конец), и курсор остаётся после него.
+  const insertEmoji = (e) => {
+    const el = areaRef.current
+    const start = el?.selectionStart ?? text.length
+    const end = el?.selectionEnd ?? text.length
+    const next = text.slice(0, start) + e + text.slice(end)
+    setText(next)
+    touched.current = true
+    saveDraft(next)
+    requestAnimationFrame(() => {
+      if (!el) return
+      // На телефоне не открываем клавиатуру — она закрыла бы панель эмодзи.
+      if (!window.matchMedia?.('(pointer: coarse)').matches) el.focus({ preventScroll: true })
+      el.setSelectionRange(start + e.length, start + e.length)
+    })
+  }
+
   const insertFormat = (wrap) => {
     const el = areaRef.current
     if (!el) return
@@ -895,13 +912,11 @@ const Composer = ({
             </div>
           )}
           {panel === 'emoji' && (mediaTab === 'emoji' || secret || !onSticker) && (
-            <div className="grid grid-cols-8 gap-1 px-2 pt-2">
-              {EMOJI.map((e) => (
-                <button key={e} type="button" className="h-9 rounded-lg hover:bg-hover text-xl cursor-pointer" onClick={() => { setText((t) => t + e); areaRef.current?.focus() }}>
-                  {e}
-                </button>
-              ))}
-              <div className="col-span-8 flex gap-1 py-1.5 border-t border-line mt-1">
+            <div>
+              <Suspense fallback={<div className="h-72 grid place-items-center"><span className="w-6 h-6 rounded-full border-2 border-line border-t-accent animate-spin" /></div>}>
+                <EmojiPanel onPick={insertEmoji} />
+              </Suspense>
+              <div className="flex gap-1 px-2 py-1.5 border-t border-line mt-1">
                 {[['**', 'Ж', 'font-bold'], ['_', 'К', 'italic'], ['~~', 'З', 'line-through'], ['`', '</>', 'font-mono text-[12px]']].map(([w, l, cls]) => (
                   <button key={w} type="button" onClick={() => insertFormat(w)} className={`h-8 min-w-9 px-2 rounded-lg hover:bg-hover cursor-pointer ${cls}`} title="Форматирование выделенного текста">
                     {l}
