@@ -36,7 +36,7 @@ const ChecklistCard = ({ list, title, mine, onToggle, onAdd }) => {
 
   const sub = mine ? 'opacity-75' : 'text-muted'
   return (
-    <div className="min-w-[250px] max-w-[340px]" onClick={(e) => e.stopPropagation()}>
+    <div className="min-w-[250px] max-w-[340px]">
       <p className="font-semibold text-[15px] leading-snug flex items-center gap-1.5">
         <Icon name="check" className="w-4 h-4 shrink-0" strokeWidth={2.6} />
         <span className="min-w-0 break-words">{title}</span>

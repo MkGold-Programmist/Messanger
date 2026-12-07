@@ -44,7 +44,6 @@ const VisaCard = ({ request, mine, onDecide }) => {
   return (
     <div
       className={`relative mt-1.5 mb-1 -mx-1 rounded-xl text-fg p-3 text-[14px] leading-snug ${mine ? 'visa-out' : 'bg-raised border border-line'}`}
-      onClick={(e) => e.stopPropagation()}
     >
       {stamp && (
         <span className={`stamp animate-stamp absolute right-3 top-2.5 ${stamp.cls}`} aria-label={stamp.text}>

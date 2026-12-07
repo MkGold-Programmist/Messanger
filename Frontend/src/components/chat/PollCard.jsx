@@ -28,7 +28,7 @@ const PollCard = ({ poll, question, mine, onVote, onClose }) => {
   }
 
   return (
-    <div className="min-w-[250px]" onClick={(e) => e.stopPropagation()}>
+    <div className="min-w-[250px]">
       <p className="font-semibold text-[15px] leading-snug">{question}</p>
       <p className={`text-[12.5px] mt-0.5 mb-2 ${mine ? 'opacity-75' : 'text-muted'}`}>
         {poll.closed ? 'Опрос завершён' : poll.anonymous ? 'Анонимный опрос' : 'Открытый опрос'}
