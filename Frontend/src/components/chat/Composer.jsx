@@ -455,13 +455,25 @@ const Composer = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverDraft, serverDraftAt])
 
-  useEffect(() => () => flushDraft(chatId, areaRef.current?.value ?? ''), [chatId])
+  useEffect(() => () => flushDraft(chatId), [chatId])
 
+  // Редактирование подменяет поле текстом сообщения. Как бы оно ни закончилось
+  // (сохранили, Esc, крестик) — возвращаем в поле собственный черновик, а не старый текст.
+  const wasEditing = useRef(false)
   useEffect(() => {
     if (editing) {
+      wasEditing.current = true
       setText(editing.text || '')
       areaRef.current?.focus()
+    } else if (wasEditing.current) {
+      wasEditing.current = false
+      let draft = ''
+      try {
+        draft = localStorage.getItem(draftKey) || ''
+      } catch { /* приватный режим */ }
+      setText(draft)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing])
 
   useEffect(() => {
@@ -773,7 +785,7 @@ const Composer = ({
                 </p>
                 <p className="text-[13px] text-muted truncate">{banner._quote ? `«${banner._quote}»` : shortPreview(banner)}</p>
               </div>
-              <IconButton icon="x" label="Отменить" onClick={() => { onCancel(); if (editing) setText('') }} className="w-8 h-8" size="w-4 h-4" />
+              <IconButton icon="x" label="Отменить" onClick={onCancel} className="w-8 h-8" size="w-4 h-4" />
             </div>
           )}
           {attachFile && (

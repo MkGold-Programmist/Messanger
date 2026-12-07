@@ -69,8 +69,10 @@ export const cancelDraft = (chatId) => {
   timers.delete(chatId)
   pending.delete(chatId)
 }
-export const flushDraft = (chatId, text) => {
+// Отправить отложенный черновик сразу (при уходе из чата) — именно то, что ждало отправки.
+export const flushDraft = (chatId) => {
   if (!timers.has(chatId)) return
+  const text = pending.get(chatId) ?? ''
   clearTimeout(timers.get(chatId))
   timers.delete(chatId)
   pending.delete(chatId)
