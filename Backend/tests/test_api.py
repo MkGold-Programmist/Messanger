@@ -927,6 +927,11 @@ def test_message_menu_features():
     client.put(f"/api/chats/{gid}/draft", json={"text": ""}, headers=auth("bob"))
     chat = next(c for c in client.get("/api/chats", headers=auth("bob")).json() if c["id"] == gid)
     assert chat["draft"] is None
+    # Запоздалое сохранение черновика после отправки не возвращает отправленный текст
+    client.post(f"/api/chats/{gid}/messages", json={"text": "отправленный текст"}, headers=auth("bob"))
+    client.put(f"/api/chats/{gid}/draft", json={"text": "отправленный текст"}, headers=auth("bob"))
+    chat = next(c for c in client.get("/api/chats", headers=auth("bob")).json() if c["id"] == gid)
+    assert chat["draft"] is None
     STATE["menu_group"] = gid
 
 

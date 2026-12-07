@@ -34,21 +34,49 @@ export const setGifs = (items) => {
 
 // Черновики на сервере: сохраняем с паузой, чтобы не слать запрос на каждую букву.
 const timers = new Map()
+const pending = new Map() // chatId → текст, который ещё не ушёл на сервер
+const putDraft = (chatId, text, keepalive = false) => api.putJson(`/api/chats/${chatId}/draft`, { text }, { keepalive }).catch(() => {})
 export const syncDraft = (chatId, text, delay = 1500) => {
   clearTimeout(timers.get(chatId))
+  pending.set(chatId, text)
   timers.set(
     chatId,
     setTimeout(() => {
       timers.delete(chatId)
-      api.putJson(`/api/chats/${chatId}/draft`, { text }).catch(() => {})
+      pending.delete(chatId)
+      putDraft(chatId, text)
     }, delay),
   )
 }
-export const flushDraft = (chatId, text) => {
-  if (!timers.has(chatId)) return
+// Закрыли вкладку или свернули приложение до паузы — дописываем черновики сразу,
+// иначе на другом устройстве их не будет.
+const flushAll = () => {
+  pending.forEach((text, chatId) => {
+    clearTimeout(timers.get(chatId))
+    timers.delete(chatId)
+    putDraft(chatId, text, true)
+  })
+  pending.clear()
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', flushAll)
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flushAll())
+}
+// Отправили сообщение — отменяем отложенное сохранение черновика, иначе через 1,5 с
+// на сервер уйдёт уже отправленный текст и вернётся в поле ввода.
+export const cancelDraft = (chatId) => {
   clearTimeout(timers.get(chatId))
   timers.delete(chatId)
-  api.putJson(`/api/chats/${chatId}/draft`, { text }).catch(() => {})
+  pending.delete(chatId)
+}
+// Отправить отложенный черновик сразу (при уходе из чата) — именно то, что ждало отправки.
+export const flushDraft = (chatId) => {
+  if (!timers.has(chatId)) return
+  const text = pending.get(chatId) ?? ''
+  clearTimeout(timers.get(chatId))
+  timers.delete(chatId)
+  pending.delete(chatId)
+  putDraft(chatId, text)
 }
 
 export const AI_LANGS = [

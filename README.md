@@ -138,3 +138,7 @@ cd Frontend && npm install && npm run dev
 1. **Backend** — переменные `DATABASE_URL` (Postgres), `SECRET_KEY`, `ENCRYPTION_KEY`, `SETUP_CODE`. Подробности — в [Backend/README.md](Backend/README.md).
 2. **Frontend** — переменные не нужны: `Frontend/vercel.json` проксирует `/api/*` на `messanger-api-tan.vercel.app`, поэтому браузер ходит на тот же домен (нет проблем с CORS). Если бэкенд живёт по другому адресу — поменяйте его в `Frontend/vercel.json` или задайте `VITE_API_URL`.
 3. Проверка: https://messanger-company.vercel.app/api/health должен вернуть `{"status":"ok", …}`.
+
+## Документация
+
+- [Технологии, библиотеки и функции проекта](docs/STACK.md)

@@ -332,6 +332,17 @@ def save_draft(chat_id: str, data: DraftIn, user: User = Depends(get_current_use
     text = (data.text or "").strip()
     if chat.type == "secret":
         text = ""  # открытый текст секретного чата не покидает устройство
+    if text:
+        # Запоздалое сохранение черновика (запрос ушёл до отправки, а дошёл после) не должно
+        # вернуть в поле ввода только что отправленный текст.
+        last = db.execute(
+            select(Message)
+            .where(Message.chat_id == chat.id, Message.sender_id == user.id, Message.deleted_at.is_(None), Message.created_at > utcnow() - timedelta(minutes=2))
+            .order_by(Message.id.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        if last is not None and (decrypt_text(last.text_enc) or "").strip() == text:
+            text = ""
     new = encrypt_text(text) if text else None
     if (decrypt_text(member.draft_enc) if member.draft_enc else "") != text:
         member.draft_enc = new

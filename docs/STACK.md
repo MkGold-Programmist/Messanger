@@ -1,0 +1,264 @@
+# CompWork — технологии, библиотеки и функции
+
+Один документ обо всём, на чём построен проект: фреймворки, библиотеки (с версиями и зачем они нужны),
+встроенные возможности Python и браузера, а также главные модули и функции бэкенда и фронтенда.
+
+Версии указаны те, что реально установлены (`pip` / `package-lock.json`) на декабрь 2026.
+
+---
+
+## 1. Общая схема
+
+```
+Браузер / PWA (React 19 + Vite)          Vercel: messanger-company
+        │  /api/*  (rewrite в vercel.json)
+        ▼
+FastAPI (Python 3.12, serverless)        Vercel: messanger-api
+        │  SQLAlchemy 2
+        ▼
+PostgreSQL (Neon)  —  локально SQLite
+```
+
+| Часть | Где лежит | Хостинг |
+|---|---|---|
+| Бэкенд (API) | `Backend/app` | Vercel, проект `messanger-api` (Python serverless, регион `cle1`) |
+| Фронтенд (SPA + PWA) | `Frontend/src`, `Frontend/public` | Vercel, проект `messanger-company` (статические файлы) |
+| База данных | — | Neon Postgres на проде, файл `messenger.db` (SQLite) локально и в тестах |
+| CI | `.github/workflows/ci.yml` | GitHub Actions: `pytest` бэкенда + `lint` и `build` фронтенда |
+
+---
+
+## 2. Бэкенд
+
+### 2.1 Фреймворки и библиотеки (`Backend/requirements.txt`)
+
+| Библиотека | Версия | Для чего используется |
+|---|---|---|
+| **FastAPI** | 0.165.0 | Веб-фреймворк: роутеры, зависимости (`Depends`), валидация запросов, OpenAPI. Всё API — в `app/routers/*`. |
+| **Starlette** | 1.7.0 | Основа FastAPI: middleware (`GZipMiddleware` — сжатие ответов), cookies, ответы. |
+| **Uvicorn** | 0.54.0 | ASGI-сервер для локального запуска (`uvicorn app.main:app`). На Vercel не нужен. |
+| **SQLAlchemy** | 2.1.9 | ORM и запросы к базе (стиль 2.0: `select()`, `Mapped[...]`), пул соединений, события `before_flush`/`after_commit` для realtime. |
+| **psycopg** (binary) | 3.3.9 | Драйвер PostgreSQL. Ещё используется для `LISTEN/NOTIFY` — мгновенное пробуждение long-poll. |
+| **Pydantic** | 2.13.5 | Схемы входных данных (`app/schemas.py`): типы, длины, проверки полей. |
+| **PyJWT** | 2.15.0 | Короткие access-токены (JWT, HS256) и токены второго шага входа (2FA). |
+| **bcrypt** | 5.1.0 | Хэширование паролей. Есть защита от измерения времени (фиктивная проверка для несуществующего логина). |
+| **cryptography** | 50.0.1 | Fernet — шифрование текстов сообщений и файлов в базе; EC P-256 / AES-GCM / HKDF — Web Push (VAPID + RFC 8291). |
+| **python-multipart** | ≥0.0.9 | Разбор `multipart/form-data` — загрузка файлов, аватаров, историй. |
+| **anthropic** | 2.17.0 | SDK Claude для ИИ-помощника: сводка чата, задачи из переписки, перевод, черновик ответа (`routers/ai.py`). |
+
+Для разработки (`requirements-dev.txt`):
+
+| Библиотека | Версия | Для чего |
+|---|---|---|
+| **pytest** | 9.1.1 | Тесты API (`Backend/tests/test_api.py`, ~50 сценариев). Можно гонять на SQLite или на Postgres (`TEST_DATABASE_URL`). |
+| **httpx** | 0.29.0 | Нужен `TestClient` FastAPI для запросов к приложению в тестах. |
+
+### 2.2 Стандартная библиотека Python (без лишних зависимостей)
+
+| Модуль | Где и зачем |
+|---|---|
+| `hmac`, `hashlib`, `secrets` | Подписанные ссылки на файлы и медиа, токены сброса пароля, ответ из push, «Это не я», хэши refresh-токенов и ключей ботов, подписи вебхуков. |
+| `smtplib`, `ssl` | Письма: восстановление пароля, оповещение о новом входе (`mailer.py`). |
+| `urllib`, `socket`, `ipaddress` | Исходящие запросы (GIF, предпросмотр ссылок, вебхуки) с защитой от обращений во внутреннюю сеть (`outbound.py`). |
+| `html.parser` | Разбор страниц для предпросмотра ссылок (`linkpreview.py`). |
+| `struct`, `base64`, `binascii` | TOTP-коды (RFC 6238) и Web Push. |
+| `threading`, `asyncio` | Фоновый слушатель `LISTEN/NOTIFY`, ожидание событий в long-poll `/api/sync`. |
+| `zoneinfo`, `datetime`, `calendar` | Часовые пояса сотрудников, рабочие часы, «тихие часы», календарь, учёт рабочего дня. |
+| `json`, `re`, `uuid`, `math`, `logging` | Общие задачи; `math` — расстояние до офиса (геозона). |
+
+### 2.3 Модули `Backend/app`
+
+| Файл | Что делает | Главные функции |
+|---|---|---|
+| `main.py` | Создаёт приложение FastAPI, подключает роутеры, CORS, gzip, заголовки безопасности. | `security_headers`, `validation_handler`, `health` |
+| `config.py` | Настройки из переменных окружения (Vercel/локально). | `normalize_postgres_url`, `_database_url`, `_cors_origins` |
+| `database.py` | Движок БД, создание таблиц, «отпечаток» схемы, автодобавление новых колонок. | `make_engine`, `init_db`, `schema_fingerprint`, `_add_missing_columns`, `get_db` |
+| `models.py`, `models_extra.py`, `models_work.py` | ORM-модели: пользователи, чаты, сообщения, файлы, реакции, опросы; стикеры, GIF, черновики, лента, wiki, истории; задачи, CRM, календарь, рабочий день. | `utcnow`, `new_uuid`, `new_invite_code` |
+| `schemas.py` | Pydantic-схемы всех входящих запросов. | `_check_avatar` |
+| `deps.py` | Зависимости FastAPI: текущий пользователь, админ, участие в чате, аудит. | `get_current_user`, `require_admin`, `get_membership`, `audit`, `client_ip` |
+| `security.py` | Пароли, JWT, шифрование данных, подписанные ссылки, токены. | `hash_password`, `verify_password`, `create_access_token`, `encrypt_text`/`decrypt_text`, `encrypt_bytes`, `sign_file_link`, `media_link`, `new_refresh_token`, `password_problem`, `sign_reply_token`, `sign_not_me` |
+| `services.py` | Сериализация в JSON и общая бизнес-логика чатов. | `serialize_messages`, `summarize_chats`, `chat_details`, `public_user`, `preview_text`, `poll_dict`, `checklist_dict`, `release_scheduled`, `purge_expired`, `is_online`, `quiet_now` |
+| `realtime.py` | Мгновенное пробуждение long-poll: локальная шина + Postgres `NOTIFY`. | `publish`, `register`/`unregister`, `ensure_listener`, `_after_commit` |
+| `notify.py` | Кому и что отправить push-уведомлением. | `deliver_message`, `deliver_decision`, `deliver_simple`, `message_jobs` |
+| `webpush.py` | Web Push без внешних библиотек (VAPID + шифрование aes128gcm). | `send_one`, `send_many`, `encrypt`, `vapid_public_key`, `generate_vapid_keys` |
+| `dlp.py` | «Страж утечек»: карты (алгоритм Луна), пароли, ключи в тексте. | `scan`, `_luhn` |
+| `totp.py` | Двухэтапная проверка: коды TOTP и резервные коды. | `new_secret`, `verify`, `otpauth_uri`, `new_backup_codes` |
+| `mailer.py` | SMTP-письма. | `send`, `reset_email`, `new_login_email`, `test_email` |
+| `outbound.py` | Безопасные исходящие HTTP-запросы. | `check_public_https`, `request`, `get_json` |
+| `gifs.py` | Поиск GIF через Klipy или GIPHY. | `search`, `parse`, `build_url`, `klipy_media` |
+| `linkpreview.py` | Предпросмотр первой ссылки в сообщении. | `first_url`, `fetch_page`, `attach`, `preview_dict` |
+| `presence.py` | Проверка присутствия в офисе: Wi-Fi/IP, геозона, QR-киоск. | `evaluate`, `ip_office`, `distance_m`, `qr_now`, `late_minutes` |
+| `work_common.py` | Помощники рабочих модулей. | `enc`, `dec`, `users_map`, `user_tz`, `is_admin` |
+
+### 2.4 Роутеры API (`Backend/app/routers`)
+
+| Файл | Префикс | Что умеет |
+|---|---|---|
+| `auth.py` | `/api/auth` | Регистрация, вход, 2FA, refresh-cookie, выход, активные сеансы, «Это не я», оповещение о новом входе. |
+| `recovery.py` | `/api/auth` | Восстановление пароля по email, ссылка сброса от админа, тест почты. |
+| `users.py` | `/api/users` | Справочник сотрудников, профиль, `PATCH /me`. |
+| `chats.py` | `/api/chats` | Список чатов, личные/групповые/секретные чаты, участники и роли, прочитано/непрочитано, **черновики** (`PUT /{id}/draft`), набор текста, закрепы. |
+| `messages.py` | `/api` | Отправка, правка, удаление, реакции, ветки, история правок, поручения/визы, **`GET /sync`** — единый long-poll. |
+| `files.py` | `/api/files` | Загрузка (в т.ч. частями до 50 МБ) и скачивание с проверкой прав. |
+| `media.py` | `/api/media` | Аватары и картинки по подписанным ссылкам. |
+| `extras.py` | `/api` | Стикеры и паки, коллекция GIF, поиск GIF, быстрые ответы. |
+| `topics.py` | `/api/chats/{id}/topics` | Темы в группах. |
+| `bots.py` | `/api` | Боты, входящие вебхуки `/hooks/{token}`, исходящие вебхуки с подписью. |
+| `push.py` | `/api/push` | Подписка Web Push, ответ и «Прочитано» прямо из уведомления. |
+| `calls.py` | `/api/calls` | Звонки 1-на-1 (WebRTC): сигналинг, ответ, отбой, ICE-серверы. |
+| `ai.py` | `/api/ai` | ИИ-помощник на Claude. |
+| `social.py` | `/api` | Живая лента, комментарии и лайки, база знаний (wiki) с историей, дни рождения, утренняя сводка. |
+| `stories.py` | `/api/stories` | Истории компании (24 ч), просмотры, реакции. |
+| `tasks.py` | `/api` | Задачи и проекты: статусы, чек-листы, комментарии, таймер, счётчики. |
+| `crm.py` | `/api/crm` | Сделки по стадиям, клиенты, история, аналитика воронки. |
+| `calendar.py` | `/api` | Встречи, приглашения, ответы, занятость, повестка. |
+| `timeman.py` | `/api` | Рабочий день: старт/пауза/финиш с проверкой присутствия, отчёты, сводка, настройки офисов. |
+| `admin.py` | `/api` | Настройки пространства, приглашения, пользователи, отзыв сеансов, журнал аудита. |
+
+---
+
+## 3. Фронтенд
+
+### 3.1 Фреймворки и библиотеки (`Frontend/package.json`)
+
+Зависимости приложения:
+
+| Библиотека | Версия | Для чего используется |
+|---|---|---|
+| **React** | 19.2.7 | UI-библиотека: компоненты, хуки, `lazy`/`Suspense` для ленивых разделов. |
+| **React DOM** | 19.2.7 | Отрисовка в браузере, порталы для меню и окон. |
+| **React Router DOM** | 7.18.0 | Маршруты (`/c/:id`, `/tasks`, `/crm`, …), загрузка разделов по требованию, страница ошибки маршрута. |
+| **Tailwind CSS** (+ `@tailwindcss/vite`) | 4.3.1 | Стили утилитарными классами; темы светлая/тёмная через CSS-переменные в `index.css`. |
+| **lottie-web** (сборка `lottie_light`) | 5.12.2 | Анимированные эмодзи (Google Noto Animated Emoji). Без `eval`, поэтому совместим со строгой CSP. Грузится только при первом показе. |
+| **qrcode** | 1.5.4 | QR-код для подключения 2FA в приложении-аутентификаторе. Грузится лениво. |
+
+Инструменты разработки:
+
+| Библиотека | Версия | Для чего |
+|---|---|---|
+| **Vite** | 8.0.16 | Сборщик и dev-сервер; в разработке проксирует `/api` на `localhost:8000` (`vite.config.js`). |
+| **@vitejs/plugin-react** | 6.0.2 | JSX и быстрая перезагрузка компонентов. |
+| **ESLint** (+ `@eslint/js`, `globals`) | 10.5.0 | Проверка кода (`npm run lint`). |
+| **eslint-plugin-react-hooks** | 7.1.x | Правила хуков React (зависимости эффектов, неизменяемость). |
+| **eslint-plugin-react-refresh** | 0.5.x | Файлы компонентов экспортируют только компоненты. |
+| **PostCSS**, **Autoprefixer** | 8.5 / 10.5 | Обработка CSS и префиксы для старых браузеров. |
+| **@types/react**, **@types/react-dom** | 19.x | Подсказки типов в редакторе. |
+
+### 3.2 Возможности браузера (без библиотек)
+
+| API | Где и зачем |
+|---|---|
+| **WebCrypto** (`crypto.subtle`) | Сквозное шифрование секретных чатов: ключи ECDH на устройстве, AES-GCM (`lib/e2e.js`). |
+| **IndexedDB** | Хранение ключа устройства для секретных чатов. |
+| **Service Worker**, **Push API**, **Notification** | PWA и push-уведомления, ответ из уведомления (`public/sw.js`, `lib/push.js`). |
+| **WebRTC** (`RTCPeerConnection`, `getUserMedia`, `getDisplayMedia`) | Аудио/видеозвонки и показ экрана (`components/chat/CallWindow.jsx`). |
+| **MediaRecorder** | Голосовые сообщения, «кружки», видео для историй. |
+| **AudioContext** | Звуки сообщений и звонков, визуализация голоса. |
+| **Geolocation** | Отправка геопозиции, проверка геозоны офиса. |
+| **IntersectionObserver**, **ResizeObserver** | Подгрузка ленты, остановка анимаций вне экрана, раскладка. |
+| **View Transitions** (`startViewTransition`) | Плавные переходы между разделами (`lib/nav.js`). |
+| **Clipboard**, **Vibration** | Копирование ссылок и текста, отклик на долгое нажатие на телефоне. |
+| **localStorage / sessionStorage** | Тема, черновики, недавние эмодзи и стикеры, кэш настроек. |
+| **fetch** с `keepalive` | Черновик успевает уйти на сервер, даже если вкладку закрыли. |
+
+### 3.3 Внешние сервисы
+
+| Сервис | Для чего |
+|---|---|
+| **Klipy** / **GIPHY** | Поиск GIF (Klipy — прямо из браузера, `lib/klipy.js`). |
+| **OpenStreetMap** | Плитки карты для сообщений с геопозицией. |
+| **Google Noto Animated Emoji** | Файлы анимаций эмодзи (CC BY 4.0), лежат локально в `public/emoji/anim`. |
+| **Anthropic Claude** | ИИ-помощник (через бэкенд, ключ хранится только на сервере). |
+
+### 3.4 Структура `Frontend/src`
+
+| Путь | Что там |
+|---|---|
+| `main.jsx`, `App.jsx` | Точка входа, маршруты, ленивые разделы, провайдеры. |
+| `context/AppContext.jsx` | Текущий пользователь, тема, вход/выход (`AppProvider`, `useApp`). |
+| `context/ChatsContext.jsx` | Список чатов, единый long-poll `/api/sync`, счётчики (`ChatsProvider`, `useChats`). |
+| `pages/` | Разделы: вход и регистрация, сброс пароля, чаты (`Home`), задачи, CRM, календарь, лента, база знаний, сотрудники, настройки, админка. |
+| `components/chat/` | Всё про переписку: `ChatList`, `ChatView`, `Composer` (поле ввода), `MessageBubble`, `MessageMenus`, `EmojiPanel`, `Sticker`, `PollCard`, `ChecklistCard`, `VisaCard`, `CallWindow`, `SecretChat`, `ThreadPanel`, `Topics`, `MediaPanel` и др. |
+| `components/layout/` | Каркас: `AppShell` (навигация), `CommandPalette` (⌘K), `Digest` (утренняя сводка), `CatchUp` («Пока вас не было»), `TwoFactor`, `SessionsList`, `PushSettings`, `RouteError`. |
+| `components/social/` | Истории (`Stories`, `StoryStrip`, `StoryRing`), поздравления, доп. настройки. |
+| `components/work/` | Канбан, карточки и формы задач и сделок, события календаря. |
+| `components/ui/` | Общие элементы: `kit.jsx` (кнопки, окна, поля), `Icon`, `HScroll`, `AnimatedEmoji`. |
+
+### 3.5 Модули `Frontend/src/lib`
+
+| Файл | Назначение | Главные функции |
+|---|---|---|
+| `api.js` | Клиент API: токены, автообновление сессии, ошибки. | `api.get/post/putJson/…`, `tokenStore`, `refreshSession`, `absoluteUrl` |
+| `extras.js` | Черновики (синхронизация с задержкой, отправка при закрытии вкладки), быстрые ответы, GIF. | `syncDraft`, `cancelDraft`, `flushDraft`, `loadQuickReplies`, `slashQuery`, `loadGifs` |
+| `chatCache.js` | Кэш открытых чатов в памяти, предзагрузка. | `getCachedChat`, `rememberChat`, `prefetchChat`, `prefetchMany` |
+| `outbox.js` | Очередь отправки без сети. | `enqueue`, `flushOutbox`, `startOutbox`, `useOutbox` |
+| `files.js` | Загрузка файлов частями и скачивание. | `uploadFile`, `fetchFileBlob`, `saveBlob` |
+| `e2e.js` | Сквозное шифрование секретных чатов. | `encryptFor`, `decryptFor`, `getDeviceKey`, `keyFingerprint` |
+| `push.js` | Service worker и Web Push. | `registerServiceWorker`, `enablePush`, `disablePush`, `playMessageSound` |
+| `calls.js` | Состояние текущего звонка. | `startCall`, `getActiveCall`, `subscribeActiveCall`, `playTone` |
+| `emoji.js` | Каталог эмодзи (≈350 шт.) с русскими словами для поиска, недавние. | `EMOJI_GROUPS`, `searchEmoji`, `recentEmoji`, `rememberEmoji` |
+| `emojiAnimated.js` | Какие эмодзи анимированы (125 шт.) и где их файл. | `ANIMATED`, `animatedFile` |
+| `rich.js` | Большие эмодзи, «кружки», геопозиция, скорость голосовых, быстрые реакции. | `jumboCount`, `parseLocation`, `mapTiles`, `pickVideoMime`, `nextRate` |
+| `dlp.js` | Та же проверка на утечки, что и на сервере, — до отправки. | `scanSensitive` |
+| `format.js` | Даты, время, размеры файлов, склонения, аватары. | `timeHM`, `dayLabel`, `lastSeen`, `fileSize`, `plural`, `initials`, `schedulePresets` |
+| `nav.js` | Быстрая навигация, предзагрузка разделов, плавные переходы. | `prefetchRoute`, `useNavClick`, `navigateSmooth` |
+| `folders.js` | Папки чатов и «Не беспокоить» на время. | `inFolder`, `setMute`, `readAll` |
+| `klipy.js` | Поиск GIF в Klipy. | `klipySearch`, `klipyShare`, `parseGif` |
+| `stickers.js` | Встроенные стикеры и недавние. | `loadStickers`, `stickerByName`, `pushRecentSticker` |
+| `stories.js` | Истории: данные, просмотр, редактор. | `useStories`, `openStories`, `markViewed`, `reactStory`, `compressImage` |
+| `social.js` | Лента, праздники, утренняя сводка. | `useFeedUnread`, `markDigestSeen`, `celebrationTitle` |
+| `work.js` | Задачи, CRM, календарь: статусы, стадии, даты, счётчики. | `TASK_STATUS`, `DEAL_STAGES`, `money`, `dueLabel`, `useWorkCounters` |
+| `overlays.js`, `wallpapers.js` | Открытые стартовые окна; каталог фонов чата. | `useDigestOpen`; `WALLPAPERS`, `findWallpaper` |
+
+### 3.6 `Frontend/public`
+
+| Файл/папка | Что это |
+|---|---|
+| `sw.js` | Service worker: push-уведомления, ответ из уведомления, офлайн-кэш оболочки. |
+| `manifest.webmanifest`, `icons/`, `favicon.svg` | PWA: установка на телефон и компьютер. |
+| `theme.js` | Мгновенная установка темы до загрузки React (без «мигания»). |
+| `wallpapers/` | SVG-узоры фонов чата. |
+| `emoji/anim/` | 125 анимаций эмодзи (Lottie JSON). |
+
+---
+
+## 4. Безопасность (кратко, где что)
+
+| Мера | Где |
+|---|---|
+| Пароли bcrypt, политика паролей, защита от перебора и измерения времени | `security.py`, `routers/auth.py` |
+| Access-JWT на короткое время + httpOnly refresh-cookie, список сеансов | `security.py`, `routers/auth.py` |
+| 2FA (TOTP + резервные коды) | `totp.py`, `components/layout/TwoFactor.jsx` |
+| Шифрование сообщений и файлов в базе (Fernet) | `security.py` |
+| Сквозное шифрование секретных чатов на устройстве | `lib/e2e.js` |
+| Подписанные ссылки на файлы и медиа | `security.py`, `routers/files.py`, `routers/media.py` |
+| CSP и заголовки безопасности | `Frontend/vercel.json`, `main.py` (`security_headers`) |
+| Проверка исходящих запросов (без доступа во внутреннюю сеть) | `outbound.py` |
+| DLP — предупреждение об отправке карт, паролей, ключей | `dlp.py`, `lib/dlp.js` |
+| Журнал аудита | `deps.py` (`audit`), `routers/admin.py` |
+
+---
+
+## 5. Как запустить локально
+
+Бэкенд:
+
+```bash
+cd Backend && pip install -r requirements-dev.txt && uvicorn app.main:app --reload
+```
+
+Фронтенд (в другом терминале):
+
+```bash
+cd Frontend && npm install && npm run dev
+```
+
+Тесты и проверки:
+
+```bash
+cd Backend && python -m pytest -q
+```
+
+```bash
+cd Frontend && npm run lint && npm run build
+```
