@@ -8,6 +8,7 @@ import Login from './pages/Login'
 import Register from './pages/Register'
 import Forgot from './pages/Forgot'
 import ResetPassword from './pages/ResetPassword'
+import NotMe from './pages/NotMe'
 import RouteError from './components/layout/RouteError'
 import { ROUTES } from './lib/nav'
 // Редкие экраны грузятся отдельно — первый запуск чатов быстрее. Загрузчики общие
@@ -81,6 +82,7 @@ const router = createBrowserRouter([
   { path: '/forgot', element: <GuestOnly><Forgot /></GuestOnly>, errorElement: <RouteError /> },
   // Без GuestOnly: ссылку из письма могут открыть и в браузере, где уже вошли под другим аккаунтом.
   { path: '/reset', element: <ResetPassword />, errorElement: <RouteError /> },
+  { path: '/not-me', element: <NotMe />, errorElement: <RouteError /> },
   { path: '*', element: <Navigate to="/" replace /> },
 ])
 

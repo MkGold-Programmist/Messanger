@@ -1,15 +1,16 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { deadlineLabel, deadlinePresets, fileSize, schedulePresets } from '../../lib/format'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { deadlineLabel, deadlinePresets, fileSize, scheduleLabel, schedulePresets } from '../../lib/format'
 import { Avatar, IconButton } from '../ui/kit'
 import { useApp } from '../../context/AppContext'
 import { DLP_LABELS, scanSensitive } from '../../lib/dlp'
 import { shortPreview } from '../../lib/rich'
 import Icon from '../ui/Icon'
-import MediaPanel from './MediaPanel'
 import { ContactPicker, LocationPicker, RoundRecorder } from './RichMedia'
 import { flushDraft, loadQuickReplies, nowMs, slashQuery, syncDraft } from '../../lib/extras'
 import HScroll from '../ui/HScroll'
 import { pushRecentSticker } from '../../lib/stickers'
+
+const MediaPanel = lazy(() => import('./MediaPanel'))
 
 const EMOJI = ['👍', '😂', '❤️', '🔥', '🙏', '👀', '✅', '🎉', '🤝', '😉', '🤔', '😅', '👏', '💯', '🚀', '📌', '☕', '📎', '📊', '⏰', '💼', '🎯', '⚡', '🙌']
 
@@ -78,7 +79,7 @@ const VisaPicker = ({ initialKind, members, isGroup, meId, onPick, onClose }) =>
 }
 
 // «Отправить позже»: быстрые варианты и точная дата.
-const SchedulePicker = ({ onPick, onClose, onSilent }) => {
+const SchedulePicker = ({ onPick, onClose, onSilent, peerAway }) => {
   const [custom, setCustom] = useState('')
   return (
     <div className="px-3 pt-3 pb-2 border-b border-line animate-fade">
@@ -92,6 +93,19 @@ const SchedulePicker = ({ onPick, onClose, onSilent }) => {
           <span className="min-w-0">
             <span className="block text-[14px] font-semibold">Отправить без звука</span>
             <span className="block text-[12px] text-muted">Придёт сразу, но без уведомления — для нерабочих мелочей и поздних сообщений.</span>
+          </span>
+        </button>
+      )}
+      {peerAway?.at && (
+        <button
+          type="button"
+          onClick={() => onPick(new Date(peerAway.at))}
+          className="w-full mb-3 flex items-center gap-3 p-2 rounded-xl bg-accent-soft/60 hover:bg-accent-soft text-left cursor-pointer"
+        >
+          <span className="w-9 h-9 rounded-full bg-accent text-accent-fg grid place-items-center shrink-0"><Icon name="sunrise" className="w-[18px] h-[18px]" /></span>
+          <span className="min-w-0">
+            <span className="block text-[14px] font-semibold">Когда {peerAway.name} начнёт работу</span>
+            <span className="block text-[12px] text-muted">{scheduleLabel(peerAway.at)} по вашему времени — первым сообщением в начале дня, без ночных уведомлений.</span>
           </span>
         </button>
       )}
@@ -292,6 +306,7 @@ const Composer = ({
   onEdit,
   onTyping,
   onPoll,
+  onChecklist,
   attachFile,
   setAttachFile,
   disabledReason,
@@ -655,6 +670,7 @@ const Composer = ({
   const menuItems = [
     { icon: 'file', label: 'Файл или фото', run: 'file' },
     { icon: 'chart', label: 'Опрос', run: onPoll },
+    !secret && onChecklist && { icon: 'tasks', label: 'Чек-лист', run: onChecklist },
     onLocation && { icon: 'location', label: 'Геопозиция', run: () => setSheet('location') },
     onContact && { icon: 'contact', label: 'Контакт коллеги', run: () => setSheet('contact') },
     allowVisa && { icon: 'stamp', label: 'Виза: согласовать / ознакомиться', run: () => setPanel('visa') },
@@ -748,6 +764,11 @@ const Composer = ({
             <p className="flex items-center gap-2 px-3 pt-2.5 text-[13px] text-muted">
               <span>🌙</span>
               <span className="flex-1">{peerAway.name} сейчас не работает (до {peerAway.back}) — уведомление не придёт до начала рабочего дня.</span>
+              {peerAway.at && hasContent && !attachFile && (
+                <button type="button" onClick={() => submit(new Date(peerAway.at))} className="font-semibold text-accent-ink hover:underline cursor-pointer shrink-0" title={`Отправить ${scheduleLabel(peerAway.at)}`}>
+                  🌅 К началу дня
+                </button>
+              )}
               <button type="button" onClick={() => setUrgent(true)} className="font-semibold text-accent-ink hover:underline cursor-pointer shrink-0">⚡ Срочно</button>
             </p>
           )}
@@ -821,6 +842,7 @@ const Composer = ({
           {panel === 'schedule' && (
             <SchedulePicker
               onPick={(when) => submit(when)}
+              peerAway={peerAway}
               onClose={() => setPanel(null)}
               onSilent={secret || slowLeft ? null : () => submit(undefined, { silent: true })}
             />
@@ -843,12 +865,14 @@ const Composer = ({
           )}
           {panel === 'emoji' && mediaTab !== 'emoji' && !secret && onSticker && (
             <div className="pt-1">
+              <Suspense fallback={<div className="h-64 grid place-items-center"><span className="w-6 h-6 rounded-full border-2 border-line border-t-accent animate-spin" /></div>}>
               <MediaPanel
                 tab={mediaTab === 'gif' ? 'gif' : 'stickers'}
                 onError={onError}
                 onSticker={(ref) => { pushRecentSticker(ref); onSticker(ref); setPanel(null) }}
                 onGif={(file) => { onGif(file); setPanel(null) }}
               />
+              </Suspense>
             </div>
           )}
           {panel === 'emoji' && (mediaTab === 'emoji' || secret || !onSticker) && (

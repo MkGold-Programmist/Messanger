@@ -239,6 +239,32 @@ def test_polls():
     assert bad.status_code == 422
 
 
+
+def test_checklists():
+    gid = STATE["group"]
+    m = client.post(
+        f"/api/chats/{gid}/messages",
+        json={"text": "К релизу", "checklist": {"items": ["Тесты", " тесты ", "Деплой", ""], "others_mark": True, "others_add": False}},
+        headers=auth("bob"),
+    ).json()
+    cl = m["checklist"]
+    assert m["kind"] == "checklist" and cl["total"] == 2 and cl["done"] == 0 and cl["can_add"]
+    ids = [i["id"] for i in cl["items"]]
+    r = client.post(f"/api/messages/{m['id']}/checklist/toggle", json={"item": ids[0]}, headers=auth("alice")).json()
+    assert r["checklist"]["done"] == 1 and r["checklist"]["items"][0]["by"]["display_name"] == "Alice"
+    assert not r["checklist"]["can_add"]
+    assert client.post(f"/api/messages/{m['id']}/checklist/items", json={"text": "Ещё"}, headers=auth("alice")).status_code == 403
+    assert client.post(f"/api/messages/{m['id']}/checklist/items", json={"text": "деплой"}, headers=auth("bob")).status_code == 409
+    r = client.post(f"/api/messages/{m['id']}/checklist/toggle", json={"item": ids[1]}, headers=auth("bob")).json()
+    assert r["checklist"]["completed_at"] and r["checklist"]["done"] == 2
+    msgs = client.get(f"/api/chats/{gid}/messages", headers=auth("bob")).json()
+    items = msgs["messages"] if isinstance(msgs, dict) else msgs
+    assert any(x["kind"] == "system" and "выполнен" in (x["text"] or "") for x in items)
+    r = client.post(f"/api/messages/{m['id']}/checklist/items", json={"text": "Анонс"}, headers=auth("bob")).json()
+    assert r["checklist"]["total"] == 3 and not r["checklist"]["completed_at"]
+    assert client.post(f"/api/messages/{m['id']}/checklist/toggle", json={"item": 99}, headers=auth("bob")).status_code == 404
+    assert client.post(f"/api/chats/{gid}/messages", json={"text": "", "checklist": {"items": ["a"]}}, headers=auth("bob")).status_code == 400
+
 def test_tasks():
     cid = STATE["direct"]
     t = client.post(f"/api/chats/{cid}/messages", json={"text": "Подготовить договор", "request_kind": "task"}, headers=auth("alice")).json()
@@ -1567,3 +1593,53 @@ def test_company_stories():
     s = client.get("/api/stories", headers=auth("carol")).json()
     assert [g["author"]["id"] for g in s["groups"]] == [STATE["alice"]["id"]]
     assert client.post(f"/api/stories/{t['id']}/react", json={"emoji": "👏"}, headers=auth("carol")).status_code == 404
+
+
+def test_password_policy_and_new_login_alert():
+    from app.security import password_problem
+
+    assert password_problem("password123") and password_problem("12345678") and password_problem("aaaaaaaa")
+    assert password_problem("dave-secret-1", "dave") and password_problem("1234567890")
+    assert password_problem("Сирень-цветёт-в-мае") is None
+
+    invite = client.get("/api/workspace", headers=auth("alice")).json()["invite_code"]
+    weak = client.post("/api/auth/register", json={"username": "dave", "email": "dave@corp.test", "password": "qwerty123", "display_name": "Dave", "invite_code": invite})
+    assert weak.status_code == 400 and "распространён" in weak.json()["detail"]
+    r = client.post("/api/auth/register", json={"username": "dave", "email": "dave@corp.test", "password": "Сирень-цветёт-в-мае", "display_name": "Dave", "invite_code": invite})
+    assert r.status_code == 201, r.text
+    H = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    assert client.post("/api/auth/change-password", json={"current_password": "Сирень-цветёт-в-мае", "new_password": "dave-1234-xyz"}, headers=H).status_code == 400
+
+    def saved_texts(headers):
+        chats = client.get("/api/chats", headers=headers).json()
+        chats = chats if isinstance(chats, list) else chats.get("items") or chats.get("chats")
+        saved = next(c for c in chats if c.get("is_saved"))
+        msgs = client.get(f"/api/chats/{saved['id']}/messages", headers=headers).json()
+        msgs = msgs if isinstance(msgs, list) else msgs.get("items") or msgs.get("messages")
+        return [m.get("text") or "" for m in msgs]
+
+    # Тот же браузер и сеть — тишина.
+    same = client.post("/api/auth/login", json={"login": "dave", "password": "Сирень-цветёт-в-мае"})
+    assert same.status_code == 200
+    assert not any("Новый вход" in t for t in saved_texts(H))
+
+    # Новое устройство из другой сети — оповещение со ссылкой «Это не я».
+    thief = client.post("/api/auth/login", json={"login": "dave", "password": "Сирень-цветёт-в-мае"}, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/130", "X-Real-IP": "203.0.113.9"})
+    assert thief.status_code == 200
+    alerts = [t for t in saved_texts(H) if "Новый вход" in t]
+    assert len(alerts) == 1 and "203.0.113.9" in alerts[0] and "Chrome, Windows" in alerts[0]
+    token = alerts[0].split("/not-me?t=")[1].split()[0]
+    TH = {"Authorization": f"Bearer {thief.json()['access_token']}"}
+    assert client.get("/api/auth/me", headers=TH).status_code == 200
+
+    assert client.post("/api/auth/not-me", json={"token": token[:-3] + "xyz"}).status_code == 400
+    done = client.post("/api/auth/not-me", json={"token": token})
+    assert done.status_code == 200 and done.json()["already"] is False
+    assert client.get("/api/auth/me", headers=TH).status_code == 401  # сеанс злоумышленника закрыт сразу
+    assert client.post("/api/auth/not-me", json={"token": token}).json()["already"] is True
+
+
+def test_api_security_headers():
+    r = client.get("/api/health")
+    assert r.headers["x-frame-options"] == "DENY" and "max-age" in r.headers["strict-transport-security"]
+    assert r.headers["content-security-policy"].startswith("default-src 'none'")

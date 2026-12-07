@@ -115,7 +115,7 @@ def _transcript(db: Session, chat_id: str, user: User, *, after_id: int = 0, sin
         Message.deleted_at.is_(None),
         Message.is_confidential.is_(False),
         Message.scheduled_at.is_(None),
-        Message.kind.in_(("text", "poll", "sticker")),
+        Message.kind.in_(("text", "poll", "checklist", "sticker")),
         alive_filter(),
     )
     if after_id:

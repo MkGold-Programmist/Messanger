@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, object_session, selectinload
 from .config import settings
 import json
 
-from .models import ONE_TO_ONE, Chat, ChatMember, Message, MessageDecision, Poll, PollVote, Reaction, StoredFile, User, Workspace, utcnow
+from .models import ONE_TO_ONE, Chat, ChatMember, Checklist, Message, MessageDecision, Poll, PollVote, Reaction, StoredFile, User, Workspace, utcnow
 from .security import decrypt_text, encrypt_text, media_digest, media_link, sign_file_link
 from . import linkpreview
 
@@ -304,6 +304,10 @@ def release_scheduled(db: Session, force: bool = False) -> None:
         if poll:
             poll.message_id = fresh.id
             db.flush()
+        cl = db.execute(select(Checklist).where(Checklist.message_id == old.id)).scalar_one_or_none()
+        if cl:
+            cl.message_id = fresh.id
+            db.flush()
         db.delete(old)
         if chat:
             chat.last_activity_at = now
@@ -375,6 +379,8 @@ def preview_text(msg: Message) -> str:
     text = SPOILER_RE.sub("▒▒▒", text)
     if msg.kind == "poll":
         return f"Опрос: {text}"
+    if msg.kind == "checklist":
+        return f"☑️ {text}"
     if msg.request_kind:
         label = {"approve": "Согласовать", "ack": "Ознакомиться", "task": "Поручение"}.get(msg.request_kind, "Виза")
         text = f"{label}: {text}"
@@ -431,6 +437,12 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
         if polls:
             for v in db.execute(select(PollVote).where(PollVote.poll_id.in_([p.id for p in polls.values()])).order_by(PollVote.id)).scalars():
                 votes[v.poll_id].append(v)
+
+    checklists: dict[int, Checklist] = {}
+    cl_ids = [m.id for m in messages if m.kind == "checklist"]
+    if cl_ids:
+        for c in db.execute(select(Checklist).where(Checklist.message_id.in_(cl_ids))).scalars():
+            checklists[c.message_id] = c
 
     reply_ids = {m.reply_to_id for m in messages if m.reply_to_id}
     replies: dict[int, Message] = {}
@@ -508,12 +520,44 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
                 "read_count": readers,
                 "request": None if deleted or not m.request_kind else request_dict(m, decisions.get(m.id, []), members, names, viewer),
                 "poll": poll_dict(polls[m.id], votes.get(polls[m.id].id, []), names, viewer, m) if m.id in polls and not deleted else None,
+                "checklist": checklist_dict(checklists[m.id], names, viewer, m) if m.id in checklists and not deleted else None,
                 "scheduled_at": iso(m.scheduled_at),
                 "topic_id": m.topic_id,
                 "link_preview": None if deleted else linkpreview.preview_dict(m, viewer.id),
             }
         )
     return out
+
+
+def checklist_items(c: Checklist) -> list[dict]:
+    try:
+        items = json.loads(decrypt_text(c.items_enc) or "[]")
+    except ValueError:
+        items = []
+    return items if isinstance(items, list) else []
+
+
+def checklist_dict(c: Checklist, names: dict, viewer: User, m: Message) -> dict:
+    author = viewer.id == m.sender_id
+
+    def person(uid):
+        u = names.get(uid)
+        return {"id": u.id, "display_name": u.display_name, "avatar": user_avatar(u)} if u else None
+
+    items = [
+        {"id": it.get("id"), "text": it.get("text", ""), "done": bool(it.get("by")), "by": person(it.get("by")) if it.get("by") else None, "at": it.get("at"), "added_by": person(it.get("added_by")) if it.get("added_by") else None}
+        for it in checklist_items(c)
+    ]
+    return {
+        "items": items,
+        "done": sum(1 for i in items if i["done"]),
+        "total": len(items),
+        "others_mark": c.others_mark,
+        "others_add": c.others_add,
+        "can_mark": author or c.others_mark,
+        "can_add": (author or c.others_add) and len(items) < 50,
+        "completed_at": iso(c.completed_at),
+    }
 
 
 def poll_dict(p: Poll, votes: list[PollVote], names: dict, viewer: User, m: Message) -> dict:

@@ -93,6 +93,8 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
         body = "Новое сообщение"
     elif msg.kind == "poll":
         body = f"📊 Опрос: {text}"
+    elif msg.kind == "checklist":
+        body = f"☑️ Чек-лист: {text}"
     elif msg.kind == "sticker":
         body = "Стикер"
     elif msg.kind in ("round", "location", "contact", "gif"):

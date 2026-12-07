@@ -4,7 +4,7 @@ import hmac
 import json
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -13,8 +13,8 @@ from ..config import settings
 from ..database import get_db
 from ..deps import audit, client_ip, get_current_user, get_workspace
 from ..models import AuditLog, Chat, ChatMember, User, UserSession, utcnow
-from ..schemas import ChangePasswordIn, CodeIn, Disable2faIn, LoginIn, MfaLoginIn, RegisterIn
-from ..security import create_access_token, create_mfa_token, decode_mfa_token, decrypt_text, encrypt_text, hash_password, hash_refresh_token, new_refresh_token, verify_password
+from ..schemas import ChangePasswordIn, CodeIn, Disable2faIn, LoginIn, MfaLoginIn, NotMeIn, RegisterIn
+from ..security import burn_password_check, password_problem, sign_not_me, verify_not_me, create_access_token, create_mfa_token, decode_mfa_token, decrypt_text, encrypt_text, hash_password, hash_refresh_token, new_refresh_token, verify_password
 from ..services import add_system_message, iso, me_user, workspace_dict
 
 router = APIRouter(prefix="/api", tags=["auth"])
@@ -128,6 +128,9 @@ def register(data: RegisterIn, request: Request, response: Response, db: Session
         if ws.allowed_email_domain and not data.email.endswith("@" + ws.allowed_email_domain.lower().lstrip("@")):
             raise HTTPException(status.HTTP_403_FORBIDDEN, f"Разрешены только адреса @{ws.allowed_email_domain}")
 
+    weak = password_problem(data.password, data.username, data.email, data.display_name)
+    if weak:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, weak)
     if db.execute(select(User.id).where(User.username == data.username)).first():
         raise HTTPException(status.HTTP_409_CONFLICT, "Это имя пользователя уже занято")
     if db.execute(select(User.id).where(User.email == data.email)).first():
@@ -157,7 +160,7 @@ def register(data: RegisterIn, request: Request, response: Response, db: Session
 
 
 @router.post("/auth/login")
-def login(data: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
+def login(data: LoginIn, request: Request, response: Response, background: BackgroundTasks, db: Session = Depends(get_db)):
     # Защита от перебора с одного адреса по разным логинам: >20 ошибок за 15 минут — пауза.
     ip = client_ip(request)
     if ip:
@@ -172,6 +175,7 @@ def login(data: LoginIn, request: Request, response: Response, db: Session = Dep
     user = db.execute(select(User).where(or_(User.username == ident, User.email == ident))).scalar_one_or_none()
     invalid = HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный логин или пароль")
     if user is None:
+        burn_password_check(data.password)  # одинаковое время ответа для существующих и несуществующих логинов
         audit(db, request, None, "auth.failed", ident)
         db.commit()
         raise invalid
@@ -201,17 +205,99 @@ def login(data: LoginIn, request: Request, response: Response, db: Session = Dep
         # Пароль верный — но вход завершится только после кода из приложения.
         db.commit()
         return {"mfa_required": True, "mfa_token": create_mfa_token(user.id)}
-    return _finish_login(db, request, response, user)
+    return _finish_login(db, request, response, user, background)
 
 
-def _finish_login(db: Session, request: Request, response: Response, user: User) -> dict:
+def _finish_login(db: Session, request: Request, response: Response, user: User, background: BackgroundTasks | None = None) -> dict:
     now = utcnow()
     user.last_seen_at = now
     _ensure_saved_chat(db, user)
     audit(db, request, user, "auth.login", user.username)
     session = _start_session(db, user, request, response)
+    alert = _login_alert(db, request, user, session)
     db.commit()
+    if alert and background is not None:
+        background.add_task(_send_login_alert, user.id, alert)
     return _auth_response(user, get_workspace(db), session)
+
+
+def _net(ip: str | None) -> str:
+    """Подсеть адреса: смена IP внутри одного провайдера/офиса не считается новым местом."""
+    if not ip:
+        return ""
+    return ".".join(ip.split(".")[:3]) if "." in ip else ":".join(ip.split(":")[:4])
+
+
+def _login_alert(db: Session, request: Request, user: User, session: UserSession) -> dict | None:
+    """Вход с нового устройства или из новой сети — сообщение в «Избранное» + push + письмо.
+    В отличие от «просто уведомления», в нём есть ссылка «Это не я», которая
+    одним нажатием завершает чужой сеанс — даже с другого устройства, без входа."""
+    now = utcnow()
+    label, net = _device_label(session.user_agent), _net(session.ip)
+    prev = db.execute(
+        select(UserSession.user_agent, UserSession.ip).where(
+            UserSession.user_id == user.id, UserSession.id != session.id, UserSession.created_at > now - timedelta(days=120)
+        )
+    ).all()
+    if not prev:
+        return None  # самый первый вход — сравнивать не с чем
+    if any(_device_label(ua) == label and _net(ip) == net for ua, ip in prev):
+        return None
+    from .. import mailer
+
+    ws = get_workspace(db)
+    base = mailer.app_url(ws) or ""
+    link = f"{base}/not-me?t={sign_not_me(user.id, session.id)}"
+    where = f" · IP {session.ip}" if session.ip else ""
+    text = (
+        f"🔐 Новый вход в ваш аккаунт: {label}{where}.\n"
+        f"Если это были вы — ничего делать не нужно.\n"
+        f"Если нет — нажмите «Это не я», мы сразу завершим этот сеанс: {link}"
+    )
+    saved = db.execute(select(Chat).where(Chat.direct_key == f"{user.id}:{user.id}")).scalar_one_or_none()
+    if saved is not None:
+        msg = add_system_message(db, saved, text)
+        msg.kind = "text"
+        msg.bot_name = "Безопасность"
+    audit(db, request, user, "auth.new_device", f"{label}{where}")
+    return {"label": label, "ip": session.ip, "link": link, "email": user.email, "name": user.display_name, "company": ws.name}
+
+
+def _send_login_alert(user_id: str, alert: dict) -> None:
+    from .. import mailer, notify
+    from ..database import SessionLocal
+
+    try:
+        notify.deliver_simple(SessionLocal, [user_id], {"title": "Новый вход в аккаунт", "body": f"{alert['label']}{' · ' + alert['ip'] if alert['ip'] else ''}. Не вы? Откройте «Избранное».", "url": "/settings", "tag": "login-alert"})
+    except Exception:  # noqa: BLE001 — оповещение не должно ломать вход
+        pass
+    with SessionLocal() as db:
+        cfg = mailer.config(get_workspace(db))
+    if cfg is not None and alert["link"].startswith("http"):
+        try:
+            subject, text, html = mailer.new_login_email(alert["company"], alert["name"], alert["label"], alert["ip"], alert["link"])
+            mailer.send(cfg, alert["email"], subject, text, html, alert["company"])
+        except Exception:  # noqa: BLE001
+            pass
+
+
+@router.post("/auth/not-me")
+def not_me(data: NotMeIn, request: Request, db: Session = Depends(get_db)):
+    """«Это не я»: завершает подозрительный сеанс по подписанной ссылке из оповещения."""
+    parsed = verify_not_me(data.token)
+    if parsed is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ссылка устарела или повреждена")
+    user_id, session_id = parsed
+    user, target = db.get(User, user_id), db.get(UserSession, session_id)
+    if user is None or target is None or target.user_id != user.id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ссылка устарела или повреждена")
+    already = target.revoked_at is not None
+    if not already:
+        target.revoked_at = utcnow()
+        user.token_version += 1  # выданные этому сеансу access-токены перестают работать сразу
+        audit(db, request, user, "auth.not_me", _device_label(target.user_agent))
+        db.commit()
+    return {"ok": True, "already": already, "device": _device_label(target.user_agent), "username": user.username}
 
 
 def _check_second_factor(db: Session, user: User, code: str) -> bool:
@@ -232,7 +318,7 @@ def _check_second_factor(db: Session, user: User, code: str) -> bool:
 
 
 @router.post("/auth/login/2fa")
-def login_second_factor(data: MfaLoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
+def login_second_factor(data: MfaLoginIn, request: Request, response: Response, background: BackgroundTasks, db: Session = Depends(get_db)):
     user_id = decode_mfa_token(data.mfa_token)
     user = db.get(User, user_id) if user_id else None
     if user is None or not user.is_active or not user.totp_enabled:
@@ -249,7 +335,7 @@ def login_second_factor(data: MfaLoginIn, request: Request, response: Response, 
         db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный код")
     user.failed_logins = 0
-    return _finish_login(db, request, response, user)
+    return _finish_login(db, request, response, user, background)
 
 
 @router.post("/auth/2fa/setup")
@@ -417,6 +503,9 @@ def logout_all(request: Request, user: User = Depends(get_current_user), db: Ses
 def change_password(data: ChangePasswordIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if not verify_password(data.current_password, user.password_hash):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Текущий пароль указан неверно")
+    weak = password_problem(data.new_password, user.username, user.email, user.display_name)
+    if weak:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, weak)
     current = _current_session(request)
     user.password_hash = hash_password(data.new_password)
     _revoke_other_sessions(db, user, current)

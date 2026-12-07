@@ -92,6 +92,105 @@ export const PollModal = ({ open, onClose, onCreate }) => {
   )
 }
 
+// Создание чек-листа: заголовок, пункты (новое поле появляется само), права участников.
+export const ChecklistModal = ({ open, onClose, onCreate }) => {
+  const [title, setTitle] = useState('')
+  const [items, setItems] = useState(['', ''])
+  const [othersMark, setOthersMark] = useState(true)
+  const [othersAdd, setOthersAdd] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const filled = items.map((o) => o.trim()).filter(Boolean)
+  const valid = title.trim() && filled.length >= 1
+
+  const setItem = (i, v) => {
+    const next = items.map((o, j) => (j === i ? v : o))
+    if (i === next.length - 1 && v.trim() && next.length < 50) next.push('')
+    setItems(next)
+  }
+
+  // Вставка списка из заметок: каждая строка — отдельный пункт.
+  const paste = (i, e) => {
+    const lines = e.clipboardData.getData('text').split(/\r?\n/).map((l) => l.replace(/^\s*([-*•]|\d+[.)]|\[[ x]\])\s*/i, '').trim()).filter(Boolean)
+    if (lines.length < 2) return
+    e.preventDefault()
+    const next = [...items.slice(0, i), ...lines, ...items.slice(i + 1).filter((o) => o.trim())].slice(0, 50)
+    if (next.length < 50) next.push('')
+    setItems(next)
+  }
+
+  const create = async () => {
+    setBusy(true)
+    try {
+      await onCreate({ title: title.trim(), items: filled, others_mark: othersMark, others_add: othersAdd })
+      setTitle('')
+      setItems(['', ''])
+      setOthersMark(true)
+      setOthersAdd(false)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Новый чек-лист"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>Отмена</Button>
+          <Button onClick={create} loading={busy} disabled={!valid}>Создать чек-лист</Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="Заголовок">
+          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Подготовка к релизу" autoFocus maxLength={300} />
+        </Field>
+        <div>
+          <span className="block text-[13px] font-semibold text-muted mb-1.5">Пункты</span>
+          <div className="space-y-2">
+            {items.map((o, i) => (
+              <div key={i} className="flex gap-2 items-center">
+                <span className="w-[18px] h-[18px] shrink-0 rounded-md border-2 border-faint" aria-hidden="true" />
+                <input
+                  className={inputClass}
+                  value={o}
+                  onChange={(e) => setItem(i, e.target.value)}
+                  onPaste={(e) => paste(i, e)}
+                  placeholder={`Пункт ${i + 1}`}
+                  maxLength={200}
+                />
+                {items.length > 1 && o && (
+                  <IconButton icon="x" label="Удалить пункт" onClick={() => setItems(items.filter((_, j) => j !== i))} className="h-11 w-11" />
+                )}
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-faint mt-1.5">До 50 пунктов. Можно вставить готовый список — каждая строка станет пунктом.</p>
+        </div>
+        <div className="divide-y divide-line border-y border-line">
+          <label className="flex items-center gap-3 py-3 cursor-pointer">
+            <span className="flex-1">
+              <span className="block font-semibold text-[15px]">Другие могут отмечать</span>
+              <span className="block text-[13px] text-muted">Все увидят, кто и когда выполнил пункт</span>
+            </span>
+            <Toggle checked={othersMark} onChange={setOthersMark} />
+          </label>
+          <label className="flex items-center gap-3 py-3 cursor-pointer">
+            <span className="flex-1">
+              <span className="block font-semibold text-[15px]">Другие могут добавлять пункты</span>
+              <span className="block text-[13px] text-muted">Удобно для общих списков дел</span>
+            </span>
+            <Toggle checked={othersAdd} onChange={setOthersAdd} />
+          </label>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
 // Мои отложенные сообщения в чате.
 export const ScheduledModal = ({ open, chatId, onClose, onChanged, toast }) => {
   const [items, setItems] = useState(null)

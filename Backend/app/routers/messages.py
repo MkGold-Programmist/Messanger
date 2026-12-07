@@ -13,8 +13,8 @@ import asyncio
 import json
 
 from ..models_extra import Call, MessageRevision, SavedGif, Sticker
-from ..models import ONE_TO_ONE, Chat, ChatMember, ChatTopic, Message, MessageDecision, MessageView, Poll, PollVote, Reaction, StoredFile, User, utcnow
-from ..schemas import DecisionIn, MessageEdit, MessageIn, ReactionIn, RemindIn, VoteIn
+from ..models import ONE_TO_ONE, Chat, ChatMember, ChatTopic, Checklist, Message, MessageDecision, MessageView, Poll, PollVote, Reaction, StoredFile, User, utcnow
+from ..schemas import ChecklistItemIn, ChecklistToggleIn, DecisionIn, MessageEdit, MessageIn, ReactionIn, RemindIn, VoteIn
 from ..security import decrypt_text, encrypt_text
 from ..services import (
     MENTION_ALL_RE,
@@ -27,6 +27,8 @@ from ..services import (
     public_user,
     purge_expired,
     release_scheduled,
+    add_system_message,
+    checklist_items,
     serialize_messages,
     summarize_chats,
 )
@@ -247,7 +249,7 @@ def send_message(
     is_saved = chat.direct_key == f"{user.id}:{user.id}"
     if chat.type == "secret":
         # Сервер принимает в секретный чат только шифротекст — открытый текст сюда не попадёт.
-        if not is_e2e(text) or file_id or sticker or data.poll or data.request_kind:
+        if not is_e2e(text) or file_id or sticker or data.poll or data.checklist or data.request_kind:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "В секретный чат можно отправлять только зашифрованный текст")
         if not chat.e2e_peer_key:
             raise HTTPException(status.HTTP_409_CONFLICT, "Собеседник ещё не открыл секретный чат на своём устройстве")
@@ -259,6 +261,8 @@ def send_message(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "У опроса должен быть вопрос")
     if data.poll and data.request_kind:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Опрос нельзя совместить с визой")
+    if data.checklist and (not text or data.poll or data.request_kind or data.forward_message_id is not None):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "У чек-листа должен быть заголовок, и его нельзя совместить с опросом или визой")
 
     # DLP: чувствительные данные в открытом (не секретном и не конфиденциальном) сообщении.
     findings = [] if (is_confidential or chat.type == "secret" or is_saved or special) else dlp.scan(text)
@@ -340,7 +344,7 @@ def send_message(
         sender_id=user.id,
         client_id=data.client_id,
         topic_id=topic_id,
-        kind="poll" if data.poll else ("sticker" if sticker else (special or "text")),
+        kind="poll" if data.poll else "checklist" if data.checklist else ("sticker" if sticker else (special or "text")),
         sticker=sticker,
         quote_enc=encrypt_text(quote) if quote else None,
         urgent=data.urgent,
@@ -371,6 +375,15 @@ def send_message(
     db.flush()
     if data.poll:
         db.add(Poll(message_id=msg.id, options_enc=encrypt_text(json.dumps(data.poll.options, ensure_ascii=False)), multiple=data.poll.multiple, anonymous=data.poll.anonymous))
+    if data.checklist:
+        seen: set[str] = set()
+        items = []
+        for t in data.checklist.items:
+            if t.lower() in seen:
+                continue
+            seen.add(t.lower())
+            items.append({"id": len(items) + 1, "text": t, "by": None, "at": None, "added_by": None})
+        db.add(Checklist(message_id=msg.id, items_enc=encrypt_text(json.dumps(items, ensure_ascii=False)), others_mark=data.checklist.others_mark, others_add=data.checklist.others_add))
     if scheduled_at:
         db.commit()
         msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
@@ -471,8 +484,8 @@ def save_to_favorites(message_id: int, request: Request, user: User = Depends(ge
     text = decrypt_text(msg.text_enc)
     if msg.is_confidential or chat.type == "secret" or is_e2e(text):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Конфиденциальные и секретные сообщения нельзя сохранить")
-    if msg.kind == "poll":
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Опрос нельзя сохранить — сохраните ссылку на него")
+    if msg.kind in ("poll", "checklist"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Опрос или чек-лист нельзя сохранить — сохраните ссылку на него")
     key = f"{user.id}:{user.id}"
     saved = db.execute(select(Chat).where(Chat.direct_key == key)).scalar_one_or_none()
     if saved is None:
@@ -609,12 +622,22 @@ def pending_for(db: Session, user: User, chats_by_id: dict | None = None) -> lis
     if chats_by_id is None:
         chats_by_id = {c["id"]: c for c in summarize_chats(db, user, list({m.chat_id for m in rows}))}
     members = chat_members(db, list({m.chat_id for m in rows}))
+    # Сериализуем пачкой по чатам: раньше каждое сообщение тянуло свои реакции,
+    # визы и ответы отдельными запросами — при 100 визах это сотни запросов на каждый /sync.
+    by_chat: dict[str, list[Message]] = {}
+    for m in rows:
+        if m.chat_id in chats_by_id:
+            by_chat.setdefault(m.chat_id, []).append(m)
+    items: dict[int, dict] = {}
+    for cid, msgs in by_chat.items():
+        for item in serialize_messages(db, msgs, user, members.get(cid, [])):
+            items[item["id"]] = item
     out = []
     for m in rows:
         chat = chats_by_id.get(m.chat_id)
-        if not chat:
+        item = items.get(m.id)
+        if not chat or item is None:
             continue
-        item = serialize_messages(db, [m], user, members.get(m.chat_id, []))[0]
         if item["request"] and item["request"]["can_decide"]:
             out.append({**item, "chat_title": chat["title"], "chat_avatar": chat["avatar"], "chat_type": chat["type"]})
     return out
@@ -723,11 +746,16 @@ def outgoing_requests(user: User = Depends(get_current_user), db: Session = Depe
     if not rows:
         return []
     titles = {c["id"]: c for c in summarize_chats(db, user, list({m.chat_id for m in rows}))}
+    members = chat_members(db, list(titles))
+    by_chat: dict[str, list[Message]] = {}
+    for m in rows:
+        if m.chat_id in titles:
+            by_chat.setdefault(m.chat_id, []).append(m)
+    items = {it["id"]: it for cid, msgs in by_chat.items() for it in serialize_messages(db, msgs, user, members.get(cid, []))}
     out = []
     for m in rows:
-        chat = titles.get(m.chat_id)
-        if chat:
-            item = serialize_messages(db, [m], user, _members(db, m.chat_id))[0]
+        chat, item = titles.get(m.chat_id), items.get(m.id)
+        if chat and item:
             out.append({**item, "chat_title": chat["title"], "chat_avatar": chat["avatar"], "chat_type": chat["type"]})
     return out
 
@@ -833,6 +861,69 @@ def close_poll(message_id: int, user: User = Depends(get_current_user), db: Sess
     return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
 
 
+def _checklist_for(db: Session, msg: Message) -> Checklist:
+    q = select(Checklist).where(Checklist.message_id == msg.id)
+    if db.bind.dialect.name == "postgresql":
+        q = q.with_for_update()  # два человека отмечают одновременно — не теряем отметки
+    cl = db.execute(q).scalar_one_or_none()
+    if cl is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Это не чек-лист")
+    return cl
+
+
+@router.post("/messages/{message_id}/checklist/toggle")
+def checklist_toggle(message_id: int, data: ChecklistToggleIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Отметить пункт чек-листа (или снять отметку). Видно, кто и когда отметил."""
+    msg, chat, _ = _own_message(db, message_id, user)
+    cl = _checklist_for(db, msg)
+    if msg.sender_id != user.id and not cl.others_mark:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Отмечать пункты может только автор")
+    items = checklist_items(cl)
+    item = next((i for i in items if i.get("id") == data.item), None)
+    if item is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Нет такого пункта")
+    if item.get("by"):
+        item["by"], item["at"] = None, None
+    else:
+        item["by"], item["at"] = user.id, iso(utcnow())
+    cl.items_enc = encrypt_text(json.dumps(items, ensure_ascii=False))
+    all_done = all(i.get("by") for i in items)
+    if all_done and not cl.completed_at:
+        cl.completed_at = utcnow()
+        title = decrypt_text(msg.text_enc) or "Чек-лист"
+        add_system_message(db, chat, f"✅ Чек-лист «{title[:80]}» выполнен")
+    elif not all_done:
+        cl.completed_at = None
+    msg.updated_at = utcnow()
+    db.commit()
+    msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
+    return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
+
+
+@router.post("/messages/{message_id}/checklist/items")
+def checklist_add(message_id: int, data: ChecklistItemIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Добавить пункт в чек-лист (автор — всегда, остальные — если автор разрешил)."""
+    msg, chat, _ = _own_message(db, message_id, user)
+    cl = _checklist_for(db, msg)
+    if msg.sender_id != user.id and not cl.others_add:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Добавлять пункты может только автор")
+    text = data.text.strip()[:200]
+    if not text:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Пустой пункт")
+    items = checklist_items(cl)
+    if len(items) >= 50:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "В чек-листе не больше 50 пунктов")
+    if any(i.get("text", "").lower() == text.lower() for i in items):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Такой пункт уже есть")
+    items.append({"id": max((i.get("id") or 0 for i in items), default=0) + 1, "text": text, "by": None, "at": None, "added_by": None if msg.sender_id == user.id else user.id})
+    cl.items_enc = encrypt_text(json.dumps(items, ensure_ascii=False))
+    cl.completed_at = None
+    msg.updated_at = utcnow()
+    db.commit()
+    msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
+    return serialize_messages(db, [msg], user, _members(db, chat.id))[0]
+
+
 @router.post("/messages/{message_id}/reveal")
 def reveal_confidential(message_id: int, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Фиксирует, что пользователь открыл конфиденциальное сообщение (отправитель видит кто и когда)."""
@@ -896,7 +987,7 @@ def search(
     if by_id:
         rows = db.execute(
             load_messages_query()
-            .where(Message.chat_id.in_(list(by_id)), Message.deleted_at.is_(None), Message.is_confidential.is_(False), Message.kind.in_(["text", "poll"]), alive_filter())
+            .where(Message.chat_id.in_(list(by_id)), Message.deleted_at.is_(None), Message.is_confidential.is_(False), Message.kind.in_(["text", "poll", "checklist"]), alive_filter())
             .order_by(Message.id.desc())
             .limit(5000)
         ).scalars()

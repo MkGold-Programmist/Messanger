@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
 import { dayLabel, isSameDay, lastSeen, membersLabel, plural, scheduleLabel, timeHM, ttlShort } from '../../lib/format'
@@ -9,11 +9,9 @@ import Icon from '../ui/Icon'
 import MessageBubble from './MessageBubble'
 import Composer from './Composer'
 import ChatBackdrop from './ChatBackdrop'
-import ChatInfo from './ChatInfo'
 import ThreadPanel from './ThreadPanel'
 import { ContextMenu, ForwardModal, ViewsModal } from './MessageMenus'
-import { ChatSearchBar, PollModal, RemindModal, ScheduledModal } from './ChatExtras'
-import TaskForm from '../work/TaskForm'
+import { ChatSearchBar, ChecklistModal, PollModal, RemindModal, ScheduledModal } from './ChatExtras'
 import { decryptFor, encryptFor, isCipher, secretState } from '../../lib/e2e'
 import { MAX_UPLOAD_MB, uploadFile } from '../../lib/files'
 import { getCachedChat, rememberChat } from '../../lib/chatCache'
@@ -24,6 +22,10 @@ import { parseLocation, shortPreview } from '../../lib/rich'
 import { AiModal, HistoryModal, LangPicker, QuoteModal } from './MessageTools'
 import { enqueue, flushOutbox, hasQueued, newClientId, useOutbox } from '../../lib/outbox'
 import { TopicBar, TopicModal } from './Topics'
+
+// Окна, которые открываются по нажатию, грузятся отдельно — чат открывается быстрее.
+const ChatInfo = lazy(() => import('./ChatInfo'))
+const TaskForm = lazy(() => import('../work/TaskForm'))
 
 const SECRET_HINT = {
   waiting: 'Ждём, пока собеседник откроет секретный чат на своём устройстве',
@@ -58,6 +60,17 @@ const TypingDots = () => (
 
 const QUICK_PREVIEW = { sticker: 'Стикер', location: '📍 Геопозиция', gif: 'GIF' }
 
+// Сообщения по дням: плашка даты «липнет» к верху, пока листаешь этот день (как в Telegram).
+const groupByDay = (list) => {
+  const days = []
+  list.forEach((m, i) => {
+    const last = days[days.length - 1]
+    if (last && isSameDay(list[last.items[0].i].created_at, m.created_at)) last.items.push({ m, i })
+    else days.push({ key: `d${m.id}`, label: dayLabel(m.created_at), items: [{ m, i }] })
+  })
+  return days
+}
+
 const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const { user, workspace, toast } = useApp()
   const { chats, patchChat, upsertChat, refresh: refreshChats, attachChat, detachChat, refreshPending } = useChats()
@@ -79,6 +92,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const [forwarding, setForwarding] = useState(null)
   const [infoOpen, setInfoOpen] = useState(false)
   const [pollOpen, setPollOpen] = useState(false)
+  const [checklistOpen, setChecklistOpen] = useState(false)
   const [scheduledOpen, setScheduledOpen] = useState(false)
   const [scheduledCount, setScheduledCount] = useState(0)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -469,6 +483,26 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       toast(e.message, 'error')
     }
   }
+
+  const createChecklist = async ({ title, items, others_mark, others_add }) => {
+    try {
+      const saved = await api.post(`/api/chats/${chatId}/messages`, { text: title, checklist: { items, others_mark, others_add } })
+      stickRef.current = true
+      setMessages((list) => mergeMessages(list, [saved]))
+      setChecklistOpen(false)
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+
+  const checklistAction = useCallback(async (msg, action, body) => {
+    try {
+      const updated = await api.post(`/api/messages/${msg.id}/checklist/${action}`, body)
+      setMessages((list) => mergeMessages(list, [updated]))
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }, [toast])
 
   const vote = useCallback(async (msg, options) => {
     try {
@@ -1069,7 +1103,12 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
                   </p>
                 </div>
               )}
-              {visible.map((m, i) => {
+              {groupByDay(visible).map((day) => (
+                <section key={day.key} aria-label={day.label}>
+                  <div className="sticky chat-day z-[5] flex justify-center my-2 pointer-events-none">
+                    <span className="px-3 py-1 rounded-full text-[12.5px] font-semibold glass-chip">{day.label}</span>
+                  </div>
+                  {day.items.map(({ m, i }) => {
                 const prev = visible[i - 1]
                 const next = visible[i + 1]
                 const newDay = !prev || !isSameDay(prev.created_at, m.created_at)
@@ -1078,11 +1117,6 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
                 const firstUnread = unreadFrom !== null && m.id === unreadFrom
                 return (
                   <div key={m.id}>
-                    {newDay && (
-                      <div className="sticky chat-day z-[5] flex justify-center my-2 pointer-events-none">
-                        <span className="px-3 py-1 rounded-full text-[12.5px] font-semibold glass-chip">{dayLabel(m.created_at)}</span>
-                      </div>
-                    )}
                     {firstUnread && (
                       <div className="my-3 flex items-center gap-3 px-4" role="separator">
                         <span className="flex-1 h-px bg-gradient-to-r from-transparent to-accent/50" />
@@ -1103,6 +1137,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
                       meUsername={user.username}
                       onVote={vote}
                       onClosePoll={closePoll}
+                      onChecklist={checklistAction}
                       onRetry={retry}
                       onOpenRef={openRef}
                       showAuthor={!sameAuthorPrev}
@@ -1127,7 +1162,9 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
                     />
                   </div>
                 )
-              })}
+                  })}
+                </section>
+              ))}
             </div>
           )}
         </div>
@@ -1168,8 +1205,9 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           topicLabel={activeTopic ? `${activeTopic.emoji} ${activeTopic.title}` : topicsOn && topicId === 0 ? '💬 Общее' : null}
           chatId={chatId}
           onPoll={() => setPollOpen(true)}
+          onChecklist={() => setChecklistOpen(true)}
           onEditLast={editLast}
-          peerAway={chat.type === 'direct' && chat.peer?.away ? { name: chat.peer.display_name.split(' ')[0], back: timeHM(chat.peer.back_at) } : null}
+          peerAway={chat.type === 'direct' && chat.peer?.away ? { name: chat.peer.display_name.split(' ')[0], back: timeHM(chat.peer.back_at), at: chat.peer.back_at } : null}
           members={details?.members || []}
           meId={user.id}
           onError={(m) => toast(m, 'error')}
@@ -1218,9 +1256,11 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         }}
         onError={(m) => toast(m, 'error')}
       />
+      <ChecklistModal open={checklistOpen} onClose={() => setChecklistOpen(false)} onCreate={createChecklist} />
       <PollModal open={pollOpen} onClose={() => setPollOpen(false)} onCreate={createPoll} />
       <RemindModal message={reminding} onClose={() => setReminding(null)} toast={toast} />
       {taskFrom && (
+        <Suspense fallback={null}>
         <TaskForm
           open
           onClose={() => setTaskFrom(null)}
@@ -1233,10 +1273,12 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
             sourceLabel: `Из сообщения ${taskFrom.sender?.display_name || ''} в «${chat?.title || chat?.peer?.display_name || 'чате'}»`,
           }}
         />
+        </Suspense>
       )}
       <ScheduledModal open={scheduledOpen} chatId={chatId} onClose={() => setScheduledOpen(false)} onChanged={refreshScheduled} toast={toast} />
 
       {infoOpen && details && (
+        <Suspense fallback={null}>
         <ChatInfo
           chat={chat}
           details={details}
@@ -1244,6 +1286,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           onChanged={(d) => { setDetails((prev) => ({ ...prev, ...d })); refreshChats() }}
           onJump={(id) => { setInfoOpen(false); jumpToMessage(id) }}
         />
+        </Suspense>
       )}
 
       {threadOf && !infoOpen && (
@@ -1256,7 +1299,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           canPost={!!chat.can_post}
           members={membersById}
           toast={toast}
-          bubbleProps={{ onContext: openContext, onReact: react, onDecide: decide, onVote: vote, onClosePoll: closePoll, onRetry: retry, onOpenRef: openRef }}
+          bubbleProps={{ onContext: openContext, onReact: react, onDecide: decide, onVote: vote, onClosePoll: closePoll, onChecklist: checklistAction, onRetry: retry, onOpenRef: openRef }}
           onClose={() => setThreadOf(null)}
           onJump={(id) => { if (window.matchMedia('(max-width: 767px)').matches) setThreadOf(null); jumpToMessage(id) }}
           onSent={(saved) => {

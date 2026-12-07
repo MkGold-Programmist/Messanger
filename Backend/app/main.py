@@ -1,6 +1,7 @@
 """CompWork — корпоративный мессенджер. FastAPI-бэкенд."""
 from __future__ import annotations
 
+import os
 import time
 
 from fastapi import FastAPI, Request
@@ -13,13 +14,16 @@ from .config import settings
 from . import realtime  # noqa: F401  регистрирует события мгновенного пробуждения
 from .routers import admin, ai, auth, bots, calendar, calls, chats, crm, extras, files, media, messages, push, recovery, social, stories, tasks, timeman, topics, users
 
+_PROD = bool(os.getenv("VERCEL")) and not settings.debug
+
 app = FastAPI(
     title="CompWork Messenger API",
     version="2.0.0",
     description="Закрытый мессенджер для компаний: личные чаты, группы, шифрование данных в базе, журнал аудита.",
-    docs_url="/api/docs",
+    # На проде схема API не публикуется: меньше подсказок для автоматических сканеров.
+    docs_url=None if _PROD else "/api/docs",
     redoc_url=None,
-    openapi_url="/api/openapi.json",
+    openapi_url=None if _PROD else "/api/openapi.json",
     # Встроенная телеметрия FastAPI падает на старой версии OpenTelemetry из среды Vercel
     # (get_logger() с лишними аргументами → 500 на каждый запрос). Нам она не нужна.
     telemetry={"tracing": False, "metrics": False, "logs": False},
@@ -47,6 +51,12 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+    response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+    if "content-security-policy" not in response.headers and response.headers.get("content-type", "").startswith("application/json"):
+        # Ответ API — это данные, а не страница: даже открытый напрямую, он ничего не выполнит.
+        response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
     if request.url.path.startswith("/api/") and not request.url.path.startswith(("/api/files/", "/api/media/")):
         response.headers.setdefault("Cache-Control", "no-store")
     return response

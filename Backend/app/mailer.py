@@ -137,6 +137,25 @@ def changed_email(company: str, name: str, ip: str | None) -> tuple[str, str, st
     return subject, text, html
 
 
+def new_login_email(company: str, name: str, device: str, ip: str | None, link: str) -> tuple[str, str, str]:
+    where = f" · IP {ip}" if ip else ""
+    subject = f"Новый вход в аккаунт — {company}"
+    text = (
+        f"Здравствуйте, {name}!\n\nВ ваш аккаунт только что вошли: {device}{where}.\n"
+        f"Если это были вы — ничего делать не нужно.\nЕсли нет — откройте ссылку, и мы сразу завершим этот сеанс:\n{link}\n\n"
+        "После этого смените пароль и включите двухфакторную защиту."
+    )
+    html = _layout(
+        company,
+        "Новый вход в аккаунт",
+        f"Здравствуйте, {escape(name)}!<br><br>В ваш аккаунт только что вошли: <b>{escape(device + where)}</b>.<br>"
+        "Если это были вы — ничего делать не нужно.",
+        ("Это не я — завершить сеанс", link),
+        "После завершения сеанса смените пароль и включите двухфакторную защиту.",
+    )
+    return subject, text, html
+
+
 def test_email(company: str) -> tuple[str, str, str]:
     subject = f"Проверка почты — {company}"
     text = "Почта настроена: письма для восстановления пароля будут доходить."

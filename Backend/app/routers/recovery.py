@@ -23,7 +23,7 @@ from ..database import get_db
 from ..deps import audit, client_ip, get_workspace, require_admin
 from ..models import AuditLog, PasswordReset, User, UserSession, utcnow
 from ..schemas import ForgotIn, ResetIn
-from ..security import hash_password
+from ..security import password_problem, hash_password
 from ..services import iso
 
 router = APIRouter(prefix="/api", tags=["recovery"])
@@ -112,8 +112,9 @@ def reset_password(data: ResetIn, request: Request, background: BackgroundTasks,
     row, user = _valid_reset(db, data.token)
     if data.password.strip() != data.password or len(set(data.password)) < 4:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Пароль слишком простой")
-    if data.password.lower() in (user.username.lower(), user.email.lower()):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Пароль не должен совпадать с логином или почтой")
+    weak = password_problem(data.password, user.username, user.email, user.display_name)
+    if weak:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, weak)
     now = utcnow()
     user.password_hash = hash_password(data.password)
     user.token_version += 1  # все выданные access-токены перестают работать сразу

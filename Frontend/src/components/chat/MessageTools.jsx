@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api } from '../../lib/api'
 import { dayLabel, timeHM } from '../../lib/format'
 import { AI_LANGS } from '../../lib/extras'
 import { Button, Modal, Spinner } from '../ui/kit'
 import Icon from '../ui/Icon'
-import TaskForm from '../work/TaskForm'
+
+const TaskForm = lazy(() => import('../work/TaskForm'))
 
 // ---------- История правок ----------
 export const HistoryModal = ({ messageId, onClose }) => {
@@ -282,6 +283,7 @@ export const AiModal = ({ open, chat, onClose, onInsert, toast }) => {
         </p>
       </Modal>
       {taskDraft && (
+        <Suspense fallback={null}>
         <TaskForm
           open
           onClose={() => setTaskDraft(null)}
@@ -295,6 +297,7 @@ export const AiModal = ({ open, chat, onClose, onInsert, toast }) => {
             sourceLabel: `ИИ-помощник · «${chat?.title || 'чат'}»`,
           }}
         />
+        </Suspense>
       )}
     </>
   )
