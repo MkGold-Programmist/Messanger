@@ -5,6 +5,7 @@ import { useApp } from '../../context/AppContext'
 import { useChats } from '../../context/ChatsContext'
 import { Avatar } from '../ui/kit'
 import Icon from '../ui/Icon'
+import { loadFuzzy, mergeById, plainSearch, queryVariants } from '../../lib/search'
 
 const TASK_HINT = { new: 'новая', in_progress: 'в работе', review: 'на проверке', done: 'завершена', deferred: 'отложена' }
 
@@ -15,6 +16,7 @@ const CommandPalette = ({ onAction }) => {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
+  const [fz, setFz] = useState(null) // нечёткий поиск — догружается при первом открытии
   const [people, setPeople] = useState([])
   const [work, setWork] = useState(null)
   const [index, setIndex] = useState(0)
@@ -38,6 +40,10 @@ const CommandPalette = ({ onAction }) => {
   }, [])
 
   useEffect(() => {
+    if (open && !fz) loadFuzzy().then((f) => setFz(() => f)).catch(() => {})
+  }, [open, fz])
+
+  useEffect(() => {
     if (open) {
       setQ('')
       setIndex(0)
@@ -54,8 +60,15 @@ const CommandPalette = ({ onAction }) => {
     }
     let alive = true
     const t = setTimeout(() => {
-      api.get('/api/users', { q: term, limit: 5 }).then((l) => alive && setPeople(l)).catch(() => {})
-      api.get('/api/search/work', { q: term }).then((r) => alive && setWork(r)).catch(() => {})
+      const qs = queryVariants(term)
+      Promise.all(qs.map((v) => api.get('/api/users', { q: v, limit: 5 }).catch(() => []))).then((ls) => alive && setPeople(mergeById(...ls)))
+      Promise.all(qs.map((v) => api.get('/api/search/work', { q: v }).catch(() => null))).then((rs) => {
+        if (!alive) return
+        const ok = rs.filter(Boolean)
+        if (!ok.length) return
+        const keys = Object.keys(ok[0])
+        setWork(Object.fromEntries(keys.map((k) => [k, mergeById(...ok.map((r) => r[k]))])))
+      })
     }, 180)
     return () => {
       alive = false
@@ -65,9 +78,8 @@ const CommandPalette = ({ onAction }) => {
 
   const items = useMemo(() => {
     const term = q.trim().toLowerCase()
-    const match = (s) => !term || (s || '').toLowerCase().includes(term)
     const dark = document.documentElement.classList.contains('dark')
-    const actions = [
+    const allActions = [
       { id: 'a-group', icon: 'users', label: 'Новая группа', run: () => onAction('group') },
       { id: 'a-channel', icon: 'megaphone', label: 'Новый канал', run: () => onAction('channel') },
       { id: 'a-secret', icon: 'lock', label: 'Новый секретный чат', run: () => onAction('secret') },
@@ -79,10 +91,11 @@ const CommandPalette = ({ onAction }) => {
       { id: 'a-settings', icon: 'settings', label: 'Настройки', run: () => navigate('/settings') },
       { id: 'a-theme', icon: dark ? 'sun' : 'moon', label: dark ? 'Светлая тема' : 'Тёмная тема', run: () => updateProfile({ theme: dark ? 'light' : 'dark' }) },
       isAdmin && { id: 'a-admin', icon: 'shield', label: 'Центр безопасности', run: () => navigate('/admin') },
-    ].filter(Boolean).filter((a) => match(a.label))
-    const chatItems = chats
-      .filter((c) => match(c.title))
-      .slice(0, term ? 8 : 5)
+    ].filter(Boolean)
+    // Опечатки и «не та раскладка» прощаются: «yfcnhjqrb» найдёт «Настройки».
+    const find = (list, keys, get) => (fz ? fz(list, keys) : plainSearch(list, get))
+    const actions = term ? find(allActions, ['label'], (a) => a.label)(term, 6) : allActions
+    const chatItems = (term ? find(chats, ['title', 'peer.username'], (c) => c.title)(term, 8) : chats.slice(0, 5))
       .map((c) => ({
         id: `c-${c.id}`,
         avatar: c,
@@ -120,7 +133,7 @@ const CommandPalette = ({ onAction }) => {
     groups.push(...workGroups)
     if (actions.length) groups.push(['Действия', actions])
     return groups
-  }, [q, chats, people, work, isAdmin, navigate, onAction, updateProfile, user?.id])
+  }, [q, fz, chats, people, work, isAdmin, navigate, onAction, updateProfile, user?.id])
 
   const flat = items.flatMap(([, list]) => list)
 

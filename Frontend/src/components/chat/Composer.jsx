@@ -775,7 +775,7 @@ const Composer = ({
             </div>
           </>
         )}
-        <div className="glass-strong rounded-[24px] border border-glass overflow-hidden">
+        <div className="composer-box glass-strong rounded-[24px] border border-glass overflow-hidden">
           {banner && (
             <div className="flex items-center gap-3 px-3 pt-2.5">
               <Icon name={editing ? 'edit' : 'reply'} className="w-5 h-5 text-accent-ink shrink-0" />

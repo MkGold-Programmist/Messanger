@@ -8,3 +8,4 @@ bcrypt>=4.1
 cryptography>=42
 python-multipart>=0.0.9
 anthropic>=2.17,<3
+orjson>=3.10

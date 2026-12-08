@@ -801,19 +801,29 @@ body {
 }
 
 /* ---------- Меню сообщения в стиле Telegram: «поднятое» сообщение ---------- */
+/* Скорость на телефоне: одно лёгкое размытие фона (без saturate), панели поверх —
+   плотная заливка без второго backdrop-filter, тень пузыря — box-shadow вместо
+   filter: drop-shadow (тот перерисовывается на каждом кадре анимации). */
 .ctx-dim {
-  background: rgba(10, 10, 14, 0.22);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  backdrop-filter: blur(14px) saturate(1.2);
-  animation: ctx-fade 0.22s ease-out both;
+  background: rgba(10, 10, 14, 0.28);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  animation: ctx-fade 0.18s ease-out both;
+  contain: strict;
 }
-.dark .ctx-dim { background: rgba(0, 0, 0, 0.5); }
+.dark .ctx-dim { background: rgba(0, 0, 0, 0.55); }
+@media (pointer: coarse) and (max-width: 640px) {
+  /* Слабые телефоны: размытие ещё легче, затемнение сильнее — выглядит так же. */
+  .ctx-dim { -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); background: rgba(10, 10, 14, 0.36); }
+  .dark .ctx-dim { background: rgba(0, 0, 0, 0.62); }
+}
+.ctx-panel { background: var(--glass-strong); box-shadow: var(--glass-hi), var(--shadow); }
 .ctx-bubble {
-  transition: transform 0.34s cubic-bezier(0.2, 0.9, 0.25, 1.12);
-  filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.22));
+  transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.25, 1.12);
   will-change: transform;
 }
 .ctx-bubble > * { transform: none !important; }
+.ctx-bubble .bubble { box-shadow: 0 14px 30px -8px rgba(0, 0, 0, 0.3); }
 .ctx-pill { animation: ctx-pop 0.36s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
 .ctx-list { animation: ctx-pop 0.3s cubic-bezier(0.25, 1.25, 0.5, 1) 0.03s both; }
 .ctx-item { animation: ctx-item 0.28s ease-out both; }
@@ -857,3 +867,175 @@ body {
 .check-pop { animation: check-pop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1); }
 @keyframes check-pop { from { transform: scale(0.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .check-pop { animation: none; } }
+
+/* Список чатов: строки за пределами экрана браузер не отрисовывает вовсе
+   (как виртуальный список, но без библиотеки и без скачков прокрутки). */
+.chat-row { content-visibility: auto; contain-intrinsic-size: auto 68px; }
+
+/* ===============================================================
+   «Ember Red» — дизайн-слой поверх «Красной печати».
+   Глубина без нагрузки: только статичные градиенты и тени (рисуются один
+   раз и не пересчитываются при прокрутке), никаких анимированных blur.
+   Светлая — тёплый «фарфор» с алой дымкой. Тёмная — графит с тлеющим
+   красным светом по краям и «угольками» своих сообщений.
+   =============================================================== */
+:root {
+  --bg: #f3f1f0;
+  --raised: #f7f5f4;
+  --hover: #f1eeed;
+  --line: #ebe6e4;
+  --muted: #6c6870;
+  --wall-a: #fffdfc;
+  --wall-b: #f2eceb;
+  --out-a: #f6434f;
+  --out-b: #c9141f;
+  --out-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -12px 22px -16px rgba(90, 0, 8, 0.45), 0 1px 1.5px rgba(140, 10, 20, 0.18), 0 10px 22px -14px rgba(215, 31, 43, 0.75);
+  --in-shadow: 0 1px 1px rgba(60, 20, 25, 0.05), 0 6px 18px -12px rgba(60, 20, 25, 0.22), 0 0 0 1px rgba(60, 20, 25, 0.045);
+  --glow: rgba(215, 31, 43, 0.34);
+  --shadow: 0 1px 1px rgba(40, 10, 14, 0.04), 0 16px 40px -16px rgba(40, 10, 14, 0.22);
+  /* Зерно: статичная SVG-текстура 160×160, придаёт «материальность» фону. */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --grain-op: 0.035;
+}
+.dark {
+  --bg: #070708;
+  --panel: #0c0c0e;
+  --raised: #141417;
+  --hover: #1a1a1e;
+  --line: #222227;
+  --muted: #908f98;
+  --faint: #5b5a62;
+  --accent-ink: #ff6b74;
+  --accent-soft: #2b0a0e;
+  --wall-a: #1d0609;
+  --wall-b: #060607;
+  --out-a: #ff4553;
+  --out-b: #a30e1a;
+  --out-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -14px 24px -16px rgba(40, 0, 4, 0.55), 0 0 0 1px rgba(255, 80, 95, 0.12), 0 14px 30px -16px rgba(255, 40, 60, 0.7);
+  --in-bg: linear-gradient(180deg, #232328, #1a1a1e);
+  --in-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 0 0 1px rgba(255, 255, 255, 0.05), 0 10px 22px -16px rgba(0, 0, 0, 0.9);
+  --glass: rgba(12, 12, 14, 0.72);
+  --glass-strong: rgba(18, 18, 21, 0.92);
+  --glow: rgba(255, 45, 62, 0.5);
+  --grain-op: 0.05;
+}
+
+/* Входящие в тёмной — графит с едва заметным перепадом света сверху вниз. */
+.bubble-in { background: var(--in-bg); }
+
+/* Фон чата: свет по углам + зерно. Слои статичны и лежат под лентой. */
+.backdrop-base {
+  background:
+    radial-gradient(60% 45% at 0% 0%, rgba(215, 31, 43, 0.085), transparent 65%),
+    radial-gradient(55% 45% at 100% 100%, rgba(255, 120, 80, 0.07), transparent 62%),
+    radial-gradient(120% 90% at 20% 0%, var(--wall-a), var(--wall-b));
+}
+.dark .backdrop-base {
+  background:
+    radial-gradient(65% 50% at 0% 0%, rgba(255, 40, 58, 0.2), transparent 64%),
+    radial-gradient(55% 45% at 100% 100%, rgba(170, 20, 50, 0.16), transparent 62%),
+    radial-gradient(40% 30% at 85% 10%, rgba(255, 120, 60, 0.05), transparent 70%),
+    #060607;
+}
+.backdrop-base::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--grain);
+  opacity: var(--grain-op);
+  pointer-events: none;
+}
+
+/* Навигация: светлая — объёмный красный градиент, тёмная — уголь с алым краем. */
+.bg-rail {
+  background:
+    radial-gradient(120% 40% at 50% 0%, rgba(255, 255, 255, 0.16), transparent 70%),
+    linear-gradient(180deg, #e52b36 0%, #cc1622 55%, #a90f1a 100%);
+}
+.dark .bg-rail {
+  background:
+    radial-gradient(140% 30% at 50% 0%, rgba(255, 40, 58, 0.18), transparent 70%),
+    linear-gradient(180deg, #0d0607, #070708 40%);
+  box-shadow: inset -1px 0 0 rgba(255, 60, 75, 0.14);
+}
+
+/* Список чатов: мягкое зарево и зерно сверху. */
+.list-ambient {
+  background-image: radial-gradient(90% 30% at 0% 0%, rgba(215, 31, 43, 0.05), transparent 70%);
+}
+.dark .list-ambient {
+  background-image: radial-gradient(90% 35% at 0% 0%, rgba(255, 40, 58, 0.1), transparent 70%);
+}
+
+/* Выбранный чат и главные кнопки — «уголёк» с бликом. */
+.select-grad {
+  background:
+    radial-gradient(120% 100% at 0% 0%, rgba(255, 255, 255, 0.18), transparent 55%),
+    linear-gradient(150deg, var(--out-a), var(--out-b));
+}
+.glow-accent { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 10px 26px -10px var(--glow); }
+
+/* Стеклянные шапка и поле ввода — тонкий световой кант по верхнему краю. */
+.glass, .glass-strong { box-shadow: var(--glass-hi), 0 0 0 1px var(--glass-line); }
+.dark .glass, .dark .glass-strong { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 0 1px rgba(255, 255, 255, 0.05), 0 18px 40px -24px rgba(0, 0, 0, 0.9); }
+
+/* Счётчики непрочитанного — тем же градиентом. */
+.bg-accent.animate-badge:not([class*="!bg-"]) { background-image: linear-gradient(150deg, var(--out-a), var(--out-b)); }
+
+/* Тонкие полосы прокрутки в цвет темы (на ПК). */
+@media (hover: hover) {
+  * { scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--fg) 16%, transparent) transparent; }
+}
+
+/* Выделение текста — в фирменный цвет. */
+::selection { background: color-mix(in oklab, var(--accent) 28%, transparent); }
+
+/* Аватары-«самоцветы»: цвет человека — градиентом с бликом, вместо плоской заливки. */
+.avatar-gem {
+  background:
+    radial-gradient(70% 60% at 30% 22%, rgba(255, 255, 255, 0.32), transparent 60%),
+    linear-gradient(150deg, color-mix(in oklab, var(--av) 78%, #fff), var(--av) 48%, color-mix(in oklab, var(--av) 76%, #000));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), inset 0 -3px 8px -4px rgba(0, 0, 0, 0.3);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.18);
+}
+.avatar-gem-ring { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+
+/* Поле ввода в фокусе — мягкое алое свечение (тень, а не фильтр). */
+.composer-box { transition: box-shadow 0.25s ease, border-color 0.25s ease; }
+.composer-box:focus-within {
+  border-color: color-mix(in oklab, var(--accent) 38%, transparent);
+  box-shadow: var(--glass-hi), 0 0 0 4px color-mix(in oklab, var(--accent) 12%, transparent), 0 14px 34px -18px var(--glow);
+}
+
+/* Активный раздел в навигации — светится изнутри. */
+.rail-active { background: linear-gradient(160deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.08)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 6px 16px -8px rgba(60, 0, 6, 0.6); }
+.dark .rail-active { background: linear-gradient(160deg, rgba(255, 60, 75, 0.3), rgba(255, 40, 58, 0.08)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 22px -6px rgba(255, 40, 58, 0.55); }
+
+/* Выбранный чат в списке — с «огоньком» слева. */
+.chat-row.select-grad::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 12px 1px var(--glow);
+}
+
+/* Главная кнопка «Написать» и кнопка отправки — блик проходит при наведении (только transform). */
+@media (hover: hover) {
+  .sheen { position: relative; overflow: hidden; }
+  .sheen::after {
+    content: "";
+    position: absolute;
+    inset: -40% auto -40% -60%;
+    width: 40%;
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+    transform: translateX(-120%) skewX(-12deg);
+    transition: transform 0.6s ease;
+    pointer-events: none;
+  }
+  .sheen:hover::after { transform: translateX(420%) skewX(-12deg); }
+}

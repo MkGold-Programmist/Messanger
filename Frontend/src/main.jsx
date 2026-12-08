@@ -23,3 +23,7 @@ setTimeout(() => {
 
 // После старта в свободное время подгружаем код остальных разделов — переходы без задержки.
 prefetchAllRoutes()
+
+// Замеры скорости (web-vitals) — грузятся в свободное время и не мешают первому экрану.
+const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1500))
+idle(() => import('./lib/vitals').then((m) => m.startVitals()).catch(() => {}))

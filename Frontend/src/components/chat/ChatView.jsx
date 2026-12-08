@@ -22,6 +22,9 @@ import { parseLocation, shortPreview } from '../../lib/rich'
 import { AiModal, HistoryModal, LangPicker, QuoteModal } from './MessageTools'
 import { enqueue, flushOutbox, hasQueued, newClientId, useOutbox } from '../../lib/outbox'
 import { TopicBar, TopicModal } from './Topics'
+import { useStable } from '../../lib/useStable'
+import { measureFrom } from '../../lib/perfmark'
+import { canSpeak, speak } from '../../lib/speech'
 
 // Окна, которые открываются по нажатию, грузятся отдельно — чат открывается быстрее.
 const ChatInfo = lazy(() => import('./ChatInfo'))
@@ -167,6 +170,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   useEffect(() => {
     let alive = true
     const cached = !jumpTo && getCachedChat(chatId)
+    const openedAt = performance.now() // замер CHAT: до первого кадра с сообщениями
     setReplyTo(null)
     setEditing(null)
     setInfoOpen(false)
@@ -185,6 +189,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       setUnreadFrom(cached.prefetched ? cached.messages.find((m) => m.id > myRead && m.sender && m.sender.id !== user.id)?.id ?? null : null)
       syncRef.current = cached.since
       setLoading(false)
+      measureFrom('CHAT', openedAt)
       markRead(cached.messages)
       api.get(`/api/chats/${chatId}`).then((info) => alive && setDetails(info)).catch(() => {})
       return () => {
@@ -220,6 +225,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           onJumpDone?.()
         }
         markRead(page.messages)
+        measureFrom('CHAT', openedAt)
       })
       .catch((e) => {
         if (!alive) return
@@ -443,7 +449,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     markRead(messages)
   }
 
-  const jumpToMessage = async (id) => {
+  const jumpToMessage = useStable(async (id) => {
     if (messages.some((m) => m.id === id)) {
       stickRef.current = false
       setHighlight(id)
@@ -454,7 +460,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     setMessages(page.messages)
     setHasMore(page.has_more)
     setHighlight(id)
-  }
+  })
 
   // Переход к сообщению из поиска, когда чат уже открыт.
   useEffect(() => {
@@ -687,13 +693,13 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     }
   }, [toast, refreshPending])
 
-  const openRef = (ref) => navigate(`/c/${ref.chat_id}?m=${ref.message_id}`)
+  const openRef = useStable((ref) => navigate(`/c/${ref.chat_id}?m=${ref.message_id}`))
 
-  const retry = (msg) => {
+  const retry = useStable((msg) => {
     if (!msg.retryPayload) return
     setMessages((list) => list.filter((m) => m.id !== msg.id))
     send(msg.retryPayload)
-  }
+  })
 
   // ↑ в пустом поле — редактировать своё последнее сообщение (как в Telegram).
   const editLast = () => {
@@ -933,6 +939,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     if (chat?.type === 'group') list.push({ label: msg.reply_count ? 'Открыть обсуждение' : 'Обсудить в ветке', icon: 'chat', run: () => openThread(msg) })
     if (plainText && (!secure || mine) && canRead)
       list.push({ label: 'Копировать текст', icon: 'copy', run: () => navigator.clipboard?.writeText(plainText).then(() => toast('Текст скопирован')) })
+      if (canSpeak()) list.push({ label: 'Прочитать вслух', icon: 'speaker', run: () => speak(plainText) })
     const loc = msg.kind === 'location' ? parseLocation(msg.text) : null
     if (loc) list.push({ label: 'Копировать координаты', icon: 'copy', run: () => navigator.clipboard?.writeText(`${loc.lat}, ${loc.lon}`).then(() => toast('Координаты скопированы')) })
     if (!isSecret) list.push({ label: 'Ссылка на сообщение', icon: 'link', run: () => copyLink(msg) })

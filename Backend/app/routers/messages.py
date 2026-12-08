@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from .. import dlp, gifs, linkpreview, notify, realtime
 from ..database import SessionLocal, get_db
+from ..fastjson import fast_json
 from ..deps import audit, get_current_user, get_membership, get_workspace
 import asyncio
 import json
@@ -93,11 +94,11 @@ def list_messages(
         q = q.where(Message.id < before_id)
     rows = list(db.execute(q.order_by(Message.id.desc()).limit(limit)).scalars())
     rows.reverse()
-    return {
+    return fast_json({
         "messages": serialize_messages(db, rows, user, _members(db, chat_id)),
         "has_more": len(rows) == limit,
         "server_time": iso(utcnow()),
-    }
+    })
 
 
 @router.get("/chats/{chat_id}/updates")
@@ -729,7 +730,7 @@ async def sync(
             realtime.unregister(waiter)
         if await request.is_disconnected():
             return Response(status_code=204)
-    return await asyncio.to_thread(_sync_payload, user_id, chat_id, since)
+    return fast_json(await asyncio.to_thread(_sync_payload, user_id, chat_id, since))
 
 
 @router.get("/requests/outgoing")

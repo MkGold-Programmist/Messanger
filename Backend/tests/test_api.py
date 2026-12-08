@@ -1648,3 +1648,23 @@ def test_api_security_headers():
     r = client.get("/api/health")
     assert r.headers["x-frame-options"] == "DENY" and "max-age" in r.headers["strict-transport-security"]
     assert r.headers["content-security-policy"].startswith("default-src 'none'")
+
+
+def test_vitals_collect_and_admin_summary():
+    """Замеры скорости принимаются от любого сотрудника, сводка — только админу."""
+    from app.models_extra import PerfSample  # noqa: F401  (таблица создана)
+
+    anna = auth("bob")
+    samples = [{"metric": "INP", "value": v, "device": "phone", "route": "/c", "target": "div.bubble"} for v in (80, 120, 450, 600)]
+    samples += [{"metric": "MENU", "value": 90, "device": "phone", "route": "/c"}, {"metric": "BOGUS", "value": 1, "device": "phone"}]
+    r = client.post("/api/metrics/vitals", json={"samples": samples}, headers=anna)
+    assert r.status_code == 204
+    # мусор отбрасывается, слишком большая пачка — нет
+    assert client.post("/api/metrics/vitals", json={"samples": samples * 6}, headers=anna).status_code == 422
+    assert client.get("/api/admin/vitals", headers=anna).status_code == 403
+    owner = auth("alice")
+    s = client.get("/api/admin/vitals", headers=owner).json()
+    inp = next(m for m in s["metrics"] if m["metric"] == "INP" and m["device"] == "phone")
+    assert inp["count"] >= 4 and inp["rating"] in ("needs", "poor")
+    assert s["slow_targets"][0]["target"] == "div.bubble"
+    assert not any(m["metric"] == "BOGUS" for m in s["metrics"])

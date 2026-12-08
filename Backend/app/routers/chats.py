@@ -7,6 +7,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
+from ..fastjson import fast_json
 from ..deps import audit, get_current_user, get_membership
 from ..models import ONE_TO_ONE, Chat, ChatMember, Message, User, utcnow
 from ..schemas import ChatPrefs, ChatUpdate, DirectChatIn, GroupChatIn, DraftIn, MemberRoleIn, MembersIn, PinIn, ReadAllIn, ReadIn, SecretAcceptIn, SecretChatIn
@@ -48,7 +49,7 @@ def _slow_label(seconds: int) -> str:
 def list_chats(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     purge_expired(db)
     release_scheduled(db)
-    return summarize_chats(db, user)
+    return fast_json(summarize_chats(db, user))
 
 
 @router.post("/read-all")
