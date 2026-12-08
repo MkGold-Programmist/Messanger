@@ -10,13 +10,13 @@ export const Avatar = ({ src, name, id, size = 44, online = false, saved = false
   return (
     <div className={`relative shrink-0 ${className}`} style={{ width: size, height: size }}>
       {saved ? (
-        <div className="rounded-full bg-accent text-accent-fg grid place-items-center" style={style}>
+        <div className="rounded-full select-grad text-accent-fg grid place-items-center avatar-gem-ring" style={style}>
           <Icon name="bookmark" className="w-[45%] h-[45%]" />
         </div>
       ) : src ? (
         <img src={absoluteUrl(src)} alt="" className="rounded-full object-cover" style={style} draggable={false} loading="lazy" decoding="async" />
       ) : (
-        <div className="rounded-full text-white font-bold grid place-items-center select-none" style={{ ...style, background: avatarColor(id || name) }}>
+        <div className="avatar-gem rounded-full text-white font-bold grid place-items-center select-none" style={{ ...style, '--av': avatarColor(id || name) }}>
           {group && !name ? <Icon name="users" className="w-1/2 h-1/2" /> : initials(name)}
         </div>
       )}

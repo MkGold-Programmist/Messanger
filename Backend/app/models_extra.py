@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .database import Base
@@ -275,3 +275,21 @@ class CallSignal(Base):
     kind: Mapped[str] = mapped_column(String(12))  # offer | answer | ice | renegotiate
     payload: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+
+
+# ---------- Скорость приложения (web-vitals) ----------
+
+
+class PerfSample(Base):
+    """Замер скорости интерфейса у сотрудника: без привязки к человеку — только устройство и экран."""
+
+    __tablename__ = "perf_samples"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    metric: Mapped[str] = mapped_column(String(8), index=True)  # LCP | INP | CLS | FCP | TTFB | MENU | CHAT
+    value: Mapped[float] = mapped_column(Float)
+    device: Mapped[str] = mapped_column(String(8))  # phone | tablet | desktop
+    route: Mapped[str] = mapped_column(String(32), default="")
+    target: Mapped[str | None] = mapped_column(String(120), nullable=True)  # элемент медленного нажатия (INP)
+    conn: Mapped[str | None] = mapped_column(String(8), nullable=True)  # 4g, 3g…
+    created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow, index=True)

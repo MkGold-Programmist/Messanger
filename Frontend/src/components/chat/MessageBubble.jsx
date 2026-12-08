@@ -290,7 +290,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
   const openMenu = (e) => {
     e.preventDefault()
     if (Date.now() - touchedAt.current < 1200) return // это касание — меню откроет таймер
-    onContext(msg, { x: e.clientX, y: e.clientY })
+    onContext(msg, { x: e.clientX, y: e.clientY, t0: e.timeStamp })
   }
 
   const onTouchStart = (e) => {
@@ -303,7 +303,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
       touchStart.current = null
       fired.current = true
       navigator.vibrate?.(12) // лёгкий отклик, как в нативных мессенджерах
-      onContext(msg, { x: t.clientX, y: t.clientY, touch: true, el: bubbleEl(e.target) })
+      onContext(msg, { x: t.clientX, y: t.clientY, touch: true, el: bubbleEl(e.target), t0: performance.now() })
     }, 420)
   }
   const onTouchMove = (e) => {
@@ -325,8 +325,8 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
     setSwipe(0)
     touchStart.current = null
   }
-  // Одно нажатие по сообщению открывает меню (как в Telegram). Небольшая пауза —
-  // чтобы двойное нажатие успело стать быстрой реакцией, а не меню.
+  // Одно нажатие по сообщению сразу открывает меню (как в Telegram). Второе быстрое
+  // нажатие ловит уже само меню и превращает его в быструю реакцию.
   const onTap = (e) => {
     if (sealed) return reveal()
     if (e.defaultPrevented || e.detail > 1 || fired.current) return
@@ -334,9 +334,8 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
     const sel = window.getSelection?.()
     if (sel && !sel.isCollapsed && e.currentTarget.contains(sel.anchorNode)) return // выделяют текст
     const el = e.currentTarget
-    const point = { x: e.clientX, y: e.clientY, touch: true, el }
     clearTimeout(tapTimer.current)
-    tapTimer.current = setTimeout(() => el.isConnected && onContext(msg, point), 230)
+    onContext(msg, { x: e.clientX, y: e.clientY, touch: true, el, tap: true, t0: e.timeStamp })
   }
 
   const onTouchCancel = () => {

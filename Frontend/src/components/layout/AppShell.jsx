@@ -85,7 +85,7 @@ const Rail = () => {
             {/* Подсветка активного раздела «переезжает» к новому значку через View Transitions — без JS-анимаций. */}
             {active && <span className="absolute left-0 top-1 h-8 w-[3px] rounded-r-full bg-rail-mark [view-transition-name:rail-mark]" />}
             <span className="relative w-11 h-8 grid place-items-center">
-              {active && <span className="absolute inset-0 rounded-xl bg-rail-hover ring-1 ring-white/15 [view-transition-name:rail-pill]" />}
+              {active && <span className="rail-active absolute inset-0 rounded-xl bg-rail-hover ring-1 ring-white/15 [view-transition-name:rail-pill]" />}
               {!active && <span className="absolute inset-0 rounded-xl group-hover:bg-rail-hover transition-colors" />}
               <Icon name={n.icon} className="relative w-[21px] h-[21px] transition-transform duration-200 group-hover:scale-110 group-active:scale-95" />
             </span>

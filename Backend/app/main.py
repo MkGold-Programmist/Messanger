@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 
 from .config import settings
 from . import realtime  # noqa: F401  регистрирует события мгновенного пробуждения
-from .routers import admin, ai, auth, bots, calendar, calls, chats, crm, extras, files, media, messages, push, recovery, social, stories, tasks, timeman, topics, users
+from .routers import admin, ai, auth, bots, calendar, calls, chats, crm, extras, files, media, messages, push, recovery, social, stories, tasks, timeman, topics, users, vitals
 
 _PROD = bool(os.getenv("VERCEL")) and not settings.debug
 
@@ -100,5 +100,5 @@ def health():
     }
 
 
-for module in (auth, users, chats, messages, files, media, push, admin, tasks, crm, calendar, timeman, extras, social, stories, bots, calls, ai, topics, recovery):
+for module in (auth, users, chats, messages, files, media, push, admin, tasks, crm, calendar, timeman, extras, social, stories, bots, calls, ai, topics, recovery, vitals):
     app.include_router(module.router)

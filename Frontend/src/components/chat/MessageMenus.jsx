@@ -1,11 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api } from '../../lib/api'
 import { timeHM, dayLabel } from '../../lib/format'
 import { useChats } from '../../context/ChatsContext'
 import { useApp } from '../../context/AppContext'
 import { Avatar, Empty, Modal, Spinner } from '../ui/kit'
 import Icon from '../ui/Icon'
+import { getQuickReaction } from '../../lib/rich'
+import { measureFrom } from '../../lib/perfmark'
 
+const EmojiPanel = lazy(() => import('./EmojiPanel'))
 const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '🔥', '✅']
 
 // Копия пузыря для «фокуса»: без id, анимаций появления и интерактивности.
@@ -42,6 +45,17 @@ export const ContextMenu = ({ state, actions, onReact, onClose }) => {
   const [pos, setPos] = useState({ left: state.x, top: state.y })
   const [lay, setLay] = useState(null)
   const [settled, setSettled] = useState(false)
+  const [allEmoji, setAllEmoji] = useState(false) // «+» — реакция любым эмодзи
+  const [listSize, setListSize] = useState(0)
+
+  // Список действий сменился панелью эмодзи (или она догрузилась) — пересчитать раскладку.
+  useEffect(() => {
+    const el = listRef.current
+    if (!focus || !el || typeof ResizeObserver !== 'function') return undefined
+    const ro = new ResizeObserver(() => setListSize(el.offsetHeight))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [focus, allEmoji])
 
   useLayoutEffect(() => {
     if (focus) return
@@ -95,7 +109,12 @@ export const ContextMenu = ({ state, actions, onReact, onClose }) => {
       cancelAnimationFrame(raf)
       hideNode(src, false)
     }
-  }, [focus, rect, state.el])
+  }, [focus, rect, state.el, listSize])
+
+  // Замер: сколько прошло от нажатия до показа меню (MENU в «Скорости приложения»).
+  useEffect(() => {
+    measureFrom('MENU', state.t0)
+  }, [state.t0])
 
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose()
@@ -111,22 +130,44 @@ export const ContextMenu = ({ state, actions, onReact, onClose }) => {
   // Первые мгновения после открытия фон не реагирует: это ещё «хвост» нажатия.
   const [openedAt] = useState(() => Date.now())
   const fresh = () => Date.now() - openedAt < (state.el ? 350 : 600)
+  // Меню открыто одним нажатием, и сразу пришло второе — это двойное нажатие: быстрая реакция.
+  const doubleTap = () => {
+    if (!state.tap || !onReact || Date.now() - openedAt > 320) return false
+    onReact(getQuickReaction())
+    onClose()
+    return true
+  }
   const closeIfIntended = (e) => {
     e.preventDefault()
+    if (doubleTap()) return
     if (!fresh()) onClose()
+  }
+  const touchOverlay = (e) => {
+    if (!fresh()) return
+    e.preventDefault() // хвост нажатия не должен стать «кликом» по фону
+    doubleTap()
   }
 
   const pill = onReact && (
-    <div ref={pillRef} role="group" aria-label="Реакции" style={focus && lay ? { position: 'absolute', top: lay.pillTop, left: lay.pillLeft, transformOrigin: `${lay.origin} bottom` } : undefined} className={`flex justify-between gap-0.5 p-1.5 rounded-full glass-strong border border-glass ${focus ? 'ctx-pill w-max' : 'mb-1.5'}`} onClick={(e) => e.stopPropagation()}>
+    <div ref={pillRef} role="group" aria-label="Реакции" style={focus && lay ? { position: 'absolute', top: lay.pillTop, left: lay.pillLeft, transformOrigin: `${lay.origin} bottom` } : undefined} className={`flex justify-between gap-0.5 p-1.5 rounded-full border border-glass ${focus ? 'ctx-pill ctx-panel w-max' : 'glass-strong mb-1.5'}`} onClick={(e) => e.stopPropagation()}>
       {QUICK_REACTIONS.map((e, i) => (
         <button key={e} type="button" aria-label={`Реакция ${e}`} onClick={() => { onReact(e); onClose() }} style={{ animationDelay: `${40 + i * 28}ms` }} className="w-9 h-9 rounded-full text-xl hover:bg-hover hover:scale-125 active:scale-90 transition pop-stagger cursor-pointer">
           {e}
         </button>
       ))}
+      <button type="button" aria-label="Все реакции" aria-expanded={allEmoji} onClick={() => setAllEmoji((v) => !v)} style={{ animationDelay: `${40 + QUICK_REACTIONS.length * 28}ms` }} className={`w-9 h-9 rounded-full grid place-items-center text-muted hover:bg-hover active:scale-90 transition pop-stagger cursor-pointer ${allEmoji ? 'bg-hover rotate-45' : ''}`}>
+        <Icon name="plus" className="w-5 h-5" />
+      </button>
     </div>
   )
-  const list = (
-    <div ref={listRef} role="menu" aria-label="Действия с сообщением" style={focus && lay ? { position: 'absolute', top: lay.listTop, left: lay.listLeft, transformOrigin: `${lay.origin} top` } : undefined} className={`py-1.5 rounded-2xl glass-strong border border-glass max-h-[min(50dvh,460px)] overflow-y-auto overscroll-contain ${focus ? 'ctx-list w-60' : ''}`} onClick={(e) => e.stopPropagation()}>
+  const list = allEmoji ? (
+    <div ref={listRef} style={focus && lay ? { position: 'absolute', top: lay.listTop, left: lay.listLeft, transformOrigin: `${lay.origin} top` } : undefined} className={`rounded-2xl border border-glass pb-1 ${focus ? 'ctx-list ctx-panel w-[min(92vw,340px)]' : 'glass-strong'}`} onClick={(e) => e.stopPropagation()}>
+      <Suspense fallback={<div className="h-72" />}>
+        <EmojiPanel onPick={(e) => { onReact(e); onClose() }} />
+      </Suspense>
+    </div>
+  ) : (
+    <div ref={listRef} role="menu" aria-label="Действия с сообщением" style={focus && lay ? { position: 'absolute', top: lay.listTop, left: lay.listLeft, transformOrigin: `${lay.origin} top` } : undefined} className={`py-1.5 rounded-2xl border border-glass max-h-[min(50dvh,460px)] overflow-y-auto overscroll-contain ${focus ? 'ctx-list ctx-panel w-60' : 'glass-strong'}`} onClick={(e) => e.stopPropagation()}>
       {actions.map((a, i) => (
         <button
           key={a.label}
@@ -146,7 +187,7 @@ export const ContextMenu = ({ state, actions, onReact, onClose }) => {
   if (focus) {
     const dy = lay ? lay.bubbleTop - rect.top : 0
     return (
-      <div className={`ctx-focus fixed inset-0 z-[85] ${lay ? '' : 'invisible'}`} onClick={closeIfIntended} onContextMenu={closeIfIntended} onTouchEnd={(e) => fresh() && e.preventDefault()}>
+      <div className={`ctx-focus fixed inset-0 z-[85] ${lay ? '' : 'invisible'}`} onClick={closeIfIntended} onContextMenu={closeIfIntended} onTouchEnd={touchOverlay}>
         <div className="ctx-dim absolute inset-0" aria-hidden="true" />
         <div
           ref={cloneRef}
@@ -168,7 +209,7 @@ export const ContextMenu = ({ state, actions, onReact, onClose }) => {
   }
 
   return (
-    <div className="fixed inset-0 z-[85] bg-black/10 dark:bg-black/30 animate-fade" onClick={closeIfIntended} onContextMenu={closeIfIntended} onTouchEnd={(e) => fresh() && e.preventDefault()}>
+    <div className="fixed inset-0 z-[85] bg-black/10 dark:bg-black/30 animate-fade" onClick={closeIfIntended} onContextMenu={closeIfIntended} onTouchEnd={touchOverlay}>
       <div ref={ref} style={pos} className="absolute w-64 animate-pop" onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
         {pill}
         {list}

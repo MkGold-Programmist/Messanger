@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
 import { listTime } from '../../lib/format'
@@ -14,6 +14,8 @@ import { FolderEditor, PopMenu } from './FolderTools'
 import HScroll from '../ui/HScroll'
 import { ChatStories, StoryAvatarRing, StoryStack } from '../social/StoryStrip'
 import { inFolder, MUTE_OPTIONS, readAll, setMute } from '../../lib/folders'
+import { loadFuzzy, mergeById, plainSearch, queryVariants } from '../../lib/search'
+import { useStable } from '../../lib/useStable'
 
 const FOLDERS = [
   { id: 'all', label: 'Все' },
@@ -37,7 +39,8 @@ const Highlight = ({ text, term }) => {
   )
 }
 
-const ChatRow = ({ chat, active, onOpen, meId, onMenu, index = 0 }) => {
+// memo: при обновлении списка перерисовываются только изменившиеся строки.
+const ChatRow = memo(function ChatRow({ chat, active, onOpen, meId, onMenu, index = 0 }) {
   const press = useRef(null)
   const last = chat.last_message
   const typing = chat.typing?.length > 0
@@ -48,7 +51,7 @@ const ChatRow = ({ chat, active, onOpen, meId, onMenu, index = 0 }) => {
   return (
     <button
       type="button"
-      onClick={onOpen}
+      onClick={() => onOpen(chat)}
       // Строки появляются «волной» один раз — при монтировании (новый чат, смена папки).
       style={index < 14 ? { animationDelay: `${index * 22}ms` } : undefined}
       onPointerEnter={() => prefetchChat(chat.id)}
@@ -74,7 +77,7 @@ const ChatRow = ({ chat, active, onOpen, meId, onMenu, index = 0 }) => {
         onMenu?.(chat, { x: e.clientX, y: e.clientY })
       }}
       aria-current={active ? 'page' : undefined}
-      className={`row-in relative w-full flex items-center gap-3 px-2.5 py-2 rounded-2xl text-left transition-colors cursor-pointer ${active ? 'select-grad text-select-fg glow-accent' : 'hover:bg-hover'}`}
+      className={`row-in chat-row relative w-full flex items-center gap-3 px-2.5 py-2 rounded-2xl text-left transition-colors cursor-pointer ${active ? 'select-grad text-select-fg glow-accent' : 'hover:bg-hover'}`}
     >
       <StoryAvatarRing userId={chat.type === 'direct' && !chat.is_saved ? chat.peer?.id : null} size={52}>
         <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={52} online={chat.peer?.online} saved={chat.is_saved} group={chat.type === 'group' || chat.type === 'channel'} />
@@ -106,7 +109,7 @@ const ChatRow = ({ chat, active, onOpen, meId, onMenu, index = 0 }) => {
       </span>
     </button>
   )
-}
+})
 
 const ChatList = ({ activeId, onOpenMessage }) => {
   const { user, workspace } = useApp()
@@ -144,6 +147,13 @@ const ChatList = ({ activeId, onOpenMessage }) => {
   }, [])
 
   const term = query.trim()
+  // Свои чаты ищем сразу на устройстве: с опечатками и в «не той» раскладке.
+  const [fz, setFz] = useState(null)
+  useEffect(() => {
+    if (term && !fz) loadFuzzy().then((f) => setFz(() => f)).catch(() => {})
+  }, [term, fz])
+  const localSearch = useMemo(() => (fz ? fz(chats, ['title', 'peer.username']) : plainSearch(chats, (c) => c.title)), [chats, fz])
+  const localChats = useMemo(() => (term ? localSearch(term, 12) : []), [term, localSearch])
 
   // Ряд историй уехал за верхний край — в шапке появляется «стопка» аватаров.
   useEffect(() => {
@@ -162,11 +172,19 @@ const ChatList = ({ activeId, onOpenMessage }) => {
     }
     let alive = true
     setSearching(true)
+    // Сервер добавляет людей и сообщения. Запрос в «не той» раскладке (ghbdtn) ищется в обеих.
+    setResults((r) => r || { chats: [], users: [], messages: [] })
     const t = setTimeout(() => {
-      api
-        .get('/api/search', { q: term })
-        .then((r) => alive && setResults(r))
-        .catch(() => {})
+      Promise.all(queryVariants(term).map((q) => api.get('/api/search', { q }).catch(() => null)))
+        .then((all) => {
+          if (!alive) return
+          const ok = all.filter(Boolean)
+          setResults({
+            chats: mergeById(...ok.map((r) => r.chats)),
+            users: mergeById(...ok.map((r) => r.users)),
+            messages: mergeById(...ok.map((r) => r.messages)),
+          })
+        })
         .finally(() => alive && setSearching(false))
     }, 250)
     return () => {
@@ -174,6 +192,8 @@ const ChatList = ({ activeId, onOpenMessage }) => {
       clearTimeout(t)
     }
   }, [term])
+
+  const foundChats = useMemo(() => mergeById(localChats, results?.chats), [localChats, results])
 
   const counts = useMemo(
     () => ({
@@ -239,7 +259,12 @@ const ChatList = ({ activeId, onOpenMessage }) => {
       toast(e.message, 'error')
     }
   }
-  const chatMenu = (chat, at) => {
+  const openChat = useStable((c) => navigate(`/c/${c.id}`))
+  const openFound = useStable((c) => {
+    setQuery('')
+    navigate(`/c/${c.id}`)
+  })
+  const chatMenu = useStable((chat, at) => {
     const items = []
     if (chat.unread_count > 0) items.push({ label: 'Прочитать', icon: 'checks', run: () => markRead([chat]) })
     items.push({ label: chat.is_pinned ? 'Открепить' : 'Закрепить', icon: 'pin', run: () => pref(chat, { is_pinned: !chat.is_pinned }) })
@@ -258,7 +283,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
     }
     items.push({ label: 'Новая папка с этим чатом', icon: 'folder', run: () => setEditor({ folder: null, seed: [chat.id] }) })
     setMenu({ at, items })
-  }
+  })
   const tabMenu = (id, at) => {
     const f = folders.find((x) => `f${x.id}` === id)
     const list = f ? chats.filter((c) => inFolder(f, c)) : chats.filter((c) => !c.is_archived && (id === 'all' || id === 'unread' || (id === 'direct' ? c.type === 'direct' : id === 'group' ? c.type === 'group' : id === 'archive' ? c.is_archived : true)))
@@ -390,11 +415,11 @@ const ChatList = ({ activeId, onOpenMessage }) => {
             <div className="py-10 grid place-items-center"><Spinner /></div>
           ) : results ? (
             <div className="space-y-4 pt-1">
-              {results.chats.length > 0 && (
+              {foundChats.length > 0 && (
                 <section>
                   <h3 className="px-3 py-1 text-[13px] font-bold text-muted">Чаты</h3>
-                  {results.chats.map((c) => (
-                    <ChatRow key={c.id} chat={c} meId={user.id} active={c.id === activeId} onOpen={() => { setQuery(''); navigate(`/c/${c.id}`) }} />
+                  {foundChats.map((c) => (
+                    <ChatRow key={c.id} chat={c} meId={user.id} active={c.id === activeId} onOpen={openFound} />
                   ))}
                 </section>
               )}
@@ -432,7 +457,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                   ))}
                 </section>
               )}
-              {!results.chats.length && !results.users.length && !results.messages.length && (
+              {!searching && !foundChats.length && !results.users.length && !results.messages.length && (
                 <Empty icon="search" title="Ничего не найдено" text="Попробуйте другое слово или имя сотрудника." />
               )}
             </div>
@@ -456,7 +481,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                 <Icon name="checks" className="w-4 h-4" /> Прочитать все
               </button>
             )}
-            {visible.map((c, i) => <ChatRow key={c.id} index={i} chat={c} meId={user.id} active={c.id === activeId} onOpen={() => navigate(`/c/${c.id}`)} onMenu={chatMenu} />)}
+            {visible.map((c, i) => <ChatRow key={c.id} index={i} chat={c} meId={user.id} active={c.id === activeId} onOpen={openChat} onMenu={chatMenu} />)}
           </>
         )}
       </div>
@@ -485,7 +510,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
         <button
           type="button"
           onClick={() => setMenuOpen((v) => !v)}
-          className="w-14 h-14 rounded-2xl select-grad text-accent-fg grid place-items-center glow-accent hover:brightness-110 hover:-translate-y-0.5 active:scale-95 transition cursor-pointer"
+          className="sheen w-14 h-14 rounded-2xl select-grad text-accent-fg grid place-items-center glow-accent hover:brightness-110 hover:-translate-y-0.5 active:scale-95 transition cursor-pointer"
           aria-label="Создать"
         >
           <Icon name={menuOpen ? 'x' : 'edit'} className="w-6 h-6" />

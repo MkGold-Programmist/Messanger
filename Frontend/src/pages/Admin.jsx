@@ -5,6 +5,7 @@ import { useApp } from '../context/AppContext'
 import { Avatar, Button, inputClass, Modal, RoleTag, Spinner, Toggle } from '../components/ui/kit'
 import { AssistantSettings, MailSettings, StickerPacks } from '../components/social/AdminExtras'
 import Icon from '../components/ui/Icon'
+import AppSpeed from '../components/social/AppSpeed'
 
 const ACTIONS = {
   'auth.login': ['Вход в систему', 'key'],
@@ -176,6 +177,8 @@ const Admin = () => {
                 </div>
               ))}
             </div>
+
+            <AppSpeed />
 
             <div className="grid lg:grid-cols-2 gap-6 mb-6 [&>*]:min-w-0">
               <section className="bg-panel border border-line rounded-2xl p-5">
