@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { createBrowserRouter, Navigate, RouterProvider, useLocation } from 'react-router-dom'
 import AppShell from './components/layout/AppShell'
 import { AppProvider, useApp } from './context/AppContext'
@@ -86,15 +86,29 @@ const router = createBrowserRouter([
   { path: '*', element: <Navigate to="/" replace /> },
 ])
 
+// Сервер после простоя «просыпается» несколько секунд — честно говорим об этом,
+// а не держим пустой экран со спиннером.
+const BootScreen = () => {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 1500)
+    return () => clearTimeout(t)
+  }, [])
+  return (
+    <div className="h-dvh grid place-items-center bg-bg">
+      <div className="flex flex-col items-center gap-3">
+        <Spinner className="w-8 h-8" />
+        <p className={`text-sm text-muted transition-opacity duration-500 ${slow ? 'opacity-100' : 'opacity-0'}`} aria-live="polite">
+          {slow ? 'Подключаемся к серверу…' : ''}
+        </p>
+      </div>
+    </div>
+  )
+}
+
 const Boot = () => {
   const { booting } = useApp()
-  if (booting) {
-    return (
-      <div className="h-dvh grid place-items-center bg-bg">
-        <Spinner className="w-8 h-8" />
-      </div>
-    )
-  }
+  if (booting) return <BootScreen />
   return <RouterProvider router={router} />
 }
 

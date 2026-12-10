@@ -40,7 +40,10 @@ const emitNet = (online) => window.dispatchEvent(new CustomEvent('bastion:net', 
 // Обновление access-токена по cookie. Параллельные вызовы ждут один и тот же запрос.
 export const refreshSession = () => {
   if (!refreshing) {
-    refreshing = fetch(`${BASE}/api/auth/refresh`, { method: 'POST', headers: { 'X-Bastion': '1' }, credentials: 'include' })
+    // Первый вызов берёт запрос, начатый ещё в index.html (public/theme.js).
+    const early = !BASE && typeof window !== 'undefined' ? window.__bootAuth : null
+    if (early) window.__bootAuth = null
+    refreshing = (early || fetch(`${BASE}/api/auth/refresh`, { method: 'POST', headers: { 'X-Bastion': '1' }, credentials: 'include' }))
       .then(async (res) => {
         if (!res.ok) throw new ApiError('Сеанс завершён', res.status)
         const data = await res.json()

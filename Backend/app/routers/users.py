@@ -6,9 +6,9 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..deps import audit, get_current_user
-from ..models import User
+from ..models import ChatMember, User
 from ..schemas import ProfileUpdate
-from ..services import me_user, public_user, set_image
+from ..services import me_user, public_user, set_image, utcnow
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -43,6 +43,7 @@ def get_user(user_id: str, _: User = Depends(get_current_user), db: Session = De
 @router.patch("/me")
 def update_me(data: ProfileUpdate, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     changes = data.model_dump(exclude_unset=True)
+    avatar_before, name_before = user.avatar_v, user.display_name
     if "username" in changes and changes["username"] != user.username:
         if db.execute(select(User.id).where(User.username == changes["username"], User.id != user.id)).first():
             raise HTTPException(status.HTTP_409_CONFLICT, "Это имя пользователя уже занято")
@@ -63,5 +64,11 @@ def update_me(data: ProfileUpdate, request: Request, user: User = Depends(get_cu
             if key in ("theme", "accent", "wallpaper", "username", "email", "display_name") and value is None:
                 continue
         setattr(user, key, value)
+    if user.avatar_v != avatar_before or user.display_name != name_before:
+        # Аватар или имя видны в чужих чатах: «трогаем» участие во всех чатах — long-poll
+        # собеседников просыпается сразу, и старые сообщения перерисуются с новым аватаром.
+        now = utcnow()
+        for cm in db.execute(select(ChatMember).where(ChatMember.user_id == user.id)).scalars():
+            cm.updated_at = now
     db.commit()
     return me_user(user)

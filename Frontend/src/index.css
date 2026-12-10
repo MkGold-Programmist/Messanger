@@ -868,9 +868,11 @@ body {
 @keyframes check-pop { from { transform: scale(0.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .check-pop { animation: none; } }
 
-/* Список чатов: строки за пределами экрана браузер не отрисовывает вовсе
-   (как виртуальный список, но без библиотеки и без скачков прокрутки). */
-.chat-row { content-visibility: auto; contain-intrinsic-size: auto 68px; }
+/* Список чатов: content-visibility: auto здесь убран — на телефоне строки, въезжающие
+   в экран при быстром свайпе, отрисовывались прямо во время прокрутки (подлагивание
+   и мелькание пустых строк). Строк немного, дешевле нарисовать их заранее.
+   contain изолирует перерисовку одной строки (новое сообщение, «печатает…») от остальных. */
+.chat-row { contain: layout style; }
 
 /* ===============================================================
    «Ember Red» — дизайн-слой поверх «Красной печати».
@@ -1038,4 +1040,30 @@ body {
     pointer-events: none;
   }
   .sheen:hover::after { transform: translateX(420%) skewX(-12deg); }
+}
+
+/* ---------- Плавная лента без «пропадающих» сообщений ----------
+   Любой backdrop-filter ВНУТРИ прокручиваемой ленты (липкая плашка даты, «Непрочитанные»,
+   подписи у стикеров) заставляет браузер склеивать всю ленту в один огромный слой и
+   перерисовывать его при каждом кадре прокрутки. На телефонах этот слой не успевает
+   растеризоваться — куски ленты на мгновение пустеют («сообщения исчезают и появляются»),
+   а прокрутка подтормаживает. Внутри ленты — плотная заливка вместо размытия. */
+.chat-scroll .glass-chip,
+.chat-scroll [class*='backdrop-blur'] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.chat-scroll .glass-chip { background-color: var(--chip-solid); }
+:root { --chip-solid: rgba(255, 255, 255, 0.92); }
+.dark { --chip-solid: rgba(30, 30, 34, 0.9); }
+/* Лента прокручивается отдельным потоком, браузер не ждёт обработчиков касаний. */
+.chat-scroll { overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
+
+/* Телефоны: стекло шапки и поля ввода размывает меньшую область меньшим радиусом —
+   на вид то же, а GPU тратит в 2–3 раза меньше на кадр прокрутки. */
+@media (pointer: coarse) {
+  .glass, .glass-strong {
+    -webkit-backdrop-filter: blur(14px) saturate(1.5);
+    backdrop-filter: blur(14px) saturate(1.5);
+  }
 }
