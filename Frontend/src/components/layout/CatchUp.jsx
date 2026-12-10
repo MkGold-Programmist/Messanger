@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useDigestOpen } from '../../lib/overlays'
+import { useDigestChecked, useDigestOpen } from '../../lib/overlays'
 import { useNavigate } from 'react-router-dom'
 import { useChats } from '../../context/ChatsContext'
 import { plural } from '../../lib/format'
@@ -37,6 +37,7 @@ const CatchUp = () => {
   const hiddenAt = useRef(null)
   const armed = useRef(true) // первый показ — при открытии приложения
   const digestOpen = useDigestOpen() // сводка дня открыта — подождём, пока её закроют
+  const digestChecked = useDigestChecked()
 
   useEffect(() => {
     const onVis = () => {
@@ -62,7 +63,7 @@ const CatchUp = () => {
     }
   }, [loading, unread, mentions, pending.length, signature])
 
-  if (!open || digestOpen) return null
+  if (!open || digestOpen || !digestChecked) return null
   const top = [...important].sort((a, b) => (b.mentions || 0) - (a.mentions || 0) || b.unread_count - a.unread_count).slice(0, 4)
   const go = (url) => {
     setOpen(false)

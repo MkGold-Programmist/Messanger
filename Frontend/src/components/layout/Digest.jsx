@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { setDigestOpen } from '../../lib/overlays'
+import { setDigestChecked, setDigestOpen } from '../../lib/overlays'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
 import { deadlineLabel, timeHM } from '../../lib/format'
@@ -51,9 +51,13 @@ const Digest = () => {
       .then((d) => {
         if (!alive) return
         setData(d)
-        if (d.enabled && d.due && !digestSeenLocally(d.date) && new Date().getHours() < 18) setOpen(true)
+        if (d.enabled && d.due && !digestSeenLocally(d.date) && new Date().getHours() < 18) {
+          setOpen(true)
+          setDigestOpen(true) // сразу, до отрисовки — «Пока вас не было» не успеет вылезти поверх
+        }
       })
       .catch(() => {})
+      .finally(setDigestChecked)
     const show = () =>
       api
         .get('/api/digest')
