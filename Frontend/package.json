@@ -11,6 +11,8 @@
     "analyze": "ANALYZE=1 vite build"
   },
   "dependencies": {
+    "@fontsource/golos-text": "^5.3.1",
+    "@fontsource/unbounded": "^5.3.1",
     "@tailwindcss/vite": "^4.3.1",
     "fuse.js": "^7.5.0",
     "lottie-web": "^5.12.2",

@@ -37,6 +37,8 @@ const SECRET_HINT = {
 }
 
 
+// _key — ключ отрисовки: у отправленного сообщения он остаётся временным id, чтобы при
+// подмене на ответ сервера React не пересоздавал пузырь (фото и видео не мигали).
 const mergeMessages = (list, incoming) => {
   if (!incoming.length) return list
   const map = new Map(list.map((m) => [m.id, m]))
@@ -64,12 +66,19 @@ const TypingDots = () => (
 const QUICK_PREVIEW = { sticker: 'Стикер', location: '📍 Геопозиция', gif: 'GIF' }
 
 // Сообщения по дням: плашка даты «липнет» к верху, пока листаешь этот день (как в Telegram).
+// Ключ секции — сама дата, а не id первого сообщения: иначе при догрузке истории того же
+// дня ключ менялся, React пересоздавал весь день и сообщения «исчезали и появлялись».
+const dayKey = (iso) => {
+  const d = new Date(iso || Date.now())
+  return Number.isNaN(d.getTime()) ? 'd?' : `d${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+}
 const groupByDay = (list) => {
   const days = []
   list.forEach((m, i) => {
     const last = days[days.length - 1]
-    if (last && isSameDay(list[last.items[0].i].created_at, m.created_at)) last.items.push({ m, i })
-    else days.push({ key: `d${m.id}`, label: dayLabel(m.created_at), items: [{ m, i }] })
+    const key = dayKey(m.created_at)
+    if (last && last.key === key) last.items.push({ m, i })
+    else days.push({ key: days.some((d) => d.key === key) ? `${key}-${i}` : key, label: dayLabel(m.created_at), items: [{ m, i }] })
   })
   return days
 }
@@ -157,7 +166,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
 
   const markRead = useCallback(
     (list) => {
-      const lastId = [...list].reverse().find((m) => typeof m.id === 'number')?.id
+      let lastId = null
+      for (let k = list.length - 1; k >= 0; k--) if (typeof list[k].id === 'number') { lastId = list[k].id; break }
       if (!lastId || lastId <= readRef.current || document.hidden) return
       readRef.current = lastId
       api.post(`/api/chats/${chatId}/read`, { message_id: lastId }).catch(() => {})
@@ -283,6 +293,14 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           setMessages((list) => mergeMessages(list, upd.messages))
           if (stickRef.current) markRead(upd.messages)
         }
+        // Кто-то сменил аватар — обновляем участников, и все старые сообщения
+        // сразу показывают новый (раньше — только после перезагрузки).
+        if (upd.avatars) {
+          setDetails((d) => {
+            if (!d?.members?.some((m) => m.id in upd.avatars && upd.avatars[m.id] !== m.avatar)) return d
+            return { ...d, members: d.members.map((m) => (m.id in upd.avatars ? { ...m, avatar: upd.avatars[m.id] } : m)) }
+          })
+        }
         if (upd.pinned_message_id !== pinnedRef.current) loadDetails()
       },
     })
@@ -382,7 +400,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     const sent = (e) => {
       const d = e.detail
       if (d.chatId !== chatId) return
-      setMessages((list) => mergeMessages(list.filter((m) => m.id !== d.tempId), [d.saved]))
+      setMessages((list) => mergeMessages(list.filter((m) => m.id !== d.tempId), [{ ...d.saved, _key: d.tempId }]))
       readRef.current = Math.max(readRef.current, d.saved.id)
     }
     const failed = (e) => {
@@ -440,7 +458,9 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     stickRef.current = bottom
     setAtBottom(bottom)
     if (bottom) markRead(messages)
-    if (el.scrollTop < 300) loadOlder()
+    // История догружается заранее, за полтора экрана до верха: при быстром свайпе
+    // палец не упирается в край и лента не «прыгает».
+    if (el.scrollTop < Math.max(600, el.clientHeight * 1.5)) loadOlder()
   }
 
   const scrollToBottom = () => {
@@ -621,7 +641,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       const saved = await api.post(`/api/chats/${chatId}/messages`, { ...body, file_id: fileId })
       if (slowMode) setSlowLocal(Date.now() + chat.slow_mode_seconds * 1000)
       if (isSecret) setPlain((p) => ({ ...p, [saved.id]: plainText }))
-      setMessages((list) => mergeMessages(list.filter((m) => m.id !== tempId), [saved]))
+      setMessages((list) => mergeMessages(list.filter((m) => m.id !== tempId), [{ ...saved, _key: tempId }]))
       readRef.current = Math.max(readRef.current, saved.id)
       patchChat(chatId, {
         last_message: { id: saved.id, text: confidential ? '🔒 Конфиденциальное сообщение' : media === 'round' ? '⭕ Видеосообщение' : text || file?.name, sender_id: user.id, created_at: saved.created_at, is_read: false, kind: 'text' },
@@ -666,7 +686,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     try {
       const saved = await api.post(`/api/chats/${chatId}/messages`, { ...payload, reply_to_id: reply?.id, quote: reply?._quote })
       if (slowMode) setSlowLocal(Date.now() + chat.slow_mode_seconds * 1000)
-      setMessages((list) => mergeMessages(list.filter((m) => m.id !== tempId), [saved]))
+      setMessages((list) => mergeMessages(list.filter((m) => m.id !== tempId), [{ ...saved, _key: tempId }]))
       readRef.current = Math.max(readRef.current, saved.id)
       patchChat(chatId, {
         last_message: { id: saved.id, text: QUICK_PREVIEW[saved.kind] || (saved.kind === 'contact' ? `👤 ${saved.contact?.display_name || 'Контакт'}` : 'GIF'), sender_id: user.id, created_at: saved.created_at, is_read: false, kind: saved.kind },
@@ -1100,7 +1120,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
             <div className="h-full grid place-items-center"><Spinner /></div>
           ) : (
             <div className="max-w-3xl mx-auto">
-              {loadingOlder && <div className="py-3 grid place-items-center"><Spinner className="w-5 h-5" /></div>}
+              {/* Индикатор не занимает места: иначе лента сдвигается на его высоту дважды — при показе и при скрытии. */}
+              {loadingOlder && <div className="relative h-0"><div className="absolute inset-x-0 top-0 grid place-items-center"><Spinner className="w-5 h-5" /></div></div>}
               {visible.length === 0 && (
                 <div className="mt-[18vh] mx-auto w-fit max-w-xs text-center px-6 py-5 rounded-2xl bg-black/25 dark:bg-white/8 text-white backdrop-blur-sm">
                   <Icon name={chat.is_saved ? 'bookmark' : 'lock'} className="w-8 h-8 mx-auto mb-2 opacity-90" />
@@ -1123,7 +1144,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
                 const sameAuthorNext = next && next.kind !== 'system' && next.sender?.id === m.sender?.id && isSameDay(next.created_at, m.created_at)
                 const firstUnread = unreadFrom !== null && m.id === unreadFrom
                 return (
-                  <div key={m.id}>
+                  <div key={m._key || m.id}>
                     {firstUnread && (
                       <div className="my-3 flex items-center gap-3 px-4" role="separator">
                         <span className="flex-1 h-px bg-gradient-to-r from-transparent to-accent/50" />

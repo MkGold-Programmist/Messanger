@@ -1668,3 +1668,17 @@ def test_vitals_collect_and_admin_summary():
     assert inp["count"] >= 4 and inp["rating"] in ("needs", "poor")
     assert s["slow_targets"][0]["target"] == "div.bubble"
     assert not any(m["metric"] == "BOGUS" for m in s["metrics"])
+
+
+def test_avatar_change_reaches_open_chats():
+    """Новый аватар сразу виден в открытом чате у собеседников: sync просыпается и отдаёт свежие ссылки."""
+    cid = STATE["direct"]
+    first = client.get("/api/sync", params={"chat_id": cid, "since": "2000-01-01T00:00:00Z"}, headers=auth("alice")).json()
+    bob_id = STATE["bob"]["user"]["id"] if "user" in STATE["bob"] else client.get("/api/auth/me", headers=auth("bob")).json()["user"]["id"]
+    old = first["chat"]["avatars"].get(bob_id)
+    png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="
+    assert client.patch("/api/users/me", json={"avatar": png}, headers=auth("bob")).status_code == 200
+    woke = client.get("/api/sync", params={"known": first["version"], "wait": 5, "chat_id": cid, "since": first["server_time"]}, headers=auth("alice")).json()
+    assert woke["version"] != first["version"]  # long-poll разбужен сменой аватара
+    fresh = woke["chat"]["avatars"][bob_id]
+    assert fresh and fresh != old

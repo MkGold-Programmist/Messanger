@@ -20,6 +20,7 @@ from ..security import decrypt_text, encrypt_text
 from ..services import (
     MENTION_ALL_RE,
     alive_filter,
+    user_avatar,
     chat_members,
     is_e2e,
     is_muted,
@@ -133,6 +134,9 @@ def chat_updates(
         "read_state": {cm.user_id: cm.last_read_id for cm in members},
         "typing": [cm.user.display_name for cm in members if cm.user_id != user.id and cm.typing_until and cm.typing_until > now],
         "pinned_message_id": chat.pinned_message_id,
+        # Актуальные аватары участников: старые сообщения хранят ссылку на прежний аватар,
+        # клиент подменяет её на свежую без перезагрузки.
+        "avatars": {cm.user_id: user_avatar(cm.user) for cm in members if cm.user},
         "server_time": iso(now),
     }
 

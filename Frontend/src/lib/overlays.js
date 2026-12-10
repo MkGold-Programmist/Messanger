@@ -3,7 +3,17 @@
 import { useSyncExternalStore } from 'react'
 
 let digestOpen = false
+// Пока не известно, покажется ли сводка, «Пока вас не было» ждёт: иначе при быстром
+// старте оба окна открывались одновременно, одно поверх другого.
+let digestChecked = false
 const listeners = new Set()
+
+export const setDigestChecked = () => {
+  if (digestChecked) return
+  digestChecked = true
+  listeners.forEach((l) => l())
+}
+setTimeout(setDigestChecked, 5000) // сводка не ответила — не держим второе окно вечно
 
 export const setDigestOpen = (v) => {
   if (digestOpen === v) return
@@ -17,3 +27,5 @@ const subscribe = (l) => {
 }
 
 export const useDigestOpen = () => useSyncExternalStore(subscribe, () => digestOpen, () => false)
+
+export const useDigestChecked = () => useSyncExternalStore(subscribe, () => digestChecked, () => true)

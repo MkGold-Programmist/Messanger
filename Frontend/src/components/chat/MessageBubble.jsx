@@ -417,7 +417,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
         </span>
       )}
       {isGroup && !isChannel && !mine && (
-        <div className="w-9 shrink-0">{showAvatar && msg.sender && <Avatar src={msg.sender.avatar} name={msg.sender.display_name} id={msg.sender.id} size={36} />}</div>
+        <div className="w-9 shrink-0">{showAvatar && msg.sender && <Avatar src={members?.[msg.sender.id]?.avatar ?? msg.sender.avatar} name={members?.[msg.sender.id]?.display_name || msg.sender.display_name} id={msg.sender.id} size={36} />}</div>
       )}
       <div
         onContextMenu={openMenu}
