@@ -2,7 +2,8 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 
 // Палитра ⌘K грузится при первом вызове: до этого — только слушатель клавиш,
 // без лишнего кода в стартовом бандле и без перерисовок на каждое новое сообщение.
-const load = () => import('./CommandPalette')
+let Ready = null // уже загруженный модуль рисуем сразу, без пропуска кадра у lazy
+const load = () => import('./CommandPalette').then((m) => (Ready = m.default) && m)
 const CommandPalette = lazy(load)
 
 export default function PaletteHost({ onAction }) {
@@ -31,6 +32,7 @@ export default function PaletteHost({ onAction }) {
     }
   }, [wanted])
   if (!wanted) return null
+  if (Ready) return <Ready onAction={onAction} initialOpen />
   return (
     <Suspense fallback={null}>
       <CommandPalette onAction={onAction} initialOpen />
