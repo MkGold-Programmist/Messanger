@@ -6,9 +6,11 @@ import HScroll from '../ui/HScroll'
 import UserPicker from '../chat/UserPicker'
 
 // Раздел уже подсвечен в навигации, поэтому заголовок держится на типографике, без значка.
-export const PageHeader = ({ title, subtitle, actions, children }) => (
+// nav — вкладки раздела над заголовком (например, «Сегодня · Задачи · Сделки» в «Работе»).
+export const PageHeader = ({ title, subtitle, actions, children, nav }) => (
   <div className="shrink-0 bg-panel border-b border-line safe-top">
-    <div className="px-4 sm:px-6 pt-4 sm:pt-5 pb-3 flex items-end gap-3 flex-wrap">
+    {nav && <div className="px-4 sm:px-6 pt-3 sm:pt-4 -mb-1">{nav}</div>}
+    <div className={`px-4 sm:px-6 ${nav ? 'pt-2.5' : 'pt-4 sm:pt-5'} pb-3 flex items-end gap-3 flex-wrap`}>
       <div className="min-w-0 flex-1">
         <h1 className="font-display font-bold text-[22px] sm:text-[26px] leading-[1.1] truncate">{title}</h1>
         {subtitle && <p className="text-[13.5px] text-muted truncate mt-0.5">{subtitle}</p>}

@@ -266,3 +266,31 @@ class Absence(Base):
     comment_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+
+
+# ---------- Договорённости ----------
+
+class Commitment(Base):
+    """Обещание («пришлю завтра») или просьба («@Игорь, подготовь к пятнице») из переписки.
+
+    owner — кто должен сделать, author — кто написал сообщение. Для обещания это один человек,
+    для просьбы — адресат и автор просьбы. Текст фрагмента хранится зашифрованным, как и сообщения.
+    """
+    __tablename__ = "commitments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    chat_id: Mapped[str] = mapped_column(ForeignKey("chats.id", ondelete="CASCADE"), index=True)
+    message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
+    owner_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    author_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    # Кто ждёт результата: автор просьбы или тот, кому пообещали (ответ на его сообщение / личный чат).
+    counterpart_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(16), default="promise")  # promise | request
+    text_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    due_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(16), default="open", index=True)  # open | done | dismissed
+    auto: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=True)
+    task_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reminder_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+    done_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)

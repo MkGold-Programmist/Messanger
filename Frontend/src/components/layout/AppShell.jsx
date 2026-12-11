@@ -5,12 +5,12 @@ import { ChatsProvider, useChats } from '../../context/ChatsContext'
 import { Avatar, Badge, Logo } from '../ui/kit'
 import Icon from '../ui/Icon'
 import SecureLayer from './SecureLayer'
-import CommandPalette from './CommandPalette'
+import PaletteHost from './PaletteHost'
 import CatchUp from './CatchUp'
 import TwoFactor from './TwoFactor'
 import { useWorkCounters } from '../../lib/work'
 import { navigateSmooth, prefetchRoute, useNavClick } from '../../lib/nav'
-import CallLayer from '../chat/CallWindow'
+import CallHost from '../chat/CallHost'
 import Digest from './Digest'
 import { useFeedUnread } from '../../lib/social'
 import { useStoryLayer } from '../../lib/stories'
@@ -29,10 +29,10 @@ const StoriesHost = () => {
 
 const NAV = [
   { to: '/', icon: 'chat', label: 'Чаты', end: true, tab: true },
-  { to: '/tasks', icon: 'tasks', label: 'Задачи', tab: true },
+  // «Работа» объединяет «Сегодня», задачи и CRM: одна вкладка вместо двух.
+  { to: '/work', icon: 'briefcase', label: 'Работа', tab: true, also: ['/tasks', '/crm'] },
   { to: '/calendar', icon: 'calendar', label: 'Календарь', tab: true },
-  { to: '/crm', icon: 'funnel', label: 'CRM', tab: true },
-  { to: '/feed', icon: 'feed', label: 'Лента' },
+  { to: '/feed', icon: 'feed', label: 'Лента', tab: true },
   { to: '/wiki', icon: 'book', label: 'Знания' },
   { to: '/people', icon: 'users', label: 'Сотрудники' },
   { to: '/settings', icon: 'settings', label: 'Настройки' },
@@ -47,12 +47,16 @@ const useNavBadges = () => {
   return {
     '/feed': { n: feed },
     '/': { n: unreadTotal },
-    '/tasks': { n: c.tasks.new + c.tasks.overdue + c.tasks.review, alert: c.tasks.overdue > 0 },
+    '/work': {
+      n: c.tasks.new + c.tasks.overdue + c.tasks.review + (c.commitments?.overdue || 0),
+      alert: c.tasks.overdue + (c.commitments?.overdue || 0) > 0,
+    },
     '/calendar': { n: c.calendar.invites },
   }
 }
 
 const isChatsPath = (path) => path === '/' || path.startsWith('/c/')
+const isActive = (n, path) => (n.to === '/' ? isChatsPath(path) : [n.to, ...(n.also || [])].some((p) => path.startsWith(p)))
 
 const Rail = () => {
   const { user, workspace, isAdmin, updateProfile } = useApp()
@@ -68,7 +72,7 @@ const Rail = () => {
         <Logo size={42} tone="rail" />
       </div>
       {NAV.filter((n) => !n.admin || isAdmin).map((n) => {
-        const active = n.to === '/' ? isChatsPath(pathname) : pathname.startsWith(n.to)
+        const active = isActive(n, pathname)
         return (
           <NavLink
             key={n.to}
@@ -134,13 +138,13 @@ const BottomTabs = () => {
   const [more, setMore] = useState(false)
   if (pathname.startsWith('/c/')) return null
   const extra = NAV.filter((n) => !n.tab && (!n.admin || isAdmin))
-  const moreActive = extra.some((n) => pathname.startsWith(n.to))
+  const moreActive = extra.some((n) => isActive(n, pathname))
   const tabCls = (active) => `relative flex-1 flex flex-col items-center gap-0.5 pt-1.5 pb-1.5 text-[11px] font-semibold transition-colors ${active ? 'text-fg' : 'text-muted'}`
   return (
     <>
       <nav className="md:hidden flex shrink-0 glass border-t border-glass safe-bottom" aria-label="Разделы">
         {NAV.filter((n) => n.tab).map((n) => {
-          const active = n.to === '/' ? isChatsPath(pathname) : pathname.startsWith(n.to)
+          const active = isActive(n, pathname)
           return (
             <NavLink key={n.to} to={n.to} end={n.end} viewTransition onClick={(e) => navClick(e, n.to)} onTouchStart={() => prefetchRoute(n.to)} className={tabCls(active)}>
               <span className="relative w-14 h-8 grid place-items-center">
@@ -231,11 +235,11 @@ const AppShell = () => (
       <BottomTabs />
     </div>
     <SecureLayer />
-    <CommandPalette onAction={paletteAction} />
+    <PaletteHost onAction={paletteAction} />
     <Require2fa />
     <CatchUp />
     <Digest />
-    <CallLayer />
+    <CallHost />
     <StoriesHost />
   </ChatsProvider>
 )

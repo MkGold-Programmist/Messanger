@@ -21,9 +21,10 @@ const StoryRing = ({ stories, size, mine }) => {
             </>
           ) : (
             <>
-              <stop offset="0" stopColor="#ff7a45" />
-              <stop offset="0.55" stopColor="#ec2533" />
-              <stop offset="1" stopColor="#ff4f8b" />
+              {/* Кольцо новой истории — в цвете мессенджера, который выбрал сотрудник. */}
+              <stop offset="0" style={{ stopColor: 'color-mix(in oklab, var(--accent) 55%, #ffb347)' }} />
+              <stop offset="0.55" style={{ stopColor: 'var(--accent)' }} />
+              <stop offset="1" style={{ stopColor: 'color-mix(in oklab, var(--accent) 60%, #ff4f8b)' }} />
             </>
           )}
         </linearGradient>

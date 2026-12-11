@@ -6,6 +6,7 @@ import { addDays, dueLabel, planBucket, refreshCounters, TASK_STATUS, useWorkCou
 import { Avatar, Button, Empty, inputClass, Spinner } from '../components/ui/kit'
 import Icon from '../components/ui/Icon'
 import { AvatarStack, PageHeader, Segmented } from '../components/work/ui'
+import WorkTabs from '../components/work/WorkTabs'
 import Kanban from '../components/work/Kanban'
 import TaskForm from '../components/work/TaskForm'
 import TaskCard from '../components/work/TaskCard'
@@ -250,6 +251,7 @@ const Tasks = () => {
   return (
     <div className="flex-1 min-w-0 flex flex-col bg-bg">
       <PageHeader
+        nav={<WorkTabs />}
         title="Задачи"
         subtitle={subtitle}
         icon="tasks"

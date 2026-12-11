@@ -16,6 +16,7 @@ import { ROUTES } from './lib/nav'
 const Settings = lazy(ROUTES['/settings'])
 const People = lazy(ROUTES['/people'])
 const Admin = lazy(ROUTES['/admin'])
+const Work = lazy(ROUTES['/work'])
 const Tasks = lazy(ROUTES['/tasks'])
 const Crm = lazy(ROUTES['/crm'])
 const Calendar = lazy(ROUTES['/calendar'])
@@ -65,6 +66,7 @@ const router = createBrowserRouter([
         children: [
           { index: true, element: <Home /> },
           { path: 'c/:chatId', element: <Home /> },
+          { path: 'work', element: <Page><Work /></Page> },
           { path: 'tasks/:taskId?', element: <Page><Tasks /></Page> },
           { path: 'crm/:dealId?', element: <Page><Crm /></Page> },
           { path: 'calendar', element: <Page><Calendar /></Page> },

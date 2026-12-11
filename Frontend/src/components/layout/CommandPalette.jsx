@@ -10,11 +10,11 @@ import { loadFuzzy, mergeById, plainSearch, queryVariants } from '../../lib/sear
 const TASK_HINT = { new: 'новая', in_progress: 'в работе', review: 'на проверке', done: 'завершена', deferred: 'отложена' }
 
 // ⌘K / Ctrl+K — командная палитра: любой чат, сотрудник или действие с клавиатуры.
-const CommandPalette = ({ onAction }) => {
+const CommandPalette = ({ onAction, initialOpen = false }) => {
   const { user, isAdmin, updateProfile } = useApp()
   const { chats } = useChats()
   const navigate = useNavigate()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(initialOpen)
   const [q, setQ] = useState('')
   const [fz, setFz] = useState(null) // нечёткий поиск — догружается при первом открытии
   const [people, setPeople] = useState([])
@@ -84,6 +84,9 @@ const CommandPalette = ({ onAction }) => {
       { id: 'a-channel', icon: 'megaphone', label: 'Новый канал', run: () => onAction('channel') },
       { id: 'a-secret', icon: 'lock', label: 'Новый секретный чат', run: () => onAction('secret') },
       { id: 'a-deals', icon: 'stamp', label: 'Дела: визы и поручения', run: () => onAction('deals') },
+      { id: 'a-today', icon: 'briefcase', label: 'Работа: дела на сегодня и договорённости', run: () => navigate('/work') },
+      { id: 'a-tasks', icon: 'tasks', label: 'Задачи', run: () => navigate('/tasks') },
+      { id: 'a-crm', icon: 'funnel', label: 'Сделки и клиенты (CRM)', run: () => navigate('/crm') },
       { id: 'a-people', icon: 'users', label: 'Сотрудники', run: () => navigate('/people') },
       { id: 'a-feed', icon: 'feed', label: 'Живая лента', run: () => navigate('/feed') },
       { id: 'a-wiki', icon: 'book', label: 'База знаний', run: () => navigate('/wiki') },

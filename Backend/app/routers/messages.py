@@ -35,6 +35,7 @@ from ..services import (
     summarize_chats,
 )
 
+from . import commitments
 from .bots import dispatch_outgoing, has_outgoing
 from .calls import incoming_call
 from .social import kick_digest
@@ -185,7 +186,10 @@ def send_message(
 
     # Антиспам и защита от зацикленных скриптов: не больше 30 сообщений за 10 секунд.
     burst = db.scalar(
-        select(func.count(Message.id)).where(Message.sender_id == user.id, Message.created_at > utcnow() - timedelta(seconds=10))
+        select(func.count(Message.id)).where(
+            # Напоминания себе в «Избранное» (ref_message_id) — не спам и не считаются.
+            Message.sender_id == user.id, Message.created_at > utcnow() - timedelta(seconds=10), Message.ref_message_id.is_(None)
+        )
     ) or 0
     if burst >= 30:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Слишком много сообщений подряд. Подождите несколько секунд.")
@@ -401,6 +405,8 @@ def send_message(
     for cm in chat.members:
         if cm.is_archived and not is_muted(cm):
             cm.is_archived = False
+    # «Договорённости»: обещание или просьба со сроком — запоминаем и напомним.
+    commitments.capture(db, msg, chat, user, text, db.get(Message, reply_to_id) if reply_to_id else None)
     db.commit()
     msg = db.execute(load_messages_query().where(Message.id == msg.id)).scalar_one()
     # Push уходит после ответа клиенту — отправитель не ждёт push-сервисы.
@@ -533,6 +539,7 @@ def delete_message(message_id: int, request: Request, user: User = Depends(get_c
     msg.deleted_at = now
     msg.updated_at = now
     msg.text_enc = None
+    commitments.forget(db, msg.id)
     if msg.file_id:
         f = db.get(StoredFile, msg.file_id)
         still_used = db.execute(select(Message.id).where(Message.file_id == msg.file_id, Message.id != msg.id, Message.deleted_at.is_(None))).first()

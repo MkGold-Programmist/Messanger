@@ -1067,3 +1067,163 @@ body {
     backdrop-filter: blur(14px) saturate(1.5);
   }
 }
+
+/* =====================================================================
+   Свой цвет мессенджера (Настройки → Оформление → Цвет).
+   Красный — фирменный и рисуется токенами выше. Для любого другого цвета на <html>
+   стоят data-accent и два оттенка (--b-light / --b-dark, см. src/lib/accent.js),
+   а всё остальное выводится из них: светлая тема — «цвет + белый», тёмная — «цвет + чёрный».
+   «Опасные» вещи (удаление, просрочка) остаются красными — это смысл, а не украшение.
+   ===================================================================== */
+html[data-accent] { --b: var(--b-light); }
+html.dark[data-accent] { --b: var(--b-dark); }
+
+html[data-accent] {
+  --bubble-out: var(--b);
+  --accent: var(--b);
+  --accent-ink: color-mix(in oklab, var(--b) 82%, black);
+  --accent-soft: color-mix(in oklab, var(--b) 10%, white);
+  --select: var(--b);
+  --rail: var(--b);
+  --rail-badge-fg: color-mix(in oklab, var(--b) 85%, black);
+  --rail-logo-fg: var(--b);
+  --seal: color-mix(in oklab, var(--b) 82%, black);
+  --seal-soft: color-mix(in oklab, var(--b) 10%, white);
+  --pattern: color-mix(in srgb, var(--b) 8%, transparent);
+  --glow: color-mix(in srgb, var(--b) 34%, transparent);
+  --wall-ink: color-mix(in srgb, var(--b) 8%, transparent);
+  --wall-a: color-mix(in oklab, var(--b) 2%, white);
+  --wall-b: color-mix(in oklab, var(--b) 6%, #efeded);
+  --out-a: color-mix(in oklab, var(--b) 84%, white);
+  --out-b: color-mix(in oklab, var(--b) 88%, black);
+  --out-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -12px 22px -16px color-mix(in srgb, var(--b) 60%, black),
+    0 1px 1.5px color-mix(in srgb, var(--b) 18%, transparent), 0 10px 22px -14px color-mix(in srgb, var(--b) 75%, transparent);
+  --auth-seal: var(--b);
+  --auth-seal-shadow: color-mix(in srgb, var(--b) 40%, transparent);
+}
+html.dark[data-accent] {
+  --bubble-out: color-mix(in oklab, var(--b) 80%, black);
+  --accent-ink: color-mix(in oklab, var(--b) 72%, white);
+  --accent-soft: color-mix(in oklab, var(--b) 16%, #0a0a0b);
+  --rail: #000000;
+  --rail-mark: var(--b);
+  --rail-badge-bg: var(--b);
+  --rail-badge-fg: #ffffff;
+  --rail-logo-bg: var(--b);
+  --rail-logo-fg: #ffffff;
+  --rail-hover: color-mix(in srgb, var(--b) 16%, transparent);
+  --leaf-top: var(--b);
+  --seal: var(--b);
+  --seal-soft: color-mix(in oklab, var(--b) 16%, #0a0a0b);
+  --glow: color-mix(in srgb, var(--b) 50%, transparent);
+  --wall-ink: color-mix(in srgb, var(--b) 11%, transparent);
+  --wall-a: color-mix(in oklab, var(--b) 10%, #050505);
+  --wall-b: #060607;
+  --out-a: color-mix(in oklab, var(--b) 92%, white);
+  --out-b: color-mix(in oklab, var(--b) 62%, black);
+  --out-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -14px 24px -16px rgba(0, 0, 0, 0.55),
+    0 0 0 1px color-mix(in srgb, var(--b) 14%, transparent), 0 14px 30px -16px color-mix(in srgb, var(--b) 70%, transparent);
+}
+
+/* Слои, где красный был зашит прямо в градиент. */
+html[data-accent] .bg-rail {
+  background:
+    radial-gradient(120% 40% at 50% 0%, rgba(255, 255, 255, 0.16), transparent 70%),
+    linear-gradient(180deg, color-mix(in oklab, var(--b) 90%, white) 0%, var(--b) 55%, color-mix(in oklab, var(--b) 78%, black) 100%);
+}
+html.dark[data-accent] .bg-rail {
+  background:
+    radial-gradient(140% 30% at 50% 0%, color-mix(in srgb, var(--b) 18%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in oklab, var(--b) 6%, #070708), #070708 40%);
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--b) 16%, transparent);
+}
+html[data-accent] .backdrop-base {
+  background:
+    radial-gradient(60% 45% at 0% 0%, color-mix(in srgb, var(--b) 9%, transparent), transparent 65%),
+    radial-gradient(55% 45% at 100% 100%, color-mix(in srgb, var(--b) 6%, transparent), transparent 62%),
+    radial-gradient(120% 90% at 20% 0%, var(--wall-a), var(--wall-b));
+}
+html.dark[data-accent] .backdrop-base {
+  background:
+    radial-gradient(65% 50% at 0% 0%, color-mix(in srgb, var(--b) 20%, transparent), transparent 64%),
+    radial-gradient(55% 45% at 100% 100%, color-mix(in srgb, var(--b) 14%, transparent), transparent 62%),
+    #060607;
+}
+html[data-accent] .list-ambient { background-image: radial-gradient(90% 30% at 0% 0%, color-mix(in srgb, var(--b) 5%, transparent), transparent 70%); }
+html.dark[data-accent] .list-ambient { background-image: radial-gradient(90% 35% at 0% 0%, color-mix(in srgb, var(--b) 10%, transparent), transparent 70%); }
+html[data-accent] .auth-stage::before, html[data-accent] .auth-stage::after { background: radial-gradient(circle, color-mix(in srgb, var(--b) 26%, transparent), transparent 65%); }
+html[data-accent] .story-drop { background: radial-gradient(80% 60% at 50% 30%, color-mix(in srgb, var(--b) 22%, transparent), transparent 70%), #111; }
+html[data-accent] .story-publish { box-shadow: 0 12px 30px -10px color-mix(in srgb, var(--b) 80%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+html[data-accent] .story-stack-ring { background: linear-gradient(45deg, color-mix(in oklab, var(--b) 60%, #ffcf5a), var(--b) 55%, color-mix(in oklab, var(--b) 60%, #ff4f8b)); }
+
+/* Образец цвета в настройках: светлая и тёмная половинки. */
+.accent-swatch { background: linear-gradient(135deg, var(--sw-l) 0 50%, var(--sw-d) 50% 100%); }
+
+/* ---------- «Договорённости»: плашка под сообщением ---------- */
+.pact {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  height: 28px; padding: 0 10px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 650; line-height: 1;
+  background: var(--accent-soft); color: var(--accent-ink);
+  cursor: pointer; transition: transform .12s ease, filter .12s ease;
+}
+.pact:disabled { cursor: default; }
+.pact:not(:disabled):active { transform: scale(.97); }
+.pact:not(:disabled):hover { filter: brightness(.97); }
+.pact-mine { background: rgb(255 255 255 / .2); color: inherit; }
+.pact-due { font-weight: 500; opacity: .85; white-space: nowrap; }
+.pact-late:not(.pact-mine) { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+.pact-late.pact-mine { background: rgb(0 0 0 / .22); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .55); }
+.pact-done { opacity: .78; }
+.pact-done .pact-due { text-decoration: none; }
+.pact-menu {
+  margin-top: 6px; display: grid; gap: 2px; padding: 4px; min-width: 220px;
+  border-radius: 14px; background: var(--panel); color: var(--fg);
+  box-shadow: 0 8px 28px rgb(0 0 0 / .18), 0 0 0 1px var(--line);
+  animation: pact-in .14s ease-out;
+}
+.pact-menu button {
+  text-align: left; padding: 8px 10px; border-radius: 10px; font-size: 13.5px; font-weight: 550; cursor: pointer;
+}
+.pact-menu button:hover { background: var(--accent-soft); }
+.pact-menu button:disabled { opacity: .5; cursor: progress; }
+@keyframes pact-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .pact-menu { animation: none; } }
+
+/* ---------- «Работа → Сегодня» ---------- */
+.today-card {
+  background: var(--panel); border-radius: 20px; overflow: hidden;
+  box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / .04);
+  contain: content;
+}
+.today-ico {
+  width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent-ink); flex-shrink: 0;
+}
+.today-row {
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px 9px 16px; border-radius: 14px;
+  margin: 0 4px; transition: background-color .15s ease;
+}
+.today-row:hover { background: var(--hover); }
+.today-btn {
+  width: 34px; height: 34px; border-radius: 999px; display: grid; place-items: center;
+  color: var(--muted); cursor: pointer; transition: background-color .15s ease, color .15s ease, transform .1s ease;
+}
+.today-btn:hover { background: var(--hover); color: var(--fg); }
+.today-btn:active { transform: scale(.92); }
+.today-btn-ok { background: var(--accent-soft); color: var(--accent-ink); }
+.today-btn-ok:hover { background: var(--accent); color: var(--accent-fg); }
+.today-stat {
+  display: flex; flex-direction: column; align-items: flex-start; padding: 14px 16px; border-radius: 18px; text-align: left;
+  background: var(--panel); box-shadow: 0 0 0 1px var(--line); color: var(--fg);
+}
+.today-stat:not(:disabled) { cursor: pointer; }
+.today-stat:not(:disabled):hover { box-shadow: 0 0 0 1.5px var(--accent); }
+.today-stat-late {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--danger) 16%, var(--panel)), var(--panel));
+  color: var(--danger); box-shadow: 0 0 0 1px color-mix(in srgb, var(--danger) 35%, transparent);
+}
+html.dark[data-accent] .rail-active {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--b) 30%, transparent), color-mix(in srgb, var(--b) 8%, transparent));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .1), 0 0 22px -6px color-mix(in srgb, var(--b) 55%, transparent);
+}

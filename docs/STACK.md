@@ -82,6 +82,7 @@ PostgreSQL (Neon)  —  локально SQLite
 | `realtime.py` | Мгновенное пробуждение long-poll: локальная шина + Postgres `NOTIFY`. | `publish`, `register`/`unregister`, `ensure_listener`, `_after_commit` |
 | `notify.py` | Кому и что отправить push-уведомлением. | `deliver_message`, `deliver_decision`, `deliver_simple`, `message_jobs` |
 | `webpush.py` | Web Push без внешних библиотек (VAPID + шифрование aes128gcm). | `send_one`, `send_many`, `encrypt`, `vapid_public_key`, `generate_vapid_keys` |
+| `commitments.py` | «Договорённости»: распознаёт в русском тексте обещания («пришлю завтра») и просьбы («@Игорь, подготовь к пятнице») и разбирает срок в часовом поясе автора. Без внешних сервисов — текст не покидает сервер. | `detect`, `parse_due` |
 | `dlp.py` | «Страж утечек»: карты (алгоритм Луна), пароли, ключи в тексте. | `scan`, `_luhn` |
 | `totp.py` | Двухэтапная проверка: коды TOTP и резервные коды. | `new_secret`, `verify`, `otpauth_uri`, `new_backup_codes` |
 | `mailer.py` | SMTP-письма. | `send`, `reset_email`, `new_login_email`, `test_email` |
@@ -113,6 +114,8 @@ PostgreSQL (Neon)  —  локально SQLite
 | `stories.py` | `/api/stories` | Истории компании (24 ч), просмотры, реакции. |
 | `tasks.py` | `/api` | Задачи и проекты: статусы, чек-листы, комментарии, таймер, счётчики. |
 | `crm.py` | `/api/crm` | Сделки по стадиям, клиенты, история, аналитика воронки. |
+| `commitments.py` | `/api` | «Договорённости»: обещания и просьбы из переписки — список, «готово» с ответом в чат, перенос срока, «пнуть», в задачу, ручная отметка из меню сообщения. |
+| `work.py` | `/api/work/today` | «Работа → Сегодня»: обещания, ожидания, горящие задачи, встречи и застрявшие сделки одним запросом. |
 | `calendar.py` | `/api` | Встречи, приглашения, ответы, занятость, повестка. |
 | `timeman.py` | `/api` | Рабочий день: старт/пауза/финиш с проверкой присутствия, отчёты, сводка, настройки офисов. |
 | `vitals.py` | `/api` | Приём замеров скорости (`POST /metrics/vitals`) и сводка для админа (`GET /admin/vitals`): 75-й перцентиль по телефонам/ПК, самые медленные элементы. |
@@ -186,8 +189,8 @@ PostgreSQL (Neon)  —  локально SQLite
 | `context/AppContext.jsx` | Текущий пользователь, тема, вход/выход (`AppProvider`, `useApp`). |
 | `context/ChatsContext.jsx` | Список чатов, единый long-poll `/api/sync`, счётчики (`ChatsProvider`, `useChats`). |
 | `pages/` | Разделы: вход и регистрация, сброс пароля, чаты (`Home`), задачи, CRM, календарь, лента, база знаний, сотрудники, настройки, админка. |
-| `components/chat/` | Всё про переписку: `ChatList`, `ChatView`, `Composer` (поле ввода), `MessageBubble`, `MessageMenus`, `EmojiPanel`, `Sticker`, `PollCard`, `ChecklistCard`, `VisaCard`, `CallWindow`, `SecretChat`, `ThreadPanel`, `Topics`, `MediaPanel` и др. |
-| `components/layout/` | Каркас: `AppShell` (навигация), `CommandPalette` (⌘K), `Digest` (утренняя сводка), `CatchUp` («Пока вас не было»), `TwoFactor`, `SessionsList`, `PushSettings`, `RouteError`. |
+| `components/chat/` | Всё про переписку: `ChatList`, `ChatView`, `Composer` (поле ввода), `MessageBubble`, `MessageMenus`, `EmojiPanel`, `Sticker`, `PollCard`, `ChecklistCard`, `VisaCard`, `CommitmentChip` (плашка договорённости), `CallHost` + `CallWindow` (окно звонка грузится только при звонке), `SecretChat`, `ThreadPanel`, `Topics`, `MediaPanel` и др. |
+| `components/layout/` | Каркас: `AppShell` (навигация), `PaletteHost` + `CommandPalette` (⌘K, грузится при первом вызове), `Digest` (утренняя сводка), `CatchUp` («Пока вас не было»), `TwoFactor`, `SessionsList`, `PushSettings`, `RouteError`. |
 | `components/social/` | Истории (`Stories`, `StoryStrip`, `StoryRing`), поздравления, доп. настройки, `AppSpeed` — «Скорость приложения» в Центре безопасности. |
 | `components/work/` | Канбан, карточки и формы задач и сделок, события календаря. |
 | `components/ui/` | Общие элементы: `kit.jsx` (кнопки, окна, поля), `Icon`, `HScroll`, `AnimatedEmoji`. |
@@ -216,6 +219,8 @@ PostgreSQL (Neon)  —  локально SQLite
 | `stories.js` | Истории: данные, просмотр, редактор. | `useStories`, `openStories`, `markViewed`, `reactStory`, `compressImage` |
 | `social.js` | Лента, праздники, утренняя сводка. | `useFeedUnread`, `markDigestSeen`, `celebrationTitle` |
 | `work.js` | Задачи, CRM, календарь: статусы, стадии, даты, счётчики. | `TASK_STATUS`, `DEAL_STAGES`, `money`, `dueLabel`, `useWorkCounters` |
+| `commitments.js` | Договорённости: подпись срока («пт 18:00») и действия. | `dueShort`, `commitmentAction` |
+| `accent.js` | Свой цвет мессенджера: 8 акцентов, каждый в паре «светлый/тёмный». | `ACCENTS`, `applyAccent` |
 | `search.js` | «Не та раскладка» (ghbdtn → привет), варианты запроса, объединение результатов, ленивая загрузка нечёткого поиска. | `fixLayout`, `queryVariants`, `loadFuzzy`, `plainSearch`, `mergeById` |
 | `fuzzy.js` | Нечёткий поиск на fuse.js (отдельный кусок бандла). | `fuzzy` |
 | `vitals.js` | Сбор и отправка замеров скорости пачками. | `startVitals`, `reportMetric` |

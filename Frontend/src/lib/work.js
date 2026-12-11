@@ -145,7 +145,7 @@ export const timeAgo = (iso) => {
 
 // ---------- счётчики для меню (одни на всё приложение) ----------
 
-let counters = { tasks: { overdue: 0, new: 0, review: 0, total: 0, active: 0 }, calendar: { invites: 0, next: null } }
+let counters = { tasks: { overdue: 0, new: 0, review: 0, total: 0, active: 0 }, commitments: { overdue: 0, soon: 0 }, calendar: { invites: 0, next: null } }
 const subs = new Set()
 let timer = null
 let inflight = null

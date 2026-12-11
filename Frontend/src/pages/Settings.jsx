@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { api } from '../lib/api'
 import { imageToDataUrl, imageToWallpaper } from '../lib/format'
 import { WALLPAPERS, findWallpaper } from '../lib/wallpapers'
+import { ACCENTS, accentOf } from '../lib/accent'
 import ChatBackdrop from '../components/chat/ChatBackdrop'
 import PushSettings from '../components/layout/PushSettings'
 import SessionsList from '../components/layout/SessionsList'
@@ -212,6 +213,30 @@ const Settings = () => {
                 {t.label}
               </button>
             ))}
+          </div>
+          <p className="text-sm font-semibold mb-1">Цвет мессенджера</p>
+          <p className="text-[13px] text-muted mb-2.5">
+            Кнопки, свои сообщения, меню и фон. В светлой теме — цвет с белым, в тёмной — с чёрным. Видите только вы.
+          </p>
+          <div className="flex flex-wrap gap-2.5 mb-5" role="radiogroup" aria-label="Цвет мессенджера">
+            {ACCENTS.map((a) => {
+              const on = accentOf(user.accent).id === a.id
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  aria-label={a.label}
+                  title={a.label}
+                  onClick={() => save({ accent: a.id }, null)}
+                  style={{ '--sw-l': a.light, '--sw-d': a.dark }}
+                  className={`accent-swatch relative w-11 h-11 rounded-full cursor-pointer transition-transform hover:scale-110 active:scale-95 ${on ? 'ring-2 ring-offset-2 ring-offset-panel ring-fg' : 'ring-1 ring-black/10'}`}
+                >
+                  {on && <Icon name="check" className="absolute inset-0 m-auto w-5 h-5 text-white drop-shadow" strokeWidth={3} />}
+                </button>
+              )
+            })}
           </div>
           <p className="text-sm font-semibold mb-2">Фон чата</p>
           <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">

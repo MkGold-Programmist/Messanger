@@ -23,6 +23,7 @@ import { AiModal, HistoryModal, LangPicker, QuoteModal } from './MessageTools'
 import { enqueue, flushOutbox, hasQueued, newClientId, useOutbox } from '../../lib/outbox'
 import { TopicBar, TopicModal } from './Topics'
 import { useStable } from '../../lib/useStable'
+import { commitmentAction } from '../../lib/commitments'
 import { measureFrom } from '../../lib/perfmark'
 import { canSpeak, speak } from '../../lib/speech'
 
@@ -713,6 +714,31 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     }
   }, [toast, refreshPending])
 
+  // «Договорённости»: готово / перенести / в задачи / не договорённость — плашка обновляется сразу.
+  const commitment = useCallback(async (msg, action, body) => {
+    try {
+      const { brief, res } = await commitmentAction(msg.commitment.id, action, body)
+      setMessages((list) => list.map((m) => (m.id === msg.id ? { ...m, commitment: brief } : m)))
+      if (action === 'task') toast('Задача создана — она в разделе «Работа»', 'success')
+      else if (action === 'due') toast('Срок перенесён, напомню заранее', 'success')
+      return res
+    } catch (e) {
+      toast(e.message, 'error')
+      throw e
+    }
+  }, [toast])
+
+  const markCommitment = useStable(async (msg, ownerId) => {
+    try {
+      const c = await api.post(`/api/messages/${msg.id}/commitment`, { owner_id: ownerId })
+      const brief = { id: c.id, kind: c.kind, status: c.status, due_at: c.due_at, owner: c.owner && { id: c.owner.id, display_name: c.owner.display_name }, mine: c.mine, can_act: true }
+      setMessages((list) => list.map((m) => (m.id === msg.id ? { ...m, commitment: brief } : m)))
+      toast(c.due_at ? 'Договорённость сохранена — напомню до срока' : 'Договорённость сохранена — срок можно поставить на плашке', 'success')
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  })
+
   const openRef = useStable((ref) => navigate(`/c/${ref.chat_id}?m=${ref.message_id}`))
 
   const retry = useStable((msg) => {
@@ -968,6 +994,13 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     if (open && !chat?.is_saved) list.push({ label: 'В Избранное', icon: 'bookmark', run: () => saveToFavorites(msg) })
     if (workspace?.ai_enabled && plainText && open && msg.kind !== 'sticker') list.push({ label: 'Перевести', icon: 'globe', run: () => setLangFor(msg) })
     if (open && msg.kind !== 'poll') list.push({ label: 'Напомнить', icon: 'bell', run: () => setReminding(msg) })
+    if (open && plainText && msg.kind === 'text' && !msg.commitment && !chat?.is_saved && chat?.type !== 'channel' && !msg.pending) {
+      if (mine) list.push({ label: 'Это моё обещание', icon: 'flag', run: () => markCommitment(msg, user.id) })
+      else {
+        list.push({ label: 'Это просьба ко мне', icon: 'flag', run: () => markCommitment(msg, user.id) })
+        if (msg.sender) list.push({ label: `Обещание: ${msg.sender.display_name.split(' ')[0]}`, icon: 'flag', run: () => markCommitment(msg, msg.sender.id) })
+      }
+    }
     if (open && (plainText || (msg.file && msg.kind !== 'round'))) list.push({ label: 'Создать задачу', icon: 'tasks', run: () => setTaskFrom(msg) })
     if (open && (plainText || (msg.file && msg.kind !== 'round')) && !chat?.is_saved) list.push({ label: 'Создать встречу', icon: 'calendar', run: () => meetingFrom(msg) })
     if (open && msg.file?.id && (msg.file.mime === 'image/gif' || (/^video\/(mp4|webm)$/.test(msg.file.mime) && msg.file.size <= 8 * 1024 * 1024)) && msg.kind !== 'sticker')
@@ -1166,6 +1199,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
                       onVote={vote}
                       onClosePoll={closePoll}
                       onChecklist={checklistAction}
+                      onCommitment={isSecret ? undefined : commitment}
                       onRetry={retry}
                       onOpenRef={openRef}
                       showAuthor={!sameAuthorPrev}
