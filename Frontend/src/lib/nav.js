@@ -83,6 +83,7 @@ let pendingTo = null
 // ---------- предзагрузка разделов ----------
 
 export const ROUTES = {
+  '/work': () => import('../pages/Work'),
   '/tasks': () => import('../pages/Tasks'),
   '/crm': () => import('../pages/Crm'),
   '/calendar': () => import('../pages/Calendar'),

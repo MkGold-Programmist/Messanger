@@ -6,6 +6,7 @@ import { DEAL_STAGES, dueLabel, money, OPEN_STAGES, stageOf } from '../lib/work'
 import { Avatar, Button, Empty, Field, IconButton, inputClass, Modal, Spinner } from '../components/ui/kit'
 import Icon from '../components/ui/Icon'
 import { PageHeader, Segmented, Stat } from '../components/work/ui'
+import WorkTabs from '../components/work/WorkTabs'
 import Kanban from '../components/work/Kanban'
 import DealForm from '../components/work/DealForm'
 import DealCard from '../components/work/DealCard'
@@ -301,7 +302,8 @@ const Crm = () => {
   return (
     <div className="flex-1 min-w-0 flex flex-col bg-bg">
       <PageHeader
-        title="CRM"
+        nav={<WorkTabs />}
+        title="Сделки и клиенты"
         subtitle="Сделки, клиенты и воронка продаж"
         icon="funnel"
         actions={

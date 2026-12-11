@@ -135,8 +135,8 @@ const Digest = () => {
           )}
           <div className="grid grid-cols-3 gap-2">
             <Stat icon="calendar" value={d.meetings.length} label="встреч" onClick={() => go('/calendar')} />
-            <Stat icon="tasks" value={d.tasks_today.length} label="задач на сегодня" onClick={() => go('/tasks')} />
-            <Stat icon="flag" value={d.overdue.length} label="просрочено" alert onClick={() => go('/tasks')} />
+            <Stat icon="tasks" value={d.tasks_today.length} label="задач на сегодня" onClick={() => go('/work')} />
+            <Stat icon="flag" value={d.overdue.length} label="просрочено" alert onClick={() => go('/work')} />
             <Stat icon="chat" value={d.unread_chats} label="чатов с новыми" onClick={() => go('/')} />
             <Stat icon="eye" value={d.review} label="ждут проверки" onClick={() => go('/tasks')} />
             <Stat icon="funnel" value={d.open_deals} label="сделок в работе" onClick={() => go('/crm')} />

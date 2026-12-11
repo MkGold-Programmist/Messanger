@@ -468,6 +468,10 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
         ).all()
     )
 
+    from .routers.commitments import briefs_for  # «Договорённости»: плашка под сообщением
+
+    pacts = briefs_for(db, [m.id for m in messages if m.kind == "text" and not m.deleted_at and not m.scheduled_at], viewer)
+
     out = []
     for m in messages:
         deleted = m.deleted_at is not None
@@ -521,6 +525,7 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
                 "request": None if deleted or not m.request_kind else request_dict(m, decisions.get(m.id, []), members, names, viewer),
                 "poll": poll_dict(polls[m.id], votes.get(polls[m.id].id, []), names, viewer, m) if m.id in polls and not deleted else None,
                 "checklist": checklist_dict(checklists[m.id], names, viewer, m) if m.id in checklists and not deleted else None,
+                "commitment": pacts.get(m.id),
                 "scheduled_at": iso(m.scheduled_at),
                 "topic_id": m.topic_id,
                 "link_preview": None if deleted else linkpreview.preview_dict(m, viewer.id),

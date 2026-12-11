@@ -8,6 +8,7 @@ import VisaCard from './VisaCard'
 import RichText from './RichText'
 import PollCard from './PollCard'
 import ChecklistCard from './ChecklistCard'
+import CommitmentChip from './CommitmentChip'
 import AnimatedEmoji from '../ui/AnimatedEmoji'
 import { animatedFile } from '../../lib/emojiAnimated'
 import { VideoPlayer, VoicePlayer } from './MediaPlayer'
@@ -242,7 +243,7 @@ const changedReactions = (before, after) => {
 const TAP_IGNORE = 'button, a, video, audio, input, textarea, select, label, summary, [role=button], [role=slider], [contenteditable], [data-no-menu], .spoiler'
 const bubbleEl = (node) => node?.closest?.('[data-bubble]') || null
 
-const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, showAvatar, readCount, members, secure, highlighted, onContext, onReact, onJump, onReply, onDecide, onVote, onClosePoll, onChecklist, onRetry, onOpenRef, onOpenThread, onHistory, translation, onCloseTranslation, onOpenForeign, selectMode = false, selected = false, onSelect }) => {
+const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, showAvatar, readCount, members, secure, highlighted, onContext, onReact, onJump, onReply, onDecide, onVote, onClosePoll, onChecklist, onCommitment, onRetry, onOpenRef, onOpenThread, onHistory, translation, onCloseTranslation, onOpenForeign, selectMode = false, selected = false, onSelect }) => {
   const [revealed, setRevealed] = useState(false)
   const [fresh] = useState(() => isFreshMessage(msg))
   // Реакция «прыгает», только когда её счётчик изменился у уже показанного сообщения
@@ -548,6 +549,9 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
           </div>
         )}
         </>
+        )}
+        {msg.commitment && !msg.deleted && !sealed && onCommitment && (
+          <CommitmentChip c={msg.commitment} mine={mine} onAction={(action, body) => onCommitment(msg, action, body)} />
         )}
         {msg.ref && !msg.deleted && (
           <button

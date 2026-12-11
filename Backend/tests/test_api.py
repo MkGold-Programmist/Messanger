@@ -593,6 +593,76 @@ def test_silent_message_no_push(monkeypatch):
     webpush.vapid_private_key.cache_clear()
 
 
+def test_commitments():
+    gid, cid = STATE["group"], STATE["direct"]
+    from datetime import timedelta
+
+    from datetime import datetime, timezone
+
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models import Message as M
+    from app.models_work import Commitment
+
+    with SessionLocal() as db:  # прошлые тесты писали быстро — снимаем антиспам-окно
+        for row in db.execute(select(M).where(M.created_at > datetime.now(timezone.utc) - timedelta(minutes=1))).scalars():
+            row.created_at = row.created_at - timedelta(minutes=1)
+        db.commit()
+    # Обещание в личном чате: плашка под сообщением, ждёт собеседник.
+    m = client.post(f"/api/chats/{cid}/messages", json={"text": "Пришлю отчёт завтра"}, headers=auth("bob")).json()
+    pact = m["commitment"]
+    assert pact and pact["kind"] == "promise" and pact["mine"] and pact["due_at"]
+    mine = client.get("/api/commitments", headers=auth("bob")).json()
+    texts = {c["id"]: c["text"] for c in mine["mine"]}
+    assert texts[pact["id"]] == "Пришлю отчёт завтра"
+    assert "Срочно посмотри отчёт" in texts.values()  # просьба из личного чата раньше тоже распознана
+    assert pact["id"] in [c["id"] for c in client.get("/api/commitments", headers=auth("alice")).json()["waiting"]]
+    # Напоминание автору ждёт своего часа в «Избранном», а текст хранится зашифрованным.
+    with SessionLocal() as db:
+        row = db.get(Commitment, pact["id"])
+        assert "отчёт" not in (row.text_enc or "")
+        assert db.get(M, row.reminder_message_id).scheduled_at is not None
+        reminder_id = row.reminder_message_id
+    # Просьба по @нику в группе — исполнитель тот, кого позвали.
+    r = client.post(f"/api/chats/{gid}/messages", json={"text": "@bob подготовь договор к среде"}, headers=auth("alice")).json()
+    assert r["commitment"]["kind"] == "request" and r["commitment"]["owner"]["id"] == STATE["bob"]["id"]
+    assert client.post(f"/api/chats/{gid}/messages", json={"text": "Привет всем"}, headers=auth("alice")).json()["commitment"] is None
+    # Чужому договорённость не видна и недоступна.
+    assert client.post(f"/api/commitments/{pact['id']}/done", json={}, headers=auth("carol")).status_code == 404
+    # Готово: ответ в чат, напоминание снято.
+    done = client.post(f"/api/commitments/{pact['id']}/done", json={"reply": True}, headers=auth("bob")).json()
+    assert done["status"] == "done"
+    with SessionLocal() as db:
+        assert db.get(M, reminder_id) is None
+    last = client.get(f"/api/chats/{cid}/messages", headers=auth("alice")).json()["messages"][-1]
+    assert last["text"] == "✅ Готово" and last["reply_to"]["id"] == m["id"]
+    # Просьбу — в задачи; перенос срока; «не договорённость».
+    assert client.post(f"/api/commitments/{r['commitment']['id']}/nudge", headers=auth("alice")).status_code == 200
+    assert client.post(f"/api/commitments/{r['commitment']['id']}/nudge", headers=auth("alice")).status_code == 429
+    assert client.post(f"/api/commitments/{r['commitment']['id']}/nudge", headers=auth("bob")).status_code == 400  # себя не пинают
+    t = client.post(f"/api/commitments/{r['commitment']['id']}/task", headers=auth("bob")).json()
+    task = client.get(f"/api/tasks/{t['task_id']}", headers=auth("bob")).json()
+    assert task["responsible"]["id"] == STATE["bob"]["id"] and task["deadline"]
+    due = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+    moved = client.post(f"/api/commitments/{r['commitment']['id']}/due", json={"due_at": due}, headers=auth("alice")).json()
+    assert moved["due_at"][:10] == due[:10]
+    client.post(f"/api/commitments/{r['commitment']['id']}/dismiss", headers=auth("alice"))
+    gm = client.get(f"/api/chats/{gid}/messages", headers=auth("bob")).json()["messages"]
+    assert next(x for x in gm if x["id"] == r["id"])["commitment"] is None
+    assert any(x["text"].startswith("@bob, напоминаю про «Подготовь договор к среде»") for x in gm if x["text"])
+    # Вручную из меню сообщения.
+    plain = client.post(f"/api/chats/{cid}/messages", json={"text": "Посмотрим"}, headers=auth("alice")).json()
+    manual = client.post(f"/api/messages/{plain['id']}/commitment", json={"due_at": due}, headers=auth("bob")).json()
+    assert manual["kind"] == "promise" and manual["owner"]["id"] == STATE["alice"]["id"]  # Алиса взяла на себя
+    to_me = client.post(f"/api/messages/{plain['id']}/commitment", json={"owner_id": STATE["bob"]["id"]}, headers=auth("bob")).json()
+    assert to_me["kind"] == "request" and to_me["mine"] and to_me["counterpart"]["id"] == STATE["alice"]["id"]
+    assert "commitments" in client.get("/api/work/counters", headers=auth("alice")).json()
+    today = client.get("/api/work/today", headers=auth("bob")).json()
+    assert {"commitments", "tasks", "deals", "events", "summary"} <= today.keys()
+    assert any(c["id"] == to_me["id"] for c in today["commitments"]["mine"])
+
+
 def test_admin():
     assert client.get("/api/admin/overview", headers=auth("bob")).status_code == 403
     ov = client.get("/api/admin/overview", headers=auth("alice")).json()

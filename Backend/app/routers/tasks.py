@@ -20,6 +20,7 @@ from ..deps import get_current_user
 from ..models import ChatMember, Message, User, utcnow
 from ..models_work import Deal, DealActivity, Event, EventAttendee, Task, TaskCheck, TaskComment, TaskMember
 from ..work_common import active_user, aware, dec, enc, is_admin, iso, mini_user, users_map
+from .commitments import counters as commitment_counters
 
 router = APIRouter(prefix="/api", tags=["tasks"])
 
@@ -575,5 +576,6 @@ def work_counters(user: User = Depends(get_current_user), db: Session = Depends(
     ).scalar_one_or_none()
     return {
         "tasks": {"overdue": overdue, "new": fresh, "review": review, "total": overdue + fresh + review, "active": active},
+        "commitments": commitment_counters(db, user),
         "calendar": {"invites": invites, "next": {"id": soon.id, "title": dec(soon.title_enc), "starts_at": iso(soon.starts_at)} if soon else None},
     }

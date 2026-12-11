@@ -4,6 +4,7 @@ import { clearOutbox } from '../lib/outbox'
 import { api, refreshSession, tokenStore } from '../lib/api'
 import { disablePush } from '../lib/push'
 import { wipeDeviceKey } from '../lib/e2e'
+import { applyAccent } from '../lib/accent'
 
 const AppContext = createContext(null)
 
@@ -93,10 +94,16 @@ export const AppProvider = ({ children }) => {
     return () => mq.removeEventListener('change', onChange)
   }, [user?.theme])
 
+  // Цвет мессенджера: из профиля (на всех устройствах один), до входа — из памяти устройства.
+  const accent = user?.accent
+  useEffect(() => {
+    if (accent !== undefined) applyAccent(accent)
+  }, [accent])
+
   // Оформление и статус применяются сразу, не дожидаясь сервера (холодный старт
   // serverless-функции может занимать секунду). При ошибке — откат.
   const updateProfile = useCallback(async (patch) => {
-    const instant = ['theme', 'wallpaper', 'show_last_seen', 'status_text', 'status_emoji']
+    const instant = ['theme', 'accent', 'wallpaper', 'show_last_seen', 'status_text', 'status_emoji']
     const optimistic = Object.fromEntries(Object.entries(patch).filter(([k]) => instant.includes(k)))
     let previous = null
     if (Object.keys(optimistic).length) {
@@ -105,6 +112,7 @@ export const AppProvider = ({ children }) => {
         return { ...u, ...optimistic }
       })
       if (optimistic.theme) applyAppearance(optimistic.theme)
+      if (optimistic.accent) applyAccent(optimistic.accent)
     }
     try {
       const updated = await api.patch('/api/users/me', patch)
@@ -114,6 +122,7 @@ export const AppProvider = ({ children }) => {
       if (previous) {
         setUser(previous)
         applyAppearance(previous.theme)
+        applyAccent(previous.accent)
       }
       throw e
     }
