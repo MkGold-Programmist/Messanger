@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Icon from '../ui/Icon'
 import { dueShort } from '../../lib/commitments'
 
@@ -7,6 +7,19 @@ import { dueShort } from '../../lib/commitments'
 export default function CommitmentChip({ c, mine, onAction }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const ref = useRef(null)
+  // Меню закрывается по клику мимо и по Esc.
+  useEffect(() => {
+    if (!open) return
+    const away = (e) => { if (!ref.current?.contains(e.target)) setOpen(false) }
+    const esc = (e) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('pointerdown', away, true)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('pointerdown', away, true)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [open])
   const done = c.status === 'done'
   const overdue = !done && c.due_at && new Date(c.due_at) < new Date()
   const who = c.kind === 'request' && c.owner ? (c.mine ? 'вам' : c.owner.display_name.split(' ')[0]) : null
@@ -22,7 +35,7 @@ export default function CommitmentChip({ c, mine, onAction }) {
   }
   const tone = done ? 'pact-done' : overdue ? 'pact-late' : 'pact-open'
   return (
-    <div className="mt-1.5 clear-both" data-no-menu>
+    <div ref={ref} className="mt-1.5 clear-both" data-no-menu>
       <button
         type="button"
         disabled={!c.can_act}
