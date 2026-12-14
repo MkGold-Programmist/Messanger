@@ -157,3 +157,25 @@ export const navigateSmooth = (navigate, to) => {
     navigate(to)
   })
 }
+
+// Раскрываем новую палитру из центра нажатой кнопки. Сеть не задерживает отрисовку.
+export function revealAppearance(button, update) {
+  if (!document.startViewTransition || transitionRunning() || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    update()
+    return
+  }
+  const rect = button.getBoundingClientRect()
+  const x = rect.left + rect.width / 2
+  const y = rect.top + rect.height / 2
+  const size = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y))
+  const root = document.documentElement
+  root.dataset.reveal = ''
+  root.style.setProperty('--reveal-x', x + 'px')
+  root.style.setProperty('--reveal-y', y + 'px')
+  root.style.setProperty('--reveal-size', size + 'px')
+  const cleanup = () => {
+    delete root.dataset.reveal
+    for (const prop of ['x', 'y', 'size']) root.style.removeProperty('--reveal-' + prop)
+  }
+  document.startViewTransition(() => { update() }).finished.then(cleanup, cleanup)
+}

@@ -8,6 +8,7 @@ export const WALLPAPERS = [
   { id: 'waves', label: 'Волны', src: '/wallpapers/waves.svg', size: '160px 40px' },
   { id: 'hatch', label: 'Штрих', css: 'wallpaper-hatch' },
   { id: 'plain', label: 'Без узора', css: 'wallpaper-plain' },
+  { id: 'silk', label: 'Шёлк', css: 'wallpaper-silk' },
 ]
 
-export const findWallpaper = (id) => WALLPAPERS.find((w) => w.id === id) || (id === 'blueprint' ? WALLPAPERS[6] : WALLPAPERS[0])
+export const findWallpaper = (id) => WALLPAPERS.find((w) => w.id === (id === 'blueprint' ? 'hatch' : id)) || WALLPAPERS[0]

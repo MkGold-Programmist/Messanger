@@ -1,3 +1,5 @@
+import { revealAppearance } from '../lib/nav'
+import TabArt from '../components/ui/TabArt'
 import { useRef, useState } from 'react'
 import { api } from '../lib/api'
 import { imageToDataUrl, imageToWallpaper } from '../lib/format'
@@ -206,10 +208,10 @@ const Settings = () => {
               <button
                 key={t.id}
                 type="button"
-                onClick={() => save({ theme: t.id }, null)}
+                onClick={(e) => user.theme !== t.id && revealAppearance(e.currentTarget, () => save({ theme: t.id }, null))}
                 className={`flex flex-col items-center gap-1.5 py-3 rounded-xl border-2 text-sm font-semibold transition cursor-pointer ${user.theme === t.id ? 'border-accent text-accent-ink bg-accent/8' : 'border-line hover:bg-hover'}`}
               >
-                <Icon name={t.icon} />
+                <TabArt name={t.icon} />
                 {t.label}
               </button>
             ))}
@@ -229,7 +231,7 @@ const Settings = () => {
                   aria-checked={on}
                   aria-label={a.label}
                   title={a.label}
-                  onClick={() => save({ accent: a.id }, null)}
+                  onClick={(e) => !on && revealAppearance(e.currentTarget, () => save({ accent: a.id }, null))}
                   style={{ '--sw-l': a.light, '--sw-d': a.dark }}
                   className={`accent-swatch relative w-11 h-11 rounded-full cursor-pointer transition-transform hover:scale-110 active:scale-95 ${on ? 'ring-2 ring-offset-2 ring-offset-panel ring-fg' : 'ring-1 ring-black/10'}`}
                 >

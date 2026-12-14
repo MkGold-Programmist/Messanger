@@ -1779,3 +1779,82 @@ def test_avatar_change_reaches_open_chats():
     assert woke["version"] != first["version"]  # long-poll разбужен сменой аватара
     fresh = woke["chat"]["avatars"][bob_id]
     assert fresh and fresh != old
+
+
+def test_filtered_chat_search():
+    from app.models import Chat, ChatMember, Reaction, StoredFile
+    from app.security import encrypt_text
+
+    alice, bob = STATE["alice"]["id"], STATE["bob"]["id"]
+    now = utcnow()
+    with SessionLocal() as db:
+        group, news, secret, private = [Chat(type=t) for t in ("group", "channel", "secret", "direct")]
+        db.add_all([group, news, secret, private])
+        db.flush()
+        for chat in (group, news, secret, private):
+            db.add(ChatMember(chat_id=chat.id, user_id=alice))
+        db.add(ChatMember(chat_id=group.id, user_id=bob))
+        cid, channel, locked, direct = group.id, news.id, secret.id, private.id
+
+        def add(text="Тест", chat_id=cid, sender=alice, **options):
+            m = Message(chat_id=chat_id, sender_id=sender, text_enc=encrypt_text(text), **options)
+            db.add(m)
+            db.flush()
+            return m.id
+
+        old = add(created_at=now - timedelta(days=8))
+        poll = add("Где встречаемся?", kind="poll", created_at=now)
+        answer = add("В офисе", sender=bob, reply_to_id=poll, created_at=now + timedelta(seconds=1))
+        add(reply_to_id=poll)
+        check = add("План", kind="checklist")
+        post = add("Новость", chat_id=channel)
+        add("Секрет", chat_id=locked)
+        for field in ({"is_confidential": True}, {"scheduled_at": now}, {"deleted_at": now},
+                      {"expires_at": now}, {"kind": "system"}):
+            add("Невидимое", **field)
+        for mid, uid, emoji in ((old, alice, "👍"), (poll, bob, "👍"), (poll, bob, "❤️"),
+                                (answer, bob, "👍"), (answer, alice, "❤️"), (post, alice, "👍")):
+            db.add(Reaction(message_id=mid, user_id=uid, emoji=emoji))
+        files = []
+        for mime, name in [("image/png", "Экран.png"), ("audio/webm", "voice.webm")]:
+            f = StoredFile(owner_id=alice, mime=mime, name=name, size=1, data=b"x")
+            db.add(f)
+            db.flush()
+            files.append(add("", file_id=f.id))
+        pages = [add(chat_id=direct) for _ in range(32)]
+        db.commit()
+
+    def find(chat_id=cid, actor="alice", **params):
+        return client.post(f"/api/chats/{chat_id}/find", headers=auth(actor), json=params)
+
+    def ids(**params):
+        return [m["id"] for m in find(**params).json()["messages"]]
+
+    assert client.post(f"/api/chats/{cid}/find", json={}).status_code == 401
+    assert find(q="x" * 101).status_code == 422
+    assert find(channel, actor="bob").status_code == 404
+    assert find(locked).status_code == 403
+    assert find(start="2026-04-03").status_code == 422
+    assert find(start=now.isoformat(), end=now.isoformat()).status_code == 422
+    assert find(direct, category="popular").status_code == 422
+    assert ids(q="невидимое") == []
+    assert ids(category="poll", q="ВСТРЕЧАЕМСЯ", start=now.isoformat(),
+               end=(now + timedelta(seconds=1)).isoformat()) == [poll]
+    assert ids(category="checklist") == [check]
+    assert ids(sender_id=bob) == [answer]
+    assert ids(category="replies") == [answer]
+    assert ids(category="reacted") == [answer, old]
+    assert ids(category="files") == files[::-1]
+    assert ids(category="media", q="экран") == files[:1]
+    assert ids(category="audio") == files[1:]
+    assert ids(chat_id=channel, category="popular") == [post]
+    top = find(category="popular").json()["messages"]
+    assert [(m["id"], m["fans"]) for m in top] == [(answer, 2), (poll, 1)]
+    page = find(direct).json()
+    assert len(page["messages"]) == 30
+    assert ids(chat_id=direct, before_id=page["before_id"]) == pages[1::-1]
+    history = client.get(f"/api/chats/{direct}/messages", headers=auth("alice"),
+                         params={"around_id": pages[3], "limit": 10}).json()
+    assert history["has_newer"] and pages[3] in [m["id"] for m in history["messages"]]
+    latest = client.get(f"/api/chats/{direct}/messages", headers=auth("alice"), params={"limit": 10}).json()
+    assert not latest["has_newer"] and latest["messages"][-1]["id"] == pages[-1]

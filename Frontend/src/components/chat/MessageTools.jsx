@@ -1,3 +1,4 @@
+import TabArt from '../ui/TabArt'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api } from '../../lib/api'
 import { dayLabel, timeHM } from '../../lib/format'
@@ -178,7 +179,7 @@ export const AiModal = ({ open, chat, onClose, onInsert, toast }) => {
               onClick={() => setTab(id)}
               className={`flex-1 h-9 rounded-lg text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition ${tab === id ? 'bg-panel shadow-sm text-fg' : 'text-muted hover:text-fg'}`}
             >
-              <Icon name={icon} className="w-4 h-4 hidden sm:block" />
+              <TabArt name={icon} className="size-5 hidden sm:block" />
               {label}
             </button>
           ))}
