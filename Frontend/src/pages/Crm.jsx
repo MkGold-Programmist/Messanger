@@ -231,10 +231,10 @@ const Analytics = () => {
           value={days}
           onChange={setDays}
           items={[
-            { id: 7, label: '7 дней' },
-            { id: 30, label: '30 дней' },
-            { id: 90, label: 'Квартал' },
-            { id: 365, label: 'Год' },
+            { id: 7, icon: 'calendar', label: '7 дней' },
+            { id: 30, icon: 'calendar', label: '30 дней' },
+            { id: 90, icon: 'grid', label: 'Квартал' },
+            { id: 365, icon: 'chart', label: 'Год' },
           ]}
         />
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -329,8 +329,8 @@ const Crm = () => {
                   value={mine ? 'mine' : 'all'}
                   onChange={(v) => setMine(v === 'mine')}
                   items={[
-                    { id: 'all', label: 'Все' },
-                    { id: 'mine', label: 'Мои' },
+                    { id: 'all', icon: 'grid', label: 'Все' },
+                    { id: 'mine', icon: 'user', label: 'Мои' },
                   ]}
                 />
               )}

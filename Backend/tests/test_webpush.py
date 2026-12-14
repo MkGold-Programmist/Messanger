@@ -33,3 +33,9 @@ def test_vapid_roundtrip(monkeypatch):
     header = webpush._vapid_header("https://fcm.googleapis.com/fcm/send/abc")
     assert header.startswith("vapid t=") and header.endswith(f"k={public}")
     webpush.vapid_private_key.cache_clear()
+
+
+def test_invalid_subscription_is_retired():
+    from app.webpush import Target, send_one
+
+    assert send_one(Target("https://push.example/example", "B" * 87, "A" * 22), {}) == 410

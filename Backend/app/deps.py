@@ -49,7 +49,7 @@ def audit(db: Session, request: Request | None, actor: User | None, action: str,
     )
 
 
-def get_current_user(
+def get_session_user(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
@@ -60,13 +60,21 @@ def get_current_user(
     payload = decode_access_token(credentials.credentials)
     if not payload:
         raise unauthorized
-    user = db.get(User, payload.get("sub"))
-    if user is None or not user.is_active or user.token_version != payload.get("ver"):
+    row = db.execute(
+        select(User, UserSession, Workspace.require_2fa)
+        .join(UserSession, UserSession.user_id == User.id)
+        .outerjoin(Workspace, Workspace.id == 1)
+        .where(User.id == payload.get("sub"), UserSession.id == payload.get("sid"))
+    ).first()
+    if row is None:
         raise unauthorized
-    session = db.get(UserSession, payload.get("sid") or "")
+    user, session, require_2fa = row
     now = utcnow()
-    if session is None or session.user_id != user.id or session.revoked_at is not None or session.expires_at <= now:
+    if not user.is_active or user.token_version != payload.get("ver"):
         raise unauthorized
+    if session.revoked_at is not None or session.expires_at <= now:
+        raise unauthorized
+    request.state.require_2fa = bool(require_2fa)
     request.state.session = session
     if now - session.last_used_at > timedelta(minutes=2):
         session.last_used_at = now
@@ -76,6 +84,18 @@ def get_current_user(
         user.last_seen_at = now
     if db.dirty:
         db.commit()
+    return user
+
+
+def check_enrollment(user: User, required: bool) -> None:
+    if required and not user.totp_enabled:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, {
+            "code": "setup_2fa", "message": "Настройте двухэтапную проверку",
+        })
+
+
+def get_current_user(request: Request, user: User = Depends(get_session_user)) -> User:
+    check_enrollment(user, request.state.require_2fa)
     return user
 
 

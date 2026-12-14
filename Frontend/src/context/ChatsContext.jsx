@@ -20,7 +20,7 @@ const RETRY_MS = 3000
   входящие визы и изменения открытого чата. Раньше это были три разных опроса.
 */
 export const ChatsProvider = ({ children }) => {
-  const { user } = useApp()
+  const { user, refreshMe } = useApp()
   const navigate = useNavigate()
   const [chats, setChats] = useState([])
   const [loading, setLoading] = useState(true)
@@ -113,6 +113,7 @@ export const ChatsProvider = ({ children }) => {
       setOnline(true)
     } catch (e) {
       if (e.name === 'AbortError') return // запрос заменён более свежим
+      if (e.status === 403 && e.data?.code === 'setup_2fa') await refreshMe().catch(() => {})
       delay = RETRY_MS
       if (e.status === 0) setOnline(false)
     } finally {
@@ -121,7 +122,7 @@ export const ChatsProvider = ({ children }) => {
       if (!ctrl.signal.aborted) setLoading(false)
     }
     if (controller.current === ctrl) timer.current = setTimeout(() => tickRef.current?.(), delay)
-  }, [detectNew])
+  }, [detectNew, refreshMe])
 
   useEffect(() => {
     tickRef.current = tick
@@ -186,6 +187,11 @@ export const ChatsProvider = ({ children }) => {
     setChats((list) => list.map((c) => (c.id === id ? { ...c, ...(typeof patch === 'function' ? patch(c) : patch) } : c)))
   }, [])
 
+  const markChatsRead = useCallback((ids) => {
+    const read = new Set(ids)
+    setChats((list) => list.map((c) => read.has(c.id) ? { ...c, unread_count: 0, mentions: 0 } : c))
+  }, [])
+
   const upsertChat = useCallback((chat) => {
     setChats((list) => (list.some((c) => c.id === chat.id) ? list.map((c) => (c.id === chat.id ? { ...c, ...chat } : c)) : [chat, ...list]))
   }, [])
@@ -204,8 +210,8 @@ export const ChatsProvider = ({ children }) => {
   }, [unreadTotal])
 
   const value = useMemo(
-    () => ({ chats, loading, refresh: tick, refreshPending: tick, patchChat, upsertChat, removeChat, unreadTotal, attachChat, detachChat, pending, setPushActive, incomingCall }),
-    [chats, loading, tick, patchChat, upsertChat, removeChat, unreadTotal, attachChat, detachChat, pending, setPushActive, incomingCall],
+    () => ({ chats, loading, refresh: tick, refreshPending: tick, patchChat, markChatsRead, upsertChat, removeChat, unreadTotal, attachChat, detachChat, pending, setPushActive, incomingCall }),
+    [chats, loading, tick, patchChat, markChatsRead, upsertChat, removeChat, unreadTotal, attachChat, detachChat, pending, setPushActive, incomingCall],
   )
   return (
     <ChatsContext.Provider value={value}>

@@ -6,7 +6,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import and_, delete, func, or_, select
-from sqlalchemy.orm import Session, object_session, selectinload
+from sqlalchemy.orm import Session, joinedload, object_session, selectinload
 
 from .config import settings
 import json
@@ -184,7 +184,7 @@ def workspace_dict(ws: Workspace, user: User | None = None) -> dict:
             "tz": ws.quiet_tz or "Europe/Moscow",
         },
     }
-    if user is not None and user.role in ("owner", "admin"):
+    if user is not None and user.role in ("owner", "admin") and (not ws.require_2fa or user.totp_enabled):
         data["invite_code"] = ws.invite_code
         data["ai_enabled_setting"] = bool(ws.ai_enabled)
         data["gif_search_setting"] = bool(ws.gif_search_enabled)
@@ -360,13 +360,13 @@ def special_preview(kind: str, text: str | None) -> str | None:
 def preview_text(msg: Message) -> str:
     if msg.deleted_at:
         return "Сообщение удалено"
-    if (msg.text_enc and is_e2e(decrypt_text(msg.text_enc))):
-        return "🔒 Зашифрованное сообщение"
     if msg.is_confidential:
         return "🔒 Конфиденциальное сообщение"
     if msg.kind == "sticker":
         return "Стикер"
     text = decrypt_text(msg.text_enc) or ""
+    if is_e2e(text):
+        return "🔒 Зашифрованное сообщение"
     special = special_preview(msg.kind, text)
     if special:
         if msg.kind == "contact":
@@ -671,76 +671,94 @@ def chat_members(db: Session, chat_ids: list[str]) -> dict[str, list[ChatMember]
     return result
 
 
-def summarize_chats(db: Session, user: User, chat_ids: list[str] | None = None) -> list[dict]:
+def summarize_chats(
+    db: Session, user: User, chat_ids: list[str] | None = None, *,
+    members: dict[str, list[ChatMember]] | None = None,
+) -> list[dict]:
     now = utcnow()
-    q = select(Chat, ChatMember).join(ChatMember, ChatMember.chat_id == Chat.id).where(ChatMember.user_id == user.id)
+    # Берём одну строку по индексу (chat_id, id) вместо группировки всей истории.
+    latest = (
+        select(Message.id).where(Message.chat_id == Chat.id, alive_filter(now))
+        .order_by(Message.id.desc()).limit(1).correlate(Chat).scalar_subquery()
+    )
+    q = (
+        select(Chat, ChatMember, Message)
+        .join(ChatMember, ChatMember.chat_id == Chat.id)
+        .outerjoin(Message, Message.id == latest)
+        .options(joinedload(Message.sender).load_only(User.display_name),
+                 joinedload(Message.file).load_only(StoredFile.name, StoredFile.mime))
+        .where(ChatMember.user_id == user.id)
+    )
     if chat_ids is not None:
         q = q.where(Chat.id.in_(chat_ids))
     rows = db.execute(q).all()
     if not rows:
         return []
-    ids = [c.id for c, _ in rows]
-    members = chat_members(db, ids)
+    # Карточке чата нужны полные профили. В списке групп достаточно
+    # статуса, имени и отметки о прочтении, без чужих черновиков и профилей.
+    group_rows = defaultdict(list)
+    if members is None:
+        direct = [c.id for c, _, _ in rows if c.type in ONE_TO_ONE]
+        members = chat_members(db, direct)
+        groups = [c.id for c, _, _ in rows if c.type not in ONE_TO_ONE]
+        if groups:
+            for row in db.execute(
+                select(ChatMember.chat_id, ChatMember.user_id, ChatMember.last_read_id,
+                       ChatMember.typing_until, User.display_name, User.show_last_seen, User.last_seen_at)
+                .join(User, User.id == ChatMember.user_id).where(ChatMember.chat_id.in_(groups))
+            ):
+                group_rows[row.chat_id].append(row)
 
-    last_ids = dict(
-        db.execute(
-            select(Message.chat_id, func.max(Message.id)).where(Message.chat_id.in_(ids), alive_filter(now)).group_by(Message.chat_id)
-        ).all()
+    unread_filter = (
+        Message.id > ChatMember.last_read_id,
+        or_(Message.sender_id.is_(None), Message.sender_id != user.id),
+        Message.kind != "system",
+        Message.deleted_at.is_(None),
+        alive_filter(now),
     )
-    last_msgs: dict[str, Message] = {}
-    if last_ids:
-        for m in db.execute(load_messages_query().where(Message.id.in_(list(last_ids.values())))).scalars():
-            last_msgs[m.chat_id] = m
-
+    unread_ids = [chat.id for chat, me, last in rows if last and last.id > me.last_read_id]
     unread = dict(
         db.execute(
             select(Message.chat_id, func.count(Message.id))
             .join(ChatMember, and_(ChatMember.chat_id == Message.chat_id, ChatMember.user_id == user.id))
-            .where(
-                Message.chat_id.in_(ids),
-                Message.id > ChatMember.last_read_id,
-                or_(Message.sender_id.is_(None), Message.sender_id != user.id),
-                Message.kind != "system",
-                Message.deleted_at.is_(None),
-                alive_filter(now),
-            )
+            .where(Message.chat_id.in_(unread_ids), *unread_filter)
             .group_by(Message.chat_id)
         ).all()
-    )
+    ) if unread_ids else {}
 
     # @упоминания среди непрочитанного (тексты зашифрованы — проверяем после расшифровки).
-    mention_re = re.compile(rf"@{re.escape(user.username)}(?![\w.])", re.IGNORECASE)
+    mention_re = re.compile(rf"(?<![\w@])@{re.escape(user.username)}(?![\w.])", re.IGNORECASE)
     mentions: dict[str, int] = defaultdict(int)
     if unread:
-        for chat_id, enc, mention_all in db.execute(
+        candidates = (
             select(Message.chat_id, Message.text_enc, Message.mention_all)
             .join(ChatMember, and_(ChatMember.chat_id == Message.chat_id, ChatMember.user_id == user.id))
-            .where(
-                Message.chat_id.in_([c for c, n in unread.items() if n]),
-                Message.id > ChatMember.last_read_id,
-                or_(Message.sender_id.is_(None), Message.sender_id != user.id),
-                Message.text_enc.is_not(None),
-                Message.deleted_at.is_(None),
-            )
-            .order_by(Message.id.desc())
-            .limit(400)
-        ).all():
+            .where(Message.chat_id.in_(list(unread)), *unread_filter, Message.text_enc.is_not(None))
+        )
+        # Для короткой очереди порядок не важен. Без глобальной сортировки
+        # БД читает диапазоны по (chat_id, id), не перебирая старую историю.
+        if sum(unread.values()) > 400:
+            candidates = candidates.order_by(Message.id.desc())
+        for chat_id, enc, mention_all in db.execute(candidates.limit(400)):
             if mention_all or mention_re.search(decrypt_text(enc) or ""):
                 mentions[chat_id] += 1
 
     result = []
-    for chat, me in rows:
-        mems = members.get(chat.id, [])
+    for chat, me, last in rows:
+        mems = group_rows.get(chat.id) or members.get(chat.id, [])
         peer = None
         if chat.type in ONE_TO_ONE:
             others = [cm.user for cm in mems if cm.user_id != user.id]
             peer = others[0] if others else user  # «Избранное» — чат с самим собой
-        typing = [
-            cm.user.display_name
-            for cm in mems
-            if cm.user_id != user.id and cm.typing_until and cm.typing_until > now
-        ]
-        last = last_msgs.get(chat.id)
+        typing = []
+        online_count = 0
+        online_since = now - timedelta(seconds=settings.online_window_seconds)
+        for cm in mems:
+            profile = cm.user if isinstance(cm, ChatMember) else cm
+            if profile.show_last_seen and profile.last_seen_at and profile.last_seen_at > online_since:
+                online_count += 1
+            if cm.user_id != user.id and cm.typing_until and cm.typing_until > now:
+                typing.append(profile.display_name)
         last_dict = None
         if last is not None:
             others_read = [cm.last_read_id for cm in mems if cm.user_id != last.sender_id]
@@ -764,7 +782,7 @@ def summarize_chats(db: Session, user: User, chat_ids: list[str] | None = None) 
                 "avatar": (user_avatar(peer) if peer and not is_saved else None) if chat.type in ONE_TO_ONE else chat_avatar(chat),
                 "peer": public_user(peer) if peer and not is_saved else None,
                 "members_count": len(mems),
-                "online_count": sum(1 for cm in mems if is_online(cm.user) and cm.user.show_last_seen),
+                "online_count": online_count,
                 "last_message": last_dict,
                 "unread_count": int(unread.get(chat.id, 0)),
                 "mentions": mentions.get(chat.id, 0),
@@ -798,8 +816,9 @@ def summarize_chats(db: Session, user: User, chat_ids: list[str] | None = None) 
 
 
 def chat_details(db: Session, chat: Chat, viewer: User) -> dict:
-    summary = summarize_chats(db, viewer, [chat.id])[0]
-    members = chat_members(db, [chat.id]).get(chat.id, [])
+    by_chat = chat_members(db, [chat.id])
+    summary = summarize_chats(db, viewer, [chat.id], members=by_chat)[0]
+    members = by_chat.get(chat.id, [])
     role_order = {"owner": 0, "admin": 1, "member": 2}
     summary["members"] = sorted(
         (

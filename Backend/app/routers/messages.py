@@ -9,12 +9,12 @@ from sqlalchemy.orm import Session
 from .. import dlp, gifs, linkpreview, notify, realtime
 from ..database import SessionLocal, get_db
 from ..fastjson import fast_json
-from ..deps import audit, get_current_user, get_membership, get_workspace
+from ..deps import audit, check_enrollment, get_current_user, get_membership, get_workspace
 import asyncio
 import json
 
 from ..models_extra import Call, MessageRevision, SavedGif, Sticker
-from ..models import ONE_TO_ONE, Chat, ChatMember, ChatTopic, Checklist, Message, MessageDecision, MessageView, Poll, PollVote, Reaction, StoredFile, User, utcnow
+from ..models import ONE_TO_ONE, Chat, ChatMember, ChatTopic, Checklist, Message, MessageDecision, MessageView, Poll, PollVote, Reaction, StoredFile, User, UserSession, Workspace, utcnow
 from ..schemas import ChecklistItemIn, ChecklistToggleIn, DecisionIn, MessageEdit, MessageIn, ReactionIn, RemindIn, VoteIn
 from ..security import decrypt_text, encrypt_text
 from ..services import (
@@ -631,9 +631,10 @@ def pending_for(db: Session, user: User, chats_by_id: dict | None = None) -> lis
     )
     if not rows:
         return []
+    ids = list({m.chat_id for m in rows})
+    members = chat_members(db, ids)
     if chats_by_id is None:
-        chats_by_id = {c["id"]: c for c in summarize_chats(db, user, list({m.chat_id for m in rows}))}
-    members = chat_members(db, list({m.chat_id for m in rows}))
+        chats_by_id = {c["id"]: c for c in summarize_chats(db, user, ids, members=members)}
     # Сериализуем пачкой по чатам: раньше каждое сообщение тянуло свои реакции,
     # визы и ответы отдельными запросами — при 100 визах это сотни запросов на каждый /sync.
     by_chat: dict[str, list[Message]] = {}
@@ -671,9 +672,20 @@ def change_version(db: Session, user_id: str) -> str:
     return f"{row[0]}|{row[1]}|{row[2]}|{row[3]}"
 
 
-def _sync_payload(user_id: str, chat_id: str | None, since: str | None) -> dict:
+def _sync_payload(user_id: str, session_id: str, chat_id: str | None, since: str | None) -> dict:
     with SessionLocal() as db:
-        user = db.get(User, user_id)
+        # За время long-poll сеанс могли завершить или включить обязательную 2FA.
+        row = db.execute(
+            select(User, Workspace.require_2fa)
+            .join(UserSession, UserSession.user_id == User.id)
+            .outerjoin(Workspace, Workspace.id == 1)
+            .where(User.id == user_id, User.is_active.is_(True), UserSession.id == session_id,
+                   UserSession.revoked_at.is_(None), UserSession.expires_at > utcnow())
+        ).first()
+        if not row:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Сеанс завершён")
+        user, required = row
+        check_enrollment(user, required)
         purge_expired(db)
         release_scheduled(db)
         kick_digest()
@@ -717,7 +729,8 @@ async def sync(
     за секунду без WebSocket, которых нет на Vercel.
     """
     user_id = user.id
-    my_chats = {c for (c,) in db.execute(select(ChatMember.chat_id).where(ChatMember.user_id == user_id)).all()}
+    if wait and known:
+        my_chats = set(db.scalars(select(ChatMember.chat_id).where(ChatMember.user_id == user_id)))
     db.commit()  # отпускаем соединение с базой на время ожидания
     if wait and known:
         loop = asyncio.get_running_loop()
@@ -741,7 +754,7 @@ async def sync(
             realtime.unregister(waiter)
         if await request.is_disconnected():
             return Response(status_code=204)
-    return fast_json(await asyncio.to_thread(_sync_payload, user_id, chat_id, since))
+    return fast_json(await asyncio.to_thread(_sync_payload, user_id, request.state.session.id, chat_id, since))
 
 
 @router.get("/requests/outgoing")

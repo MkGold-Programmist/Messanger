@@ -1,3 +1,4 @@
+import Icon from '../ui/Icon'
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import { deadlineLabel } from '../../lib/format'
@@ -55,9 +56,9 @@ const DealsPanel = ({ pending, onOpen }) => {
             key={id}
             type="button"
             onClick={() => setTab(id)}
-            className={`h-8 rounded-lg text-[13px] font-semibold cursor-pointer transition ${tab === id ? 'bg-panel shadow-[var(--bubble-shadow)]' : 'text-muted'}`}
+            className={`inline-flex items-center justify-center gap-1.5 h-8 rounded-lg text-[13px] font-semibold cursor-pointer transition ${tab === id ? 'bg-panel shadow-[var(--bubble-shadow)]' : 'text-muted'}`}
           >
-            {label}
+            <Icon name={id === 'in' ? 'stamp' : 'send'} className="w-4 h-4" /> {label}
           </button>
         ))}
       </div>

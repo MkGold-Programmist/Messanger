@@ -13,7 +13,7 @@ import { StoriesBar } from '../components/social/Stories'
 import { useSearchParams } from 'react-router-dom'
 
 const FILTERS = [
-  { id: 'all', label: 'Все' },
+  { id: 'all', icon: 'grid', label: 'Все' },
   { id: 'announce', label: 'Объявления', icon: 'megaphone' },
   { id: 'thanks', label: 'Благодарности', icon: 'heart' },
   { id: 'celebrate', label: 'Поздравления', icon: 'gift' },
@@ -383,7 +383,7 @@ const Celebrations = ({ list, onCongrats }) => (
 const Leaders = ({ list }) =>
   list?.length > 0 && (
     <section className="rounded-2xl bg-panel border border-line p-4">
-      <h2 className="font-bold text-[15px] flex items-center gap-2 mb-2">🏆 Доска почёта <span className="text-[12px] font-normal text-muted">за 30 дней</span></h2>
+      <h2 className="font-bold text-[15px] flex items-center gap-2 mb-2"><Icon name="star" className="text-amber-500" /> Доска почёта <span className="text-[12px] font-normal text-muted">за 30 дней</span></h2>
       <ol className="space-y-1.5">
         {list.map((l, i) => (
           <li key={l.user.id} className="flex items-center gap-2.5">

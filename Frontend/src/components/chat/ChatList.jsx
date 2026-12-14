@@ -8,6 +8,7 @@ import { Avatar, Badge, Empty, Spinner } from '../ui/kit'
 import Icon from '../ui/Icon'
 import NewGroupModal from './NewGroupModal'
 import DealsPanel from './DealsPanel'
+import { prefetchRoute } from '../../lib/nav'
 import { prefetchChat } from '../../lib/chatCache'
 import { SecretChatModal } from './SecretChat'
 import { FolderEditor, PopMenu } from './FolderTools'
@@ -15,16 +16,15 @@ import HScroll from '../ui/HScroll'
 import { ChatStories, StoryAvatarRing, StoryStack } from '../social/StoryStrip'
 import { inFolder, MUTE_OPTIONS, readAll, setMute } from '../../lib/folders'
 import { loadFuzzy, mergeById, plainSearch, queryVariants } from '../../lib/search'
+import { CHAT_FILTERS, filterChats } from '../../lib/chatFilters'
 import { useStable } from '../../lib/useStable'
 
-const FOLDERS = [
-  { id: 'all', label: 'Все' },
-  { id: 'unread', label: 'Непрочитанные' },
-  { id: 'visas', label: 'Дела' },
-  { id: 'direct', label: 'Личные' },
-  { id: 'group', label: 'Группы' },
-  { id: 'archive', label: 'Архив' },
-]
+const EMPTY = {
+  unread: ['checks', 'Всё прочитано', 'Новые сообщения появятся здесь.'],
+  mentions: ['mention', 'Нет новых упоминаний', 'Здесь появятся чаты, в которых вас упомянули.'],
+  drafts: ['draft', 'Нет черновиков', 'Начните писать в обычном чате и вернитесь к сообщению позже.'],
+  channel: ['megaphone', 'Пока нет каналов', 'Создайте канал, чтобы делиться новостями с командой.'],
+}
 
 const Highlight = ({ text, term }) => {
   if (!term) return text
@@ -43,6 +43,7 @@ const Highlight = ({ text, term }) => {
 const ChatRow = memo(function ChatRow({ chat, active, onOpen, meId, onMenu, index = 0 }) {
   const press = useRef(null)
   const last = chat.last_message
+  const draft = chat.type !== 'secret' && !active && chat.draft?.trim()
   const typing = chat.typing?.length > 0
   const mine = last && last.sender_id === meId
   let preview = (last?.text || (chat.type !== 'direct' ? 'Чат создан' : 'Нет сообщений')).replace(/\*\*|~~|```|`/g, '')
@@ -54,9 +55,14 @@ const ChatRow = memo(function ChatRow({ chat, active, onOpen, meId, onMenu, inde
       onClick={() => onOpen(chat)}
       // Строки появляются «волной» один раз — при монтировании (новый чат, смена папки).
       style={index < 14 ? { animationDelay: `${index * 22}ms` } : undefined}
-      onPointerEnter={() => prefetchChat(chat.id)}
+      onPointerEnter={(e) => {
+        if (e.pointerType === 'mouse') {
+          prefetchRoute('/c')
+          prefetchChat(chat.id)
+        }
+      }}
       onTouchStart={(e) => {
-        prefetchChat(chat.id)
+        prefetchRoute('/c')
         const t = e.touches[0]
         clearTimeout(press.current)
         press.current = setTimeout(() => {
@@ -90,13 +96,15 @@ const ChatRow = memo(function ChatRow({ chat, active, onOpen, meId, onMenu, inde
           {chat.ttl_seconds > 0 && <Icon name="timer" className={`w-3.5 h-3.5 shrink-0 ${active ? '' : 'text-seal'}`} />}
           {chat.is_muted && <Icon name="bellOff" className={`w-3.5 h-3.5 shrink-0 ${active ? '' : 'text-faint'}`} />}
           <span className={`ml-auto flex items-center gap-1 text-xs shrink-0 ${active ? 'opacity-85' : 'text-muted'}`}>
-            {mine && last.kind !== 'system' && <Icon name={last.is_read ? 'checks' : 'check'} className={`w-4 h-4 ${active ? '' : 'text-accent-ink'}`} strokeWidth={2.2} />}
-            {listTime(last?.created_at || chat.last_activity_at)}
+            {!draft && mine && last.kind !== 'system' && <Icon name={last.is_read ? 'checks' : 'check'} className={`w-4 h-4 ${active ? '' : 'text-accent-ink'}`} strokeWidth={2.2} />}
+            {listTime((draft && chat.draft_at) || last?.created_at || chat.last_activity_at)}
           </span>
         </span>
         <span className="flex items-center gap-2 mt-0.5">
           <span className={`flex-1 truncate text-[14px] ${active ? 'opacity-90' : typing ? 'text-accent-ink' : 'text-muted'}`}>
-            {typing ? (chat.type === 'group' ? `${chat.typing[0].split(' ')[0]} печатает…` : 'печатает…') : preview}
+            {typing ? (chat.type === 'group' ? `${chat.typing[0].split(' ')[0]} печатает…` : 'печатает…') : draft ? (
+              <><span className="font-semibold text-accent-ink">Черновик</span> · {draft}</>
+            ) : preview}
           </span>
           {chat.is_pinned && !chat.unread_count && <Icon name="pin" className={`w-3.5 h-3.5 shrink-0 rotate-45 ${active ? '' : 'text-faint'}`} />}
           {chat.mentions > 0 && (
@@ -112,9 +120,8 @@ const ChatRow = memo(function ChatRow({ chat, active, onOpen, meId, onMenu, inde
 })
 
 const ChatList = ({ activeId, onOpenMessage }) => {
-  const { user, workspace } = useApp()
-  const { chats, loading, upsertChat, pending, patchChat } = useChats()
-  const { toast } = useApp()
+  const { user, workspace, toast } = useApp()
+  const { chats, loading, upsertChat, pending, patchChat, markChatsRead } = useChats()
   const [folders, setFolders] = useState([])
   const [editor, setEditor] = useState(null) // { folder } | null
   const [menu, setMenu] = useState(null) // { at, items }
@@ -140,7 +147,10 @@ const ChatList = ({ activeId, onOpenMessage }) => {
       const a = e.detail
       if (a === 'group' || a === 'channel') setGroupOpen(a)
       if (a === 'secret') setSecretOpen(true)
-      if (a === 'deals') setFolder('visas')
+      if (['deals', 'mentions', 'drafts'].includes(a)) {
+        setQuery('')
+        setFolder(a === 'deals' ? 'visas' : a)
+      }
     }
     window.addEventListener('bastion:action', onAction)
     return () => window.removeEventListener('bastion:action', onAction)
@@ -171,11 +181,12 @@ const ChatList = ({ activeId, onOpenMessage }) => {
       return
     }
     let alive = true
+    const controller = new AbortController()
     setSearching(true)
     // Сервер добавляет людей и сообщения. Запрос в «не той» раскладке (ghbdtn) ищется в обеих.
     setResults((r) => r || { chats: [], users: [], messages: [] })
     const t = setTimeout(() => {
-      Promise.all(queryVariants(term).map((q) => api.get('/api/search', { q }).catch(() => null)))
+      Promise.all(queryVariants(term).map((q) => api.get('/api/search', { q }, { signal: controller.signal }).catch(() => null)))
         .then((all) => {
           if (!alive) return
           const ok = all.filter(Boolean)
@@ -189,6 +200,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
     }, 250)
     return () => {
       alive = false
+      controller.abort()
       clearTimeout(t)
     }
   }, [term])
@@ -197,7 +209,9 @@ const ChatList = ({ activeId, onOpenMessage }) => {
 
   const counts = useMemo(
     () => ({
-      unread: chats.filter((c) => !c.is_archived && c.unread_count > 0).length,
+      unread: filterChats(chats, 'unread').length,
+      mentions: filterChats(chats, 'mentions').length,
+      drafts: chats.filter((c) => !c.is_archived && c.type !== 'secret' && c.draft?.trim()).length,
       archive: chats.filter((c) => c.is_archived).reduce((s, c) => s + c.unread_count, 0),
     }),
     [chats],
@@ -212,22 +226,15 @@ const ChatList = ({ activeId, onOpenMessage }) => {
 
   const visible = useMemo(() => {
     if (custom) return chats.filter((c) => inFolder(custom, c))
-    return chats.filter((c) => {
-      if (folder === 'archive') return c.is_archived
-      if (c.is_archived) return false
-      if (folder === 'unread') return c.unread_count > 0
-      if (folder === 'direct') return c.type === 'direct'
-      if (folder === 'group') return c.type === 'group'
-      return true
-    })
+    return filterChats(chats, folder)
   }, [chats, folder, custom])
 
   const markRead = async (list) => {
     const ids = list.filter((c) => c.unread_count > 0).map((c) => c.id)
     if (!ids.length) return toast('Всё уже прочитано')
-    ids.forEach((id) => patchChat(id, { unread_count: 0, mentions: 0 }))
     try {
       await readAll(ids)
+      markChatsRead(ids)
       toast(`Прочитано чатов: ${ids.length}`)
     } catch (e) {
       toast(e.message, 'error')
@@ -239,6 +246,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
       const summary = await api.patch(`/api/chats/${chat.id}/prefs`, patch)
       if (summary?.id) patchChat(chat.id, summary)
     } catch (e) {
+      patchChat(chat.id, Object.fromEntries(Object.keys(optimistic || patch).map((key) => [key, chat[key]])))
       toast(e.message, 'error')
     }
   }
@@ -248,13 +256,14 @@ const ChatList = ({ activeId, onOpenMessage }) => {
       const summary = await setMute(chat.id, seconds)
       if (summary?.id) patchChat(chat.id, summary)
     } catch (e) {
+      patchChat(chat.id, { is_muted: chat.is_muted })
       toast(e.message, 'error')
     }
   }
   const toggleInFolder = async (f, chat) => {
     const ids = f.chat_ids.includes(chat.id) ? f.chat_ids.filter((x) => x !== chat.id) : [...f.chat_ids, chat.id]
     try {
-      setFolders(await api.put(`/api/folders/${f.id}`, { title: f.title, emoji: f.emoji, include: f.include, chat_ids: ids }))
+      setFolders(await api.putJson(`/api/folders/${f.id}`, { title: f.title, emoji: f.emoji, include: f.include, chat_ids: ids }))
     } catch (e) {
       toast(e.message, 'error')
     }
@@ -286,8 +295,8 @@ const ChatList = ({ activeId, onOpenMessage }) => {
   })
   const tabMenu = (id, at) => {
     const f = folders.find((x) => `f${x.id}` === id)
-    const list = f ? chats.filter((c) => inFolder(f, c)) : chats.filter((c) => !c.is_archived && (id === 'all' || id === 'unread' || (id === 'direct' ? c.type === 'direct' : id === 'group' ? c.type === 'group' : id === 'archive' ? c.is_archived : true)))
-    const items = [{ label: 'Прочитать все', icon: 'checks', run: () => markRead(id === 'archive' ? chats.filter((c) => c.is_archived) : list) }]
+    const list = f ? chats.filter((c) => inFolder(f, c)) : filterChats(chats, id)
+    const items = [{ label: 'Прочитать все', icon: 'checks', run: () => markRead(list) }]
     if (f) {
       items.push({ label: 'Изменить папку', icon: 'edit', run: () => setEditor({ folder: f }) })
       items.push({
@@ -296,7 +305,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
         danger: true,
         run: async () => {
           try {
-            setFolders(await api.delete(`/api/folders/${f.id}`))
+            setFolders(await api.del(`/api/folders/${f.id}`))
             if (folder === id) setFolder('all')
           } catch (e) {
             toast(e.message, 'error')
@@ -321,8 +330,58 @@ const ChatList = ({ activeId, onOpenMessage }) => {
   return (
     <div className="h-full flex flex-col bg-panel list-ambient">
       <header className="px-3 pt-3 pb-2 safe-top">
-        <div className="flex items-center gap-2 mb-3 md:hidden px-1">
-          <p className="font-display font-bold text-xl flex-1 truncate">{workspace?.name || 'Чаты'}</p>
+        <div className="flex items-center gap-2 mb-3 px-1">
+          <h1 className="font-display font-bold text-[23px] flex-1 truncate">{workspace?.name || 'Чаты'}</h1>
+          <button type="button" aria-label="Список папок" title="Папки и фильтры" className="grid place-items-center w-10 h-10 text-muted hover:bg-hover rounded-xl cursor-pointer"
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect()
+              const items = CHAT_FILTERS.map((f) => ({
+                label: f.label, icon: f.icon, checked: folder === f.id,
+                run: () => { setQuery(''); setFolder(f.id) },
+              }))
+              folders.forEach((f) => items.push({
+                label: f.title, emoji: f.emoji || '📁', checked: folder === 'f' + f.id,
+                run: () => { setQuery(''); setFolder('f' + f.id) },
+              }))
+              items.push({ divider: true }, { label: 'Создать папку', icon: 'plus', run: () => setEditor({ folder: null }) })
+              setMenu({ at: { x: rect.left, y: rect.bottom + 6 }, items })
+            }}>
+            <Icon name="folder" />
+          </button>
+          <button type="button" className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-line bg-panel text-muted px-3 text-xs hover:text-accent-ink cursor-pointer" aria-label="Быстрый переход" onClick={() => window.dispatchEvent(new Event('bastion:palette'))}>
+            <Icon name="command" className="w-4 h-4" /><span className="hidden md:inline">K</span>
+          </button>
+          {/* Кнопка «Новое» */}
+          <div className="relative z-20">
+            {menuOpen && (
+              <>
+                <div className="fixed inset-0" onClick={() => setMenuOpen(false)} />
+                <div className="absolute top-12 right-0 w-60 p-1.5 rounded-2xl glass-strong border border-glass animate-pop origin-top-right">
+                  <button type="button" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen('group') }}>
+                    <Icon name="users" className="text-muted" /> Новая группа
+                  </button>
+                  <button type="button" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen('channel') }}>
+                    <Icon name="megaphone" className="text-muted" /> Новый канал
+                  </button>
+                  <button type="button" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setSecretOpen(true) }}>
+                    <Icon name="lock" className="text-ok" /> Секретный чат
+                  </button>
+                  <button type="button" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); navigate('/people') }}>
+                    <Icon name="user" className="text-muted" /> Написать сотруднику
+                  </button>
+                </div>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              className="sheen w-10 h-10 rounded-xl select-grad text-accent-fg grid place-items-center glow-accent hover:brightness-110 hover:-translate-y-0.5 active:scale-95 transition cursor-pointer"
+              aria-label="Создать" aria-expanded={menuOpen}
+            >
+              <Icon name={menuOpen ? 'x' : 'edit'} className="w-5 h-5" />
+            </button>
+          </div>
+
         </div>
         <div className="flex items-center gap-1.5">
         <div className="relative flex-1 min-w-0">
@@ -332,7 +391,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
-            placeholder="Поиск"
+            placeholder="Чаты, люди и сообщения"
             className="w-full h-10 pl-10 pr-9 rounded-full field-glass border border-transparent focus:border-accent focus:bg-panel outline-none text-[15px] placeholder:text-faint transition"
             aria-label="Поиск"
           />
@@ -346,9 +405,9 @@ const ChatList = ({ activeId, onOpenMessage }) => {
         </div>
         {!term && (
           <HScroll className="mt-2 -mx-1" innerClassName="gap-1 px-1 py-1" role="tablist" label="Папки" activeKey={folder} pill>
-            {FOLDERS.map((f) => {
-              const count = f.id === 'unread' ? counts.unread : f.id === 'archive' ? counts.archive : f.id === 'visas' ? pending.length : 0
-              if (f.id === 'archive' && !chats.some((c) => c.is_archived)) return null
+            {CHAT_FILTERS.map((f) => {
+              const count = f.id === 'visas' ? pending.length : counts[f.id]
+              if (f.id === 'archive' && folder !== 'archive' && !chats.some((c) => c.is_archived)) return null
               return (
                 <button
                   key={f.id}
@@ -360,7 +419,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                     folder === f.id ? 'text-select-fg' : 'text-muted hover:text-fg hover:bg-hover'
                   }`}
                 >
-                  {f.id === 'visas' && <Icon name="stamp" className="w-3.5 h-3.5" />}
+                  <Icon name={f.icon} className="w-4 h-4" />
                   {f.label}
                   {count > 0 && (
                     <span className={`min-w-[18px] h-[18px] px-1 rounded-full text-[11px] grid place-items-center ${folder === f.id ? 'bg-white/25' : f.id === 'visas' ? 'bg-accent text-accent-fg' : 'bg-hover'}`}>{count}</span>
@@ -404,7 +463,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
         )}
       </header>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-1.5 pb-24 md:pb-4">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-1.5 pb-4">
         {!term && folder === 'all' && (
           <div ref={stripRef}>
             <ChatStories />
@@ -470,9 +529,9 @@ const ChatList = ({ activeId, onOpenMessage }) => {
           <Empty icon="folder" title="В папке пока пусто" text="Добавьте чаты через «⋯» рядом с папками или правым кликом по чату." />
         ) : visible.length === 0 ? (
           <Empty
-            icon={folder === 'unread' ? 'checks' : 'chat'}
-            title={folder === 'unread' ? 'Всё прочитано' : 'Здесь пока пусто'}
-            text={folder === 'unread' ? 'Новые сообщения появятся здесь.' : 'Найдите коллегу через поиск или создайте группу для команды.'}
+            icon={EMPTY[folder]?.[0] || 'chat'}
+            title={EMPTY[folder]?.[1] || 'Здесь пока пусто'}
+            text={EMPTY[folder]?.[2] || 'Найдите коллегу через поиск или создайте группу для команды.'}
           />
         ) : (
           <>
@@ -484,37 +543,6 @@ const ChatList = ({ activeId, onOpenMessage }) => {
             {visible.map((c, i) => <ChatRow key={c.id} index={i} chat={c} meId={user.id} active={c.id === activeId} onOpen={openChat} onMenu={chatMenu} />)}
           </>
         )}
-      </div>
-
-      {/* Кнопка «Новое» */}
-      <div className="absolute bottom-20 md:bottom-5 right-5 z-10">
-        {menuOpen && (
-          <>
-            <div className="fixed inset-0" onClick={() => setMenuOpen(false)} />
-            <div className="absolute bottom-16 right-0 w-60 p-1.5 rounded-2xl glass-strong border border-glass animate-pop origin-bottom-right">
-              <button type="button" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen('group') }}>
-                <Icon name="users" className="text-muted" /> Новая группа
-              </button>
-              <button type="button" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen('channel') }}>
-                <Icon name="megaphone" className="text-muted" /> Новый канал
-              </button>
-              <button type="button" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setSecretOpen(true) }}>
-                <Icon name="lock" className="text-ok" /> Секретный чат
-              </button>
-              <button type="button" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); navigate('/people') }}>
-                <Icon name="user" className="text-muted" /> Написать сотруднику
-              </button>
-            </div>
-          </>
-        )}
-        <button
-          type="button"
-          onClick={() => setMenuOpen((v) => !v)}
-          className="sheen w-14 h-14 rounded-2xl select-grad text-accent-fg grid place-items-center glow-accent hover:brightness-110 hover:-translate-y-0.5 active:scale-95 transition cursor-pointer"
-          aria-label="Создать"
-        >
-          <Icon name={menuOpen ? 'x' : 'edit'} className="w-6 h-6" />
-        </button>
       </div>
 
       <SecretChatModal open={secretOpen} onClose={() => setSecretOpen(false)} />

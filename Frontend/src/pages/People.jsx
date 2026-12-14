@@ -4,7 +4,7 @@ import { api } from '../lib/api'
 import { lastSeen } from '../lib/format'
 import { useApp } from '../context/AppContext'
 import { useChats } from '../context/ChatsContext'
-import { Avatar, Empty, RoleTag, Spinner } from '../components/ui/kit'
+import { Avatar, Empty, RoleTag, Spinner, SectionIcon } from '../components/ui/kit'
 import Icon from '../components/ui/Icon'
 import { celebrationEmoji, celebrationTitle, dayMonth, whenLabel } from '../lib/social'
 import HScroll from '../components/ui/HScroll'
@@ -62,10 +62,15 @@ const People = () => {
   return (
     <div className="flex-1 overflow-y-auto bg-bg">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-5 sm:py-8 safe-top">
-        <h1 className="font-display font-bold text-2xl">Сотрудники</h1>
-        <p className="text-sm text-muted mt-1">
-          {users ? `${users.length} коллег, ${onlineCount} сейчас в сети` : 'Загрузка…'}
-        </p>
+        <div className="flex items-center gap-3">
+          <SectionIcon name="users" className="w-12 h-12" />
+          <div>
+            <h1 className="font-display font-bold text-2xl">Сотрудники</h1>
+            <p className="text-sm text-muted mt-1">
+              {users ? `${users.length} коллег, ${onlineCount} сейчас в сети` : 'Загрузка…'}
+            </p>
+          </div>
+        </div>
         <div className="flex gap-2 mt-5 mb-6">
           <div className="relative flex-1">
             <Icon name="search" className="w-[18px] h-[18px] absolute left-3.5 top-1/2 -translate-y-1/2 text-faint" />
@@ -87,7 +92,7 @@ const People = () => {
 
         {celebrations.length > 0 && !q && (
           <section className="mb-6">
-            <h2 className="text-[13px] font-bold text-muted mb-2 px-1">🎉 Праздники на неделе</h2>
+            <h2 className="text-[13px] font-bold text-muted mb-2 px-1"><Icon name="gift" className="inline w-4 h-4 mr-1 text-accent-ink" /> Праздники на неделе</h2>
             <HScroll innerClassName="gap-2 pb-1">
               {celebrations.map((c) => (
                 <div key={`${c.kind}-${c.user.id}`} className={`shrink-0 w-44 rounded-2xl border p-3 flex flex-col items-center text-center gap-1.5 ${c.in_days === 0 ? 'bg-accent-soft border-accent/40' : 'bg-panel border-line'}`}>

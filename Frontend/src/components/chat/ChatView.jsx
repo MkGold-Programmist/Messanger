@@ -172,7 +172,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       if (!lastId || lastId <= readRef.current || document.hidden) return
       readRef.current = lastId
       api.post(`/api/chats/${chatId}/read`, { message_id: lastId }).catch(() => {})
-      patchChat(chatId, { unread_count: 0, last_read_id: lastId })
+      patchChat(chatId, { unread_count: 0, mentions: 0, last_read_id: lastId })
     },
     [chatId, patchChat],
   )
@@ -623,7 +623,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       topic_id: topicId > 0 ? topicId : undefined,
     }
     // Без сети (или пока впереди есть неотправленные) текст встаёт в очередь и уйдёт сам.
-    const queueable = !file && !isSecret
+    const queueable = !file && !isSecret && !confidential
     const toQueue = () =>
       enqueue({ key: clientId, chatId, tempId, body, message: { ...optimistic, topic_id: body.topic_id ?? null, pending: true, queued: true }, retry: { text: plainText, confidential, visa, urgent, silent, dlpAck } })
     if (queueable && hasQueued(chatId)) {

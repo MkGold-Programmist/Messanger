@@ -83,6 +83,8 @@ const CommandPalette = ({ onAction, initialOpen = false }) => {
       { id: 'a-group', icon: 'users', label: 'Новая группа', run: () => onAction('group') },
       { id: 'a-channel', icon: 'megaphone', label: 'Новый канал', run: () => onAction('channel') },
       { id: 'a-secret', icon: 'lock', label: 'Новый секретный чат', run: () => onAction('secret') },
+      { id: 'a-mentions', icon: 'mention', label: 'Мои упоминания', run: () => onAction('mentions') },
+      { id: 'a-drafts', icon: 'draft', label: 'Черновики сообщений', run: () => onAction('drafts') },
       { id: 'a-deals', icon: 'stamp', label: 'Дела: визы и поручения', run: () => onAction('deals') },
       { id: 'a-today', icon: 'briefcase', label: 'Работа: дела на сегодня и договорённости', run: () => navigate('/work') },
       { id: 'a-tasks', icon: 'tasks', label: 'Задачи', run: () => navigate('/tasks') },

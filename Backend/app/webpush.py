@@ -109,7 +109,11 @@ class Target:
 
 def send_one(target: Target, data: dict, ttl: int = 86400) -> int:
     """Возвращает HTTP-статус push-сервиса (0 — сетевая ошибка)."""
-    body = encrypt(json.dumps(data, ensure_ascii=False).encode(), target.p256dh, target.auth)
+    try:
+        body = encrypt(json.dumps(data, ensure_ascii=False).encode(), target.p256dh, target.auth)
+    except ValueError:
+        # Некорректный ключ делает непригодной только одну подписку.
+        return 410
     req = urllib.request.Request(
         target.endpoint,
         data=body,

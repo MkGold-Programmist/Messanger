@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from .. import totp
 from ..config import settings
 from ..database import get_db
-from ..deps import audit, client_ip, get_current_user, get_workspace
+from ..deps import audit, client_ip, get_current_user, get_session_user, get_workspace
 from ..models import AuditLog, Chat, ChatMember, User, UserSession, utcnow
 from ..schemas import ChangePasswordIn, CodeIn, Disable2faIn, LoginIn, MfaLoginIn, NotMeIn, RegisterIn
 from ..security import burn_password_check, password_problem, sign_not_me, verify_not_me, create_access_token, create_mfa_token, decode_mfa_token, decrypt_text, encrypt_text, hash_password, hash_refresh_token, new_refresh_token, verify_password
@@ -339,7 +339,7 @@ def login_second_factor(data: MfaLoginIn, request: Request, response: Response, 
 
 
 @router.post("/auth/2fa/setup")
-def setup_2fa(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def setup_2fa(user: User = Depends(get_session_user), db: Session = Depends(get_db)):
     """Шаг 1: секрет для приложения-аутентификатора (QR-код строит клиент)."""
     if user.totp_enabled:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Двухэтапная проверка уже включена")
@@ -350,7 +350,7 @@ def setup_2fa(user: User = Depends(get_current_user), db: Session = Depends(get_
 
 
 @router.post("/auth/2fa/enable")
-def enable_2fa(data: CodeIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def enable_2fa(data: CodeIn, request: Request, user: User = Depends(get_session_user), db: Session = Depends(get_db)):
     """Шаг 2: подтверждаем кодом из приложения и выдаём резервные коды (показываются один раз)."""
     if user.totp_enabled or not user.totp_secret:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Сначала начните настройку")
@@ -383,7 +383,7 @@ def disable_2fa(data: Disable2faIn, request: Request, user: User = Depends(get_c
 
 
 @router.get("/auth/me")
-def me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def me(user: User = Depends(get_session_user), db: Session = Depends(get_db)):
     return {"user": me_user(user), "workspace": workspace_dict(get_workspace(db), user)}
 
 
@@ -434,7 +434,7 @@ def _current_session(request: Request) -> UserSession:
 
 
 @router.post("/auth/logout")
-def logout(request: Request, response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def logout(request: Request, response: Response, user: User = Depends(get_session_user), db: Session = Depends(get_db)):
     session = _current_session(request)
     session.revoked_at = utcnow()
     db.commit()

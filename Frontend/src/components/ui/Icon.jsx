@@ -1,4 +1,10 @@
 const PATHS = {
+  mention: <><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4.2 8.1"/></>,
+  unread: <><path d="M11 3a9 9 0 0 0-7.5 13.1L2.5 21l5-1A9 9 0 0 0 21 12"/><circle cx="18.5" cy="5.5" r="3" fill="currentColor" stroke="none"/></>,
+  chats: <><path d="M4 4h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8l-5.5 4V6A2 2 0 0 1 4 4Z" fill="currentColor" fillOpacity=".16"/><path d="M20 8a2 2 0 0 1 1.5 2v11L17 18h-6M7 9h5"/></>,
+  draft: <><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6M8 8h3M8 12h1"/><path d="m12 16 1-4 6-7a2 2 0 0 1 3 3l-7 7Z"/></>,
+  star: <path d="m12 2 3 6.3 7 .9-5.1 4.9 1.3 7L12 18l-6.2 3.1 1.3-7L2 9.2l7-.9Z" fill="currentColor" fillOpacity=".16"/>,
+  command: <path d="M8 8H5a3 3 0 1 1 3-3v14a3 3 0 1 1-3-3h14a3 3 0 1 1-3 3V5a3 3 0 1 1 3 3Z"/>,
   bolt: <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />,
   mobile: <><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" /><path d="M11 18.5h2" /></>,
   monitor: <><rect x="2.5" y="4" width="19" height="12.5" rx="2" /><path d="M8.5 20.5h7M12 16.5v4" /></>,

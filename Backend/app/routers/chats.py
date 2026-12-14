@@ -12,7 +12,7 @@ from ..deps import audit, get_current_user, get_membership
 from ..models import ONE_TO_ONE, Chat, ChatMember, Message, User, utcnow
 from ..schemas import ChatPrefs, ChatUpdate, DirectChatIn, GroupChatIn, DraftIn, MemberRoleIn, MembersIn, PinIn, ReadAllIn, ReadIn, SecretAcceptIn, SecretChatIn
 from ..security import decrypt_text, encrypt_text
-from ..services import add_system_message, chat_details, purge_expired, release_scheduled, set_image, summarize_chats
+from ..services import add_system_message, alive_filter, chat_details, purge_expired, release_scheduled, set_image, summarize_chats
 
 router = APIRouter(prefix="/api/chats", tags=["chats"])
 
@@ -64,7 +64,7 @@ def read_all(data: ReadAllIn, user: User = Depends(get_current_user), db: Sessio
     last = dict(
         db.execute(
             select(Message.chat_id, func.max(Message.id))
-            .where(Message.chat_id.in_([m.chat_id for m in members]), Message.scheduled_at.is_(None))
+            .where(Message.chat_id.in_([m.chat_id for m in members]), alive_filter())
             .group_by(Message.chat_id)
         ).all()
     )

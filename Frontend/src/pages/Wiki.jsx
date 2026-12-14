@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { dayLabel, timeHM } from '../lib/format'
 import { useApp } from '../context/AppContext'
-import { Avatar, Button, Empty, IconButton, Modal, Spinner, Toggle } from '../components/ui/kit'
+import { Avatar, Button, Empty, IconButton, Modal, Spinner, Toggle, SectionIcon } from '../components/ui/kit'
 import Icon from '../components/ui/Icon'
 import RichText from '../components/chat/RichText'
 
@@ -379,6 +379,7 @@ const Wiki = () => {
       <div className="p-3 pb-2 safe-top">
         <div className="flex items-center gap-2 mb-2.5">
           <span className="w-9 h-9 rounded-xl bg-accent-soft text-accent-ink grid place-items-center"><Icon name="book" className="w-5 h-5" /></span>
+          <SectionIcon name="book" className="w-9 h-9" />
           <h1 className="flex-1 font-display font-bold text-lg">База знаний</h1>
           <IconButton icon="plus" label="Новая страница" onClick={() => startNew(null)} />
         </div>
