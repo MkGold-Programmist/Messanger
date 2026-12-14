@@ -1,3 +1,4 @@
+import TabArt from './TabArt'
 /* Базовые элементы интерфейса CompWork. */
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
@@ -118,7 +119,7 @@ export const Spinner = ({ className = 'w-6 h-6' }) => <span className={`inline-b
 
 export const SectionIcon = ({ name, className = '' }) => (
   <span className={`section-icon ${className}`} data-icon={name}>
-    <Icon name={name} className="w-[56%] h-[56%]" />
+    <TabArt name={name} className="w-[56%] h-[56%]" />
   </span>
 )
 

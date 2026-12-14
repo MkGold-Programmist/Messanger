@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
-import { listTime, scheduleLabel, schedulePresets } from '../../lib/format'
+import { scheduleLabel, schedulePresets } from '../../lib/format'
 import { Button, Empty, Field, IconButton, inputClass, Modal, Spinner, Toggle } from '../ui/kit'
 import Icon from '../ui/Icon'
 
@@ -239,79 +239,6 @@ export const ScheduledModal = ({ open, chatId, onClose, onChanged, toast }) => {
         </ul>
       )}
     </Modal>
-  )
-}
-
-// Поиск по сообщениям внутри открытого чата.
-export const ChatSearchBar = ({ chatId, onClose, onJump, initialQuery = '' }) => {
-  const [q, setQ] = useState(initialQuery)
-  const [results, setResults] = useState(null)
-  const [loading, setLoading] = useState(false)
-
-  useEffect(() => {
-    const term = q.trim()
-    if (!term) {
-      setResults(null)
-      return
-    }
-    let alive = true
-    setLoading(true)
-    const t = setTimeout(() => {
-      api
-        .get('/api/search', { q: term, chat_id: chatId })
-        .then((r) => alive && setResults(r.messages))
-        .catch(() => alive && setResults([]))
-        .finally(() => alive && setLoading(false))
-    }, 250)
-    return () => {
-      alive = false
-      clearTimeout(t)
-    }
-  }, [q, chatId])
-
-  return (
-    <div className="absolute inset-x-0 top-0 z-30 bg-panel border-b border-line shadow-[var(--shadow)] animate-fade safe-top">
-      <div className="h-14 sm:h-16 flex items-center gap-2 px-2 sm:px-3">
-        <IconButton icon="back" label="Закрыть поиск" onClick={onClose} />
-        <div className="relative flex-1">
-          <Icon name="search" className="w-[18px] h-[18px] absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
-          <input
-            autoFocus
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => e.key === 'Escape' && onClose()}
-            placeholder="Поиск в этом чате"
-            className="w-full h-10 pl-10 pr-3 rounded-full bg-raised border border-transparent focus:border-accent outline-none text-[15px]"
-          />
-        </div>
-        {loading && <Spinner className="w-5 h-5" />}
-      </div>
-      {results && (
-        <div className="max-h-[50dvh] overflow-y-auto border-t border-line">
-          {results.length === 0 ? (
-            <p className="px-5 py-6 text-sm text-muted text-center">Ничего не найдено</p>
-          ) : (
-            <>
-              <p className="px-5 pt-2 pb-1 text-[12.5px] text-muted">Найдено: {results.length}</p>
-              {results.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => { onJump(m.id); onClose() }}
-                  className="w-full text-left px-5 py-2.5 hover:bg-hover cursor-pointer"
-                >
-                  <span className="flex gap-2 text-[13px]">
-                    <b className="flex-1 truncate">{m.sender_name || 'Система'}</b>
-                    <span className="text-muted">{listTime(m.created_at)}</span>
-                  </span>
-                  <span className="block text-[14px] text-muted truncate">{m.text.replace(/\*\*|~~|```|`/g, '')}</span>
-                </button>
-              ))}
-            </>
-          )}
-        </div>
-      )}
-    </div>
   )
 }
 

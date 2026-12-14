@@ -15,10 +15,12 @@ import json
 
 from ..models_extra import Call, MessageRevision, SavedGif, Sticker
 from ..models import ONE_TO_ONE, Chat, ChatMember, ChatTopic, Checklist, Message, MessageDecision, MessageView, Poll, PollVote, Reaction, StoredFile, User, UserSession, Workspace, utcnow
-from ..schemas import ChecklistItemIn, ChecklistToggleIn, DecisionIn, MessageEdit, MessageIn, ReactionIn, RemindIn, VoteIn
+from ..schemas import ChatSearchIn, ChecklistItemIn, ChecklistToggleIn, DecisionIn, MessageEdit, MessageIn, ReactionIn, RemindIn, VoteIn
 from ..security import decrypt_text, encrypt_text
 from ..services import (
     MENTION_ALL_RE,
+    SPOILER_RE,
+    special_preview,
     alive_filter,
     user_avatar,
     chat_members,
@@ -90,8 +92,10 @@ def list_messages(
     q = load_messages_query().where(Message.chat_id == chat_id, alive_filter())
     if topic is not None:
         q = q.where(Message.topic_id.is_(None) if topic == 0 else Message.topic_id == topic)
+    has_newer = False
     if around_id is not None:
-        before_id = around_id + limit // 2
+        before_id = around_id + max(1, limit // 2)
+        has_newer = db.scalar(select(q.where(Message.id >= before_id).exists()))
     if before_id is not None:
         q = q.where(Message.id < before_id)
     rows = list(db.execute(q.order_by(Message.id.desc()).limit(limit)).scalars())
@@ -99,6 +103,7 @@ def list_messages(
     return fast_json({
         "messages": serialize_messages(db, rows, user, _members(db, chat_id)),
         "has_more": len(rows) == limit,
+        "has_newer": has_newer,
         "server_time": iso(utcnow()),
     })
 
@@ -980,6 +985,99 @@ def message_views(message_id: int, user: User = Depends(get_current_user), db: S
         entry = {**public_user(cm.user), "opened_at": opened.get(cm.user_id)}
         (readers if cm.last_read_id >= msg.id else pending).append(entry)
     return {"read": readers, "unread": pending, "is_confidential": msg.is_confidential}
+
+
+# Строка поиска не должна попадать в адрес и стандартный журнал HTTP-запросов.
+@router.post("/chats/{chat_id}/find")
+def find_in_chat(
+    chat_id: str,
+    data: ChatSearchIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Поиск по одному чату. Время — полуинтервал [start, end) в часовом поясе клиента."""
+    chat, _ = get_membership(db, chat_id, user)
+    if chat.type == "secret":
+        raise HTTPException(403, "Поиск в секретном чате недоступен")
+    category = data.category
+    if data.start and data.end and data.start >= data.end:
+        raise HTTPException(422, "Неверный диапазон дат")
+    now = utcnow()
+    filters = [
+        Message.chat_id == chat_id, Message.deleted_at.is_(None), Message.kind != "system",
+        Message.is_confidential.is_(False), alive_filter(now),
+    ]
+    if data.sender_id:
+        filters.append(Message.sender_id == data.sender_id)
+    if data.start:
+        filters.append(Message.created_at >= data.start)
+    if data.end:
+        filters.append(Message.created_at < data.end)
+    if data.before_id:
+        filters.append(Message.id < data.before_id)
+
+    # Только поля для выдачи, без тела файлов, аватаров и полной модели сотрудника.
+    stmt = (
+        select(Message.id, Message.kind, Message.created_at, Message.text_enc, Message.bot_name,
+               User.display_name, StoredFile.name.label("filename"))
+        .outerjoin(User, User.id == Message.sender_id)
+        .outerjoin(StoredFile, StoredFile.id == Message.file_id)
+    )
+    if category == "files":
+        filters.extend([Message.file_id.is_not(None), Message.kind != "sticker"])
+    elif category == "media":
+        filters.extend([Message.kind != "sticker", or_(StoredFile.mime.like("image/%"), StoredFile.mime.like("video/%"))])
+    elif category == "audio":
+        filters.append(StoredFile.mime.like("audio/%"))
+    elif category in ("poll", "checklist"):
+        filters.append(Message.kind == category)
+    elif category == "replies":
+        mine = select(Message.id).where(
+            Message.chat_id == chat_id, Message.sender_id == user.id, Message.deleted_at.is_(None),
+            Message.is_confidential.is_(False), alive_filter(now),
+        ).correlate(None)
+        filters.extend([Message.reply_to_id.in_(mine), Message.sender_id != user.id])
+    elif category == "reacted":
+        filters.append(select(Reaction.id).where(Reaction.message_id == Message.id, Reaction.user_id == user.id).exists())
+    elif category == "popular":
+        if chat.type not in ("group", "channel") or data.before_id:
+            raise HTTPException(422, "Топ доступен в группах и каналах без пагинации")
+        # Ограничиваем набор до агрегации: несколько эмодзи одного участника дают один голос.
+        ranking = (
+            select(Message.id, func.count(func.distinct(Reaction.user_id)).label("fans"))
+            .join(Reaction, Reaction.message_id == Message.id)
+            .where(*filters, Message.created_at >= now - timedelta(days=7))
+            .group_by(Message.id)
+            .subquery()
+        )
+        stmt = stmt.join(ranking, ranking.c.id == Message.id).add_columns(ranking.c.fans).order_by(ranking.c.fans.desc())
+
+    term = data.q.strip().casefold()
+    # Текст зашифрован. Читаем порциями, ограничивая работу за один запрос.
+    batch = 5000 if term else 30
+    stmt = stmt.where(*filters).order_by(Message.id.desc()).limit(batch + 1)
+    messages = []
+    previous = cursor = None
+    with db.execute(stmt.execution_options(yield_per=128)) as rows:
+        for index, row in enumerate(rows):
+            if index == batch or len(messages) == 30:
+                if category != "popular":
+                    cursor = previous
+                break
+            previous = row.id
+            text = decrypt_text(row.text_enc) or ""
+            if is_e2e(text):
+                continue
+            label = "Стикер" if row.kind == "sticker" else special_preview(row.kind, text)
+            preview = label or SPOILER_RE.sub("▒▒▒", text) or row.filename or "Вложение"
+            if term and term not in f"{preview} {row.filename or ''}".casefold():
+                continue
+            messages.append({
+                "id": row.id, "sender_name": row.bot_name or row.display_name,
+                "text": preview, "created_at": iso(row.created_at),
+                "fans": row.fans if category == "popular" else None,
+            })
+    return {"messages": messages, "before_id": cursor}
 
 
 @router.get("/search")

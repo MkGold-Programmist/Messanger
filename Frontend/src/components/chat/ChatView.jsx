@@ -11,7 +11,9 @@ import Composer from './Composer'
 import ChatBackdrop from './ChatBackdrop'
 import ThreadPanel from './ThreadPanel'
 import { ContextMenu, ForwardModal, ViewsModal } from './MessageMenus'
-import { ChatSearchBar, ChecklistModal, PollModal, RemindModal, ScheduledModal } from './ChatExtras'
+import ChatSearchBar from './ChatSearchBar'
+import { toggleReaction } from '../../lib/messageSearch'
+import { ChecklistModal, PollModal, RemindModal, ScheduledModal } from './ChatExtras'
 import { decryptFor, encryptFor, isCipher, secretState } from '../../lib/e2e'
 import { MAX_UPLOAD_MB, uploadFile } from '../../lib/files'
 import { getCachedChat, rememberChat } from '../../lib/chatCache'
@@ -94,6 +96,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const [details, setDetails] = useState(null)
   const [messages, setMessages] = useState([])
   const [hasMore, setHasMore] = useState(false)
+  const [inHistory, setInHistory] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [readState, setReadState] = useState({})
@@ -108,17 +111,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const [checklistOpen, setChecklistOpen] = useState(false)
   const [scheduledOpen, setScheduledOpen] = useState(false)
   const [scheduledCount, setScheduledCount] = useState(0)
-  const [searchOpen, setSearchOpen] = useState(false)
-  const [searchSeed, setSearchSeed] = useState('')
-  // #хэштег в сообщении — поиск по этому чату.
-  useEffect(() => {
-    const onTag = (e) => {
-      setSearchSeed(e.detail)
-      setSearchOpen(true)
-    }
-    window.addEventListener('bastion:hashtag', onTag)
-    return () => window.removeEventListener('bastion:hashtag', onTag)
-  }, [])
+  const [search, setSearch] = useState(null)
   const [reminding, setReminding] = useState(null)
   const [taskFrom, setTaskFrom] = useState(null)
   const [attachFile, setAttachFile] = useState(null)
@@ -225,6 +218,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         if (!alive) return
         setMessages(page.messages)
         setHasMore(page.has_more)
+        setInHistory(!!page.has_newer)
         setDetails(info)
         setReadState(Object.fromEntries(info.members.map((m) => [m.id, m.last_read_id])))
         syncRef.current = page.server_time
@@ -235,7 +229,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           setHighlight(jumpTo)
           onJumpDone?.()
         }
-        markRead(page.messages)
+        if (!page.has_newer) markRead(page.messages)
         measureFrom('CHAT', openedAt)
       })
       .catch((e) => {
@@ -261,7 +255,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
 
   // Держим кэш чата актуальным (последние 150 сообщений).
   useEffect(() => {
-    if (loading || !details) return
+    if (loading || !details || inHistory) return
     rememberChat(chatId, {
       messages: messages.filter((m) => typeof m.id === 'number').slice(-150),
       hasMore: hasMore || messages.length > 150,
@@ -269,7 +263,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       readState,
       since: syncRef.current,
     })
-  }, [chatId, loading, messages, details, hasMore, readState])
+  }, [chatId, loading, messages, details, hasMore, readState, inHistory])
 
   // Изменения чата приходят из общего цикла синхронизации (/api/sync).
   const pinnedRef = useRef(null)
@@ -338,6 +332,22 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
 
   // ----- секретный чат: согласование ключей и расшифровка на устройстве -----
   const isSecret = chat?.type === 'secret'
+  useEffect(() => {
+    if (!chat?.type || isSecret || selected) return
+    const onTag = (e) => setSearch({ query: e.detail })
+    const onKey = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.code !== 'KeyF' || e.altKey || e.shiftKey || document.querySelector('[aria-modal=true]')) return
+      e.preventDefault()
+      if (search) document.querySelector('[role=search] input[type=search]')?.focus()
+      else setSearch({})
+    }
+    window.addEventListener('bastion:hashtag', onTag)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('bastion:hashtag', onTag)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [chat?.type, isSecret, selected, search])
   const [secret, setSecret] = useState({ state: 'none' })
   const [plain, setPlain] = useState({})
   const secretKeys = isSecret ? `${chat.secret?.init_key}|${chat.secret?.peer_key}` : ''
@@ -456,31 +466,52 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const onScroll = () => {
     const el = scrollRef.current
     const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-    stickRef.current = bottom
+    stickRef.current = bottom && !inHistory
     setAtBottom(bottom)
-    if (bottom) markRead(messages)
+    if (bottom && !inHistory) markRead(messages)
     // История догружается заранее, за полтора экрана до верха: при быстром свайпе
     // палец не упирается в край и лента не «прыгает».
     if (el.scrollTop < Math.max(600, el.clientHeight * 1.5)) loadOlder()
   }
 
-  const scrollToBottom = () => {
+  const scrollToBottom = async () => {
+    if (inHistory) {
+      try {
+        const page = await api.get(`/api/chats/${chatId}/messages`, { limit: 50 })
+        stickRef.current = true
+        setInHistory(false)
+        setMessages(page.messages)
+        setHasMore(page.has_more)
+        setHighlight(null)
+        markRead(page.messages)
+      } catch (e) {
+        toast(e.message, 'error')
+      }
+      return
+    }
     stickRef.current = true
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
     markRead(messages)
   }
 
   const jumpToMessage = useStable(async (id) => {
-    if (messages.some((m) => m.id === id)) {
+    try {
+      let target = messages.find((m) => m.id === id)
+      if (!target) {
+        const page = await api.get(`/api/chats/${chatId}/messages`, { around_id: id, limit: 80 })
+        target = page.messages.find((m) => m.id === id)
+        if (!target || target.deleted) return toast('Сообщение больше недоступно')
+        setMessages(page.messages)
+        setHasMore(page.has_more)
+        setInHistory(!!page.has_newer)
+      }
+      if (target.deleted) return toast('Сообщение больше недоступно')
+      if (topicId >= 0 && (target.topic_id ?? 0) !== topicId) pickTopic(-1)
       stickRef.current = false
       setHighlight(id)
-      return
+    } catch (e) {
+      toast(e.message, 'error')
     }
-    const page = await api.get(`/api/chats/${chatId}/messages`, { around_id: id, limit: 80 })
-    stickRef.current = false
-    setMessages(page.messages)
-    setHasMore(page.has_more)
-    setHighlight(id)
   })
 
   // Переход к сообщению из поиска, когда чат уже открыт.
@@ -768,29 +799,21 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     }
   }
 
+  const pendingReactions = useRef(new Set())
   const react = useCallback(async (msg, emoji) => {
-    if (typeof msg.id !== 'number') return
-    // Реакция появляется сразу, сервер лишь подтверждает (и поправит, если что).
-    setMessages((list) =>
-      list.map((m) => {
-        if (m.id !== msg.id) return m
-        const reactions = (m.reactions || []).map((r) => ({ ...r }))
-        const r = reactions.find((x) => x.emoji === emoji)
-        if (r?.mine) {
-          r.count -= 1
-          r.mine = false
-        } else if (r) {
-          r.count += 1
-          r.mine = true
-        } else reactions.push({ emoji, count: 1, mine: true, user_ids: [user.id] })
-        return { ...m, reactions: reactions.filter((x) => x.count > 0) }
-      }),
-    )
+    if (typeof msg.id !== 'number' || pendingReactions.current.has(msg.id)) return
+    pendingReactions.current.add(msg.id)
+    const optimistic = toggleReaction(msg.reactions || [], emoji, user.id)
+    setMessages((list) => list.map((m) => m.id === msg.id ? { ...m, reactions: optimistic } : m))
     try {
       const updated = await api.post(`/api/messages/${msg.id}/reactions`, { emoji })
       setMessages((list) => mergeMessages(list, [updated]))
     } catch (e) {
+      // Синхронизация могла уже принести более свежую версию сообщения.
+      setMessages((list) => list.map((m) => m.reactions === optimistic ? { ...m, reactions: msg.reactions } : m))
       toast(e.message, 'error')
+    } finally {
+      pendingReactions.current.delete(msg.id)
     }
   }, [toast, user.id])
 
@@ -980,6 +1003,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     if (chat?.can_post) list.push({ label: 'Ответить', icon: 'reply', run: () => { setEditing(null); setReplyTo(msg) } })
     if (isGroup && !mine && msg.sender && msg.sender.id !== user.id && open && !msg.bot_name)
       list.push({ label: 'Ответить лично', icon: 'user', run: () => replyPrivately(msg) })
+    if (isGroup && open && msg.sender && !msg.bot_name)
+      list.push({ label: 'Сообщения автора', icon: 'search', run: () => setSearch({ author: msg.sender }) })
     if (chat?.can_post && plainText && open && msg.kind !== 'poll')
       list.push({ label: selection ? 'Цитировать выделенное' : 'Цитировать фрагмент', icon: 'quote', run: () => (selection ? quoteReply(msg, selection) : setQuoting(msg)) })
     if (chat?.type === 'group') list.push({ label: msg.reply_count ? 'Открыть обсуждение' : 'Обсудить в ветке', icon: 'chat', run: () => openThread(msg) })
@@ -1128,13 +1153,17 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
             </>
           )}
           {workspace?.ai_enabled && !isSecret && <IconButton icon="sparkle" label="ИИ-помощник" onClick={() => setAiOpen(true)} className="text-accent-ink" />}
-          <IconButton icon="search" label="Поиск в чате" onClick={() => { setSearchSeed(''); setSearchOpen(true) }} />
+          {isGroup && <IconButton icon="chart" label="Топ недели" onClick={() => setSearch({ category: 'popular' })} className="hidden lg:grid" />}
+          {!isSecret && <IconButton icon="search" label="Поиск в чате" onClick={() => setSearch({})} />}
           <IconButton icon="info" label="Информация о чате" active={infoOpen} onClick={() => { setThreadOf(null); setInfoOpen((v) => !v) }} />
         </header>
 
         {topicsOn && <TopicBar topics={topics} active={topicId} onPick={pickTopic} onCreate={() => setTopicEdit({ topic: null })} onEdit={(t) => setTopicEdit({ topic: t })} />}
+        {search && !isSecret && (
+          <ChatSearchBar key={search.query || search.author?.id || search.category} chatId={chatId} seed={search}
+            members={details?.members || []} group={isGroup} saved={chat.is_saved} onClose={() => setSearch(null)} onJump={jumpToMessage} />
+        )}
         {/* Закреплённое */}
-        {searchOpen && <ChatSearchBar key={searchSeed} initialQuery={searchSeed} chatId={chatId} onClose={() => setSearchOpen(false)} onJump={jumpToMessage} />}
         {details?.pinned && (
           <button type="button" onClick={() => jumpToMessage(details.pinned.id)} className="w-full flex items-center gap-3 px-4 py-2 border-t border-glass text-left cursor-pointer hover:bg-hover/40">
             <span className="w-0.5 self-stretch rounded bg-accent" />
@@ -1231,12 +1260,13 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           )}
         </div>
 
-        {!atBottom && (
+        {(!atBottom || inHistory) && (
           <button
             type="button"
             onClick={scrollToBottom}
             className="absolute right-4 chat-fab w-11 h-11 rounded-full glass-strong grid place-items-center text-muted hover:text-fg z-10 cursor-pointer animate-pop"
-            aria-label="Вниз"
+            aria-label={inHistory ? 'К последним сообщениям' : 'Вниз'}
+            title={inHistory ? 'К последним сообщениям' : 'Вниз'}
           >
             <Icon name="back" className="w-5 h-5 -rotate-90" />
             {unreadBelow > 0 && (

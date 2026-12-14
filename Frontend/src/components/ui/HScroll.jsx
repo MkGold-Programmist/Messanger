@@ -7,10 +7,11 @@ import Icon from './Icon'
  *  • ленту можно тянуть мышью — клик после перетаскивания не срабатывает;
  *  • по краям — мягкое затухание и стеклянные стрелки (только там, где есть мышь);
  *  • выбранный элемент ([aria-selected=true]) сам подъезжает в видимую область;
- *  • pill: красная «таблетка» плавно переезжает под выбранную вкладку.
+ *  • pill: подсветка плавно переезжает под выбранную вкладку.
  * Всё анимируется через transform/opacity; позиции считаются только при смене
  * выбора или размера, а не на каждом кадре.
  */
+const scrollBehavior = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
 const ACTIVE = '[aria-selected="true"], [data-active="true"]'
 
 const HScroll = ({ children, className = '', innerClassName = '', activeKey, pill = false, pillClassName = 'select-grad glow-accent', arrows = true, label, role }) => {
@@ -126,7 +127,7 @@ const HScroll = ({ children, className = '', innerClassName = '', activeKey, pil
       const left = a.offsetLeft - pad
       const right = a.offsetLeft + a.offsetWidth + pad - el.clientWidth
       const target = el.scrollLeft > left ? left : el.scrollLeft < right ? right : null
-      if (target !== null) el.scrollTo({ left: Math.max(0, target), behavior: first.current ? 'auto' : 'smooth' })
+      if (target !== null) el.scrollTo({ left: Math.max(0, target), behavior: first.current ? 'auto' : scrollBehavior() })
     }
     first.current = false
   }, [activeKey, placePill])
@@ -135,7 +136,7 @@ const HScroll = ({ children, className = '', innerClassName = '', activeKey, pil
 
   const nudge = (dir) => {
     const el = ref.current
-    if (el) el.scrollBy({ left: dir * Math.max(120, el.clientWidth * 0.7), behavior: 'smooth' })
+    if (el) el.scrollBy({ left: dir * Math.max(120, el.clientWidth * 0.7), behavior: scrollBehavior() })
   }
 
   return (

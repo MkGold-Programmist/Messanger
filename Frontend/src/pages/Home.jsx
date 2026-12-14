@@ -6,6 +6,7 @@ import Icon from '../components/ui/Icon'
 import { useApp } from '../context/AppContext'
 import { useChats } from '../context/ChatsContext'
 import { Spinner } from '../components/ui/kit'
+import Silk from '../components/ui/Silk'
 import ChatBackdrop from '../components/chat/ChatBackdrop'
 
 const ChatView = lazy(() => import('../components/chat/ChatView'))
@@ -18,6 +19,7 @@ const Home = () => {
   const { workspace, user } = useApp()
   const { pending, chats } = useChats()
   const saved = chats.find((c) => c.is_saved)
+  const firstName = user.display_name?.trim().split(/\s+/)[0]
   const [jump, setJump] = useState(null)
 
   const openMessage = (cid, messageId) => {
@@ -45,12 +47,14 @@ const Home = () => {
           </Suspense>
         ) : (
           <div className="welcome flex-1 min-w-0 relative isolate grid place-items-center p-5 overflow-y-auto">
-            <ChatBackdrop wallpaper={user.wallpaper} image={user.wallpaper_image} className="-z-10" />
-            <div className="relative text-center max-w-[420px]">
-              <ConversationArt className="w-[260px] max-w-full max-h-[30vh] mx-auto text-accent-ink" />
-              <h1 className="font-display font-bold text-[30px] leading-tight mt-3 break-words">{workspace?.name || 'CompWork'}</h1>
+            {user.wallpaper === 'custom' && user.wallpaper_image
+              ? <ChatBackdrop wallpaper="custom" image={user.wallpaper_image} className="-z-10" />
+              : <Silk />}
+            <div className="relative text-center max-w-[460px]">
+              <ConversationArt className="w-[218px] max-w-full max-h-[26vh] mx-auto" />
+              <h1 className="font-display font-semibold text-[clamp(26px,2.5vw,38px)] tracking-tight leading-tight mt-6 break-words">{firstName ? `Здравствуйте, ${firstName}` : workspace?.name || 'CompWork'}</h1>
               <p className="mt-2 text-muted">Выберите чат или начните новый разговор</p>
-              <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+              <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">
                 <button type="button" className="welcome-action select-grad text-white glow-accent" onClick={() => navigate('/people')}>
                   <Icon name="edit" /> Написать
                 </button>
@@ -65,7 +69,7 @@ const Home = () => {
                   <Icon name="stamp" /> Ждут вашей визы · {pending.length}
                 </button>
               )}
-              {workspace?.secure_mode && <p className="mt-4 text-sm text-muted inline-flex items-center gap-2"><Icon name="shield" /> Защитный режим включён</p>}
+              {workspace?.secure_mode && <p className="mt-7 text-[13px] text-muted inline-flex items-center gap-2"><Icon name="shield" /> Защитный режим включён</p>}
             </div>
           </div>
         )}

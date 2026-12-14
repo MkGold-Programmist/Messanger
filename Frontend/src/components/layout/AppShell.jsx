@@ -1,3 +1,4 @@
+import TabArt from '../ui/TabArt'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useApp } from '../../context/AppContext'
@@ -9,7 +10,7 @@ import PaletteHost from './PaletteHost'
 import CatchUp from './CatchUp'
 import TwoFactor from './TwoFactor'
 import { useWorkCounters } from '../../lib/work'
-import { navigateSmooth, prefetchAllRoutes, prefetchRoute, useNavClick } from '../../lib/nav'
+import { revealAppearance, navigateSmooth, prefetchAllRoutes, prefetchRoute, useNavClick } from '../../lib/nav'
 import CallHost from '../chat/CallHost'
 import Digest from './Digest'
 import { useFeedUnread } from '../../lib/social'
@@ -59,7 +60,7 @@ const isChatsPath = (path) => path === '/' || path.startsWith('/c/')
 const isActive = (n, path) => (n.to === '/' ? isChatsPath(path) : [n.to, ...(n.also || [])].some((p) => path.startsWith(p)))
 
 const Rail = () => {
-  const { user, workspace, isAdmin, updateProfile } = useApp()
+  const { user, workspace, isAdmin, updateProfile, toast } = useApp()
   useEffect(() => prefetchAllRoutes(isAdmin), [isAdmin])
   const badges = useNavBadges()
   const { pathname } = useLocation()
@@ -68,7 +69,7 @@ const Rail = () => {
   const dark = user?.theme === 'dark' || (user?.theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
   return (
-    <nav className="hidden md:flex w-[82px] shrink-0 flex-col items-center gap-0.5 py-3 bg-rail text-rail-muted border-r border-rail-line overflow-y-auto no-scrollbar" aria-label="Разделы">
+    <nav className="hidden md:flex w-[88px] shrink-0 flex-col items-center gap-0.5 py-3 glass-rail text-rail-muted border-r border-rail-line overflow-y-auto no-scrollbar" aria-label="Разделы">
       <div className="mb-3 shrink-0" title={workspace?.name}>
         <Logo size={42} tone="rail" />
       </div>
@@ -84,15 +85,15 @@ const Rail = () => {
             onPointerEnter={() => prefetchRoute(n.to)}
             onFocus={() => prefetchRoute(n.to)}
             title={n.label}
-            className={`group relative w-full py-1 flex flex-col items-center gap-0.5 text-[11px] font-semibold transition-colors ${active ? 'text-rail-fg' : 'hover:text-rail-fg'}`}
+            data-active={active}
+            className={`group relative w-full shrink-0 py-1 flex flex-col items-center gap-0.5 text-[11px] font-semibold transition-colors ${active ? 'text-rail-fg' : 'hover:text-rail-fg'}`}
           >
-            {/* Активный раздел — светлая «таблетка» под значком и красная пломба слева */}
             {/* Подсветка активного раздела «переезжает» к новому значку через View Transitions — без JS-анимаций. */}
-            {active && <span className="absolute left-0 top-1 h-8 w-[3px] rounded-r-full bg-rail-mark [view-transition-name:rail-mark]" />}
-            <span className="relative w-11 h-8 grid place-items-center">
-              {active && <span className="rail-active absolute inset-0 rounded-xl bg-rail-hover ring-1 ring-white/15 [view-transition-name:rail-pill]" />}
+            {active && <span className="absolute left-0 top-1 h-10 w-[3px] rounded-r-full bg-rail-mark [view-transition-name:rail-mark]" />}
+            <span className="relative w-12 h-10 grid place-items-center">
+              {active && <span className="nav-lens absolute inset-0 rounded-[15px] [view-transition-name:rail-pill]" />}
               {!active && <span className="absolute inset-0 rounded-xl group-hover:bg-rail-hover transition-colors" />}
-              <Icon name={n.icon} className="relative w-[23px] h-[23px] transition-transform duration-200 group-hover:scale-110 group-active:scale-95" />
+              <TabArt name={n.icon} className="relative size-[26px]" />
             </span>
             {n.label}
             {badges[n.to]?.n > 0 && (
@@ -115,12 +116,12 @@ const Rail = () => {
         </button>
         <button
           type="button"
-          onClick={() => updateProfile({ theme: dark ? 'light' : 'dark' })}
+          onClick={(e) => revealAppearance(e.currentTarget, () => updateProfile({ theme: dark ? 'light' : 'dark' }).catch((err) => toast(err.message, 'error')))}
           className="w-10 h-10 rounded-xl grid place-items-center hover:text-rail-fg hover:bg-rail-hover cursor-pointer"
           title={dark ? 'Светлая тема' : 'Тёмная тема'}
           aria-label="Сменить тему"
         >
-          <Icon name={dark ? 'sun' : 'moon'} />
+          <TabArt className="size-6" name={dark ? 'sun' : 'moon'} />
         </button>
         <button type="button" onClick={() => navigate('/settings')} className="cursor-pointer rounded-full ring-2 ring-white/10 hover:ring-white/30 transition" aria-label="Мой профиль">
           <Avatar src={user?.avatar} name={user?.display_name} id={user?.id} size={38} online />
@@ -143,14 +144,14 @@ const BottomTabs = () => {
   const tabCls = (active) => `relative flex-1 flex flex-col items-center gap-0.5 pt-1.5 pb-1.5 text-[11px] font-semibold transition-colors ${active ? 'text-fg' : 'text-muted'}`
   return (
     <>
-      <nav className="md:hidden flex shrink-0 glass border-t border-glass safe-bottom" aria-label="Разделы">
+      <nav className="glass-tabs md:hidden flex shrink-0 safe-bottom" aria-label="Разделы">
         {NAV.filter((n) => n.tab).map((n) => {
           const active = isActive(n, pathname)
           return (
-            <NavLink key={n.to} to={n.to} end={n.end} viewTransition onClick={(e) => navClick(e, n.to)} onTouchStart={() => prefetchRoute(n.to)} className={tabCls(active)}>
+            <NavLink key={n.to} to={n.to} end={n.end} viewTransition onClick={(e) => navClick(e, n.to)} onTouchStart={() => prefetchRoute(n.to)} data-active={active} className={tabCls(active)}>
               <span className="relative w-14 h-8 grid place-items-center">
-                {active && <span className="absolute inset-0 rounded-full select-grad glow-accent [view-transition-name:tab-pill]" />}
-                <Icon name={n.icon} className={`relative w-[22px] h-[22px] transition-colors ${active ? 'text-select-fg' : ''}`} />
+                {active && <span className="nav-lens absolute inset-0 rounded-full [view-transition-name:tab-pill]" />}
+                <TabArt name={n.icon} className="relative size-6" />
               </span>
               {n.label}
               {badges[n.to]?.n > 0 && (
@@ -161,10 +162,10 @@ const BottomTabs = () => {
             </NavLink>
           )
         })}
-        <button type="button" onClick={() => setMore(true)} onTouchStart={() => extra.forEach((n) => prefetchRoute(n.to))} className={`${tabCls(moreActive)} cursor-pointer`} aria-haspopup="dialog">
+        <button type="button" onClick={() => setMore(true)} onTouchStart={() => extra.forEach((n) => prefetchRoute(n.to))} data-active={moreActive} className={`${tabCls(moreActive)} cursor-pointer`} aria-haspopup="dialog">
           <span className="relative w-14 h-8 grid place-items-center">
-            {moreActive && <span className="absolute inset-0 rounded-full select-grad glow-accent [view-transition-name:tab-pill]" />}
-            <Icon name="grid" className={`relative w-[22px] h-[22px] ${moreActive ? 'text-select-fg' : ''}`} />
+            {moreActive && <span className="nav-lens absolute inset-0 rounded-full [view-transition-name:tab-pill]" />}
+            <TabArt name="grid" className="relative size-6" />
           </span>
           Ещё
           {extra.some((n) => badges[n.to]?.n > 0) && <span className="absolute top-1.5 left-1/2 ml-2 w-2.5 h-2.5 rounded-full bg-accent" />}
@@ -187,7 +188,7 @@ const BottomTabs = () => {
                   className={`flex flex-col items-center gap-1.5 py-3 rounded-2xl text-[12px] font-semibold cursor-pointer ${pathname.startsWith(n.to) ? 'bg-accent-soft text-accent-ink' : 'hover:bg-hover'}`}
                 >
                   <span className="relative">
-                    <Icon name={n.icon} className="w-6 h-6" />
+                    <TabArt name={n.icon} className="size-6" />
                     {badges[n.to]?.n > 0 && <span className="absolute -top-1.5 -right-3"><Badge>{badges[n.to].n}</Badge></span>}
                   </span>
                   {n.label}

@@ -1,4 +1,4 @@
-import Icon from '../ui/Icon'
+import TabArt from '../ui/TabArt'
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import { deadlineLabel } from '../../lib/format'
@@ -58,7 +58,7 @@ const DealsPanel = ({ pending, onOpen }) => {
             onClick={() => setTab(id)}
             className={`inline-flex items-center justify-center gap-1.5 h-8 rounded-lg text-[13px] font-semibold cursor-pointer transition ${tab === id ? 'bg-panel shadow-[var(--bubble-shadow)]' : 'text-muted'}`}
           >
-            <Icon name={id === 'in' ? 'stamp' : 'send'} className="w-4 h-4" /> {label}
+            <TabArt name={id === 'in' ? 'stamp' : 'send'} className="size-5" /> {label}
           </button>
         ))}
       </div>

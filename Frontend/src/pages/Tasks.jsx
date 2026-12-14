@@ -1,3 +1,4 @@
+import TabArt from '../components/ui/TabArt'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
@@ -289,7 +290,7 @@ const Tasks = () => {
                   onClick={() => changeView(v.id)}
                   className={`h-7.5 px-2.5 rounded-full text-[12.5px] font-semibold flex items-center gap-1 cursor-pointer ${view === v.id ? 'bg-panel shadow-sm text-fg' : 'text-muted'}`}
                 >
-                  <Icon name={v.icon} className="w-4 h-4" />
+                  <TabArt name={v.icon} />
                   <span className="hidden xl:inline">{v.label}</span>
                 </button>
               ))}

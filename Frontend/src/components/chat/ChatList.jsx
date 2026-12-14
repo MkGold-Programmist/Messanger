@@ -1,3 +1,4 @@
+import TabArt from '../ui/TabArt'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
@@ -419,7 +420,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                     folder === f.id ? 'text-select-fg' : 'text-muted hover:text-fg hover:bg-hover'
                   }`}
                 >
-                  <Icon name={f.icon} className="w-4 h-4" />
+                  <TabArt name={f.icon} />
                   {f.label}
                   {count > 0 && (
                     <span className={`min-w-[18px] h-[18px] px-1 rounded-full text-[11px] grid place-items-center ${folder === f.id ? 'bg-white/25' : f.id === 'visas' ? 'bg-accent text-accent-fg' : 'bg-hover'}`}>{count}</span>
@@ -440,7 +441,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                   onDoubleClick={() => setEditor({ folder: f })}
                   className={`shrink-0 flex items-center gap-1.5 h-8 px-3 rounded-full text-[13px] font-semibold transition-colors duration-300 cursor-pointer ${folder === id ? 'text-select-fg' : 'text-muted hover:text-fg hover:bg-hover'}`}
                 >
-                  {f.emoji && <span aria-hidden="true">{f.emoji}</span>}
+                  {f.emoji ? <span aria-hidden="true">{f.emoji}</span> : <TabArt name="folder" />}
                   {f.title}
                   {count > 0 && <span className={`min-w-[18px] h-[18px] px-1 rounded-full text-[11px] grid place-items-center ${folder === id ? 'bg-white/25' : 'bg-hover'}`}>{count}</span>}
                 </button>

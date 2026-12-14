@@ -4,9 +4,9 @@ from __future__ import annotations
 import re
 from datetime import datetime
 
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, Field, field_validator
+from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, field_validator
 
 USERNAME_RE = re.compile(r"^[a-zA-Z0-9_.]{3,32}$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -222,6 +222,15 @@ class DraftIn(BaseModel):
 
 class PinIn(BaseModel):
     message_id: int | None = None
+
+
+class ChatSearchIn(BaseModel):
+    q: str = Field(default="", max_length=100)
+    category: Literal["all", "files", "media", "audio", "poll", "checklist", "replies", "reacted", "popular"] = "all"
+    sender_id: str | None = Field(default=None, max_length=36)
+    start: AwareDatetime | None = None
+    end: AwareDatetime | None = None
+    before_id: int | None = Field(default=None, gt=0, le=2**63 - 1)
 
 
 class MessageIn(BaseModel):

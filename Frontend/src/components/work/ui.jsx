@@ -1,3 +1,4 @@
+import TabArt from '../ui/TabArt'
 /* Общие элементы рабочих разделов. */
 import { useEffect, useState } from 'react'
 import { Avatar, Button, IconButton, Modal, SectionIcon } from '../ui/kit'
@@ -39,7 +40,7 @@ export const Segmented = ({ items, value, onChange, className = '' }) => (
             on ? 'text-select-fg' : 'text-muted hover:text-fg hover:bg-hover'
           }`}
         >
-          {it.icon && <Icon name={it.icon} className="w-4 h-4" />}
+          {it.icon && <TabArt name={it.icon} />}
           {it.label}
           {it.count > 0 && (
             <span className={`min-w-4.5 h-4.5 px-1 rounded-full text-[10.5px] grid place-items-center ${it.alert ? 'bg-accent text-accent-fg' : on ? 'bg-white/20' : 'bg-line'}`}>

@@ -1,3 +1,4 @@
+import TabArt from '../ui/TabArt'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { deadlineLabel, deadlinePresets, fileSize, scheduleLabel, schedulePresets } from '../../lib/format'
 import { Avatar, IconButton } from '../ui/kit'
@@ -922,7 +923,7 @@ const Composer = ({
                   onClick={() => setMediaTab(id)}
                   className={`inline-flex items-center gap-1.5 h-9 px-2.5 rounded-full text-[13px] font-semibold cursor-pointer transition ${mediaTab === id ? 'bg-select text-select-fg' : 'text-muted hover:bg-hover'}`}
                 >
-                  <Icon name={icon} className="w-4 h-4" /> {label}
+                  <TabArt name={icon} /> {label}
                 </button>
               ))}
             </div>
