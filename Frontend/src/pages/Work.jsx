@@ -155,7 +155,7 @@ const Work = () => {
 
   return (
     <div className="flex-1 min-w-0 flex flex-col bg-bg">
-      <PageHeader nav={<WorkTabs />} title={`${greeting()}, ${user?.display_name?.split(' ')[0] || ''}`} subtitle={subtitle} />
+      <PageHeader icon="sunrise" nav={<WorkTabs />} title={`${greeting()}, ${user?.display_name?.split(' ')[0] || ''}`} subtitle={subtitle} />
       <div className="flex-1 overflow-y-auto">
         {!data ? (
           <div className="grid place-items-center py-20"><Spinner /></div>

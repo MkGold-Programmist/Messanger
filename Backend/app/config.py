@@ -41,10 +41,13 @@ def normalize_postgres_url(url: str) -> str:
     return urlunsplit(parts._replace(query=urlencode(query)))
 
 
+_DEV_SECRET = "dev-secret-change-me-please-0123456789"
+
+
 @dataclass(frozen=True)
 class Settings:
     database_url: str = field(default_factory=_database_url)
-    secret_key: str = field(default_factory=lambda: os.getenv("SECRET_KEY", "dev-secret-change-me-please-0123456789"))
+    secret_key: str = field(default_factory=lambda: os.getenv("SECRET_KEY") or _DEV_SECRET)
     # Отдельный ключ для шифрования сообщений и файлов в базе. Если не задан — выводится из SECRET_KEY.
     encryption_key: str = field(default_factory=lambda: os.getenv("ENCRYPTION_KEY", ""))
     # Access-токен живёт только в памяти вкладки и недолго; длинный — refresh в httpOnly-cookie.
@@ -64,6 +67,11 @@ class Settings:
     max_login_attempts: int = 5
     lock_minutes: int = 15
     debug: bool = field(default_factory=lambda: _bool("DEBUG", False))
+
+    def __post_init__(self):
+        if os.getenv("VERCEL") or not self.database_url.startswith("sqlite"):
+            if self.secret_key.strip() == _DEV_SECRET or len(self.secret_key.strip().encode()) < 32:
+                raise ValueError("Для Vercel и PostgreSQL задайте случайный SECRET_KEY длиной не менее 32 байт")
 
 
 def _cors_origins() -> list[str]:

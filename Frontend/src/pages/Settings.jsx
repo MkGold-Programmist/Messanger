@@ -8,7 +8,7 @@ import PushSettings from '../components/layout/PushSettings'
 import SessionsList from '../components/layout/SessionsList'
 import TwoFactor from '../components/layout/TwoFactor'
 import { useApp } from '../context/AppContext'
-import { Avatar, Button, Field, inputClass, Toggle } from '../components/ui/kit'
+import { Avatar, Button, Field, inputClass, Toggle, SectionIcon } from '../components/ui/kit'
 import { BirthdaySettings, DigestSettings, QuickReactionSettings, QuickReplies } from '../components/social/SettingsExtras'
 import Icon from '../components/ui/Icon'
 
@@ -70,9 +70,9 @@ const WorkHours = ({ user, save }) => {
   )
 }
 
-const Section = ({ title, children, description }) => (
+const Section = ({ icon, title, children, description }) => (
   <section className="mb-6">
-    <h2 className="text-[13px] font-bold text-muted mb-2 px-1">{title}</h2>
+    <h2 className="text-[13px] font-bold text-fg mb-2 px-1 flex items-center gap-2"><Icon name={icon} className="w-4 h-4 text-accent-ink" />{title}</h2>
     <div className="bg-panel rounded-2xl border border-line p-4 sm:p-5">{children}</div>
     {description && <p className="text-xs text-faint mt-2 px-1">{description}</p>}
   </section>
@@ -132,10 +132,10 @@ const Settings = () => {
   return (
     <div className="flex-1 overflow-y-auto bg-bg">
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-5 sm:py-8 safe-top">
-        <h1 className="font-display font-bold text-2xl mb-6">Настройки</h1>
+        <h1 className="font-display font-bold text-2xl mb-6 flex items-center gap-3"><SectionIcon name="settings" className="w-11 h-11" /> Настройки</h1>
 
         {/* Карточка профиля */}
-        <div className="flex items-center gap-4 mb-6">
+        <div className="section-head flex items-center gap-4 mb-6 border border-line bg-panel p-4 rounded-2xl">
           <button type="button" onClick={() => fileRef.current?.click()} className="relative group cursor-pointer" aria-label="Сменить фото">
             <Avatar src={user.avatar} name={user.display_name} id={user.id} size={84} />
             <span className="absolute inset-0 rounded-full bg-black/40 text-white grid place-items-center opacity-0 group-hover:opacity-100 transition">
@@ -164,7 +164,7 @@ const Settings = () => {
           </div>
         </div>
 
-        <Section title="Статус">
+        <Section icon="smile" title="Статус">
           <div className="flex flex-wrap gap-2">
             {STATUSES.map((s) => {
               const active = user.status_text === s.text
@@ -183,7 +183,7 @@ const Settings = () => {
           <p className="text-xs text-faint mt-3">Коллеги видят статус в чате и в справочнике. Нажмите ещё раз, чтобы снять.</p>
         </Section>
 
-        <Section title="Профиль">
+        <Section icon="user" title="Профиль">
           <form onSubmit={saveProfile} className="space-y-4">
             <div className="grid sm:grid-cols-2 gap-4">
               <Field label="Имя и фамилия"><input className={inputClass} value={profile.display_name} onChange={set('display_name')} maxLength={64} /></Field>
@@ -199,7 +199,7 @@ const Settings = () => {
           </form>
         </Section>
 
-        <Section title="Оформление">
+        <Section icon="palette" title="Оформление">
           <p className="text-sm font-semibold mb-2">Тема</p>
           <div className="grid grid-cols-3 gap-2 mb-5">
             {THEMES.map((t) => (
@@ -293,27 +293,27 @@ const Settings = () => {
           )}
         </Section>
 
-        <Section title="Рабочее время" description="Вне рабочего времени уведомления приходят только о срочном, @упоминаниях и адресованных вам визах. Коллеги увидят, когда вы снова на связи.">
+        <Section icon="clock" title="Рабочее время" description="Вне рабочего времени уведомления приходят только о срочном, @упоминаниях и адресованных вам визах. Коллеги увидят, когда вы снова на связи.">
           <WorkHours user={user} save={save} />
         </Section>
 
-        <Section title="Праздники" description="Дни рождения и годовщины работы видны коллегам в ленте и утренней сводке — команда сможет поздравить.">
+        <Section icon="gift" title="Праздники" description="Дни рождения и годовщины работы видны коллегам в ленте и утренней сводке — команда сможет поздравить.">
           <BirthdaySettings save={save} />
         </Section>
 
-        <Section title="Утренняя сводка">
+        <Section icon="sunrise" title="Утренняя сводка">
           <DigestSettings save={save} />
         </Section>
 
-        <Section title="Быстрая реакция">
+        <Section icon="heart" title="Быстрая реакция">
           <QuickReactionSettings />
         </Section>
 
-        <Section title="Быстрые ответы" description="Шаблоны для частых сообщений: реквизиты, адрес, ответы клиентам.">
+        <Section icon="reply" title="Быстрые ответы" description="Шаблоны для частых сообщений: реквизиты, адрес, ответы клиентам.">
           <QuickReplies />
         </Section>
 
-        <Section title="Приватность и уведомления">
+        <Section icon="bell" title="Приватность и уведомления">
           <div className="flex items-center gap-4">
             <div className="flex-1">
               <p className="font-semibold">Показывать время последнего визита</p>
@@ -324,7 +324,7 @@ const Settings = () => {
           <PushSettings />
         </Section>
 
-        <Section title="Безопасность" description={workspace?.secure_mode ? 'В компании включён защитный режим: на экране есть водяной знак с вашим именем.' : undefined}>
+        <Section icon="shield" title="Безопасность" description={workspace?.secure_mode ? 'В компании включён защитный режим: на экране есть водяной знак с вашим именем.' : undefined}>
           <form onSubmit={changePassword} className="space-y-4">
             <div className="grid sm:grid-cols-2 gap-4">
               <Field label="Текущий пароль">
@@ -341,11 +341,11 @@ const Settings = () => {
           </form>
         </Section>
 
-        <Section title="Двухэтапная проверка">
+        <Section icon="key" title="Двухэтапная проверка">
           <TwoFactor />
         </Section>
 
-        <Section title="Активные сеансы" description="Если видите незнакомое устройство — завершите сеанс и смените пароль.">
+        <Section icon="monitor" title="Активные сеансы" description="Если видите незнакомое устройство — завершите сеанс и смените пароль.">
           <SessionsList />
         </Section>
 

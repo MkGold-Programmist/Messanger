@@ -36,7 +36,7 @@ export const FolderEditor = ({ open, folder, chats, onClose, onSaved, toast }) =
     setBusy(true)
     try {
       const body = { title: title.trim(), emoji, include, chat_ids: ids }
-      const res = folder?.id ? await api.put(`/api/folders/${folder.id}`, body) : await api.post('/api/folders', body)
+      const res = folder?.id ? await api.putJson(`/api/folders/${folder.id}`, body) : await api.post('/api/folders', body)
       onSaved(res)
       onClose()
     } catch (e) {

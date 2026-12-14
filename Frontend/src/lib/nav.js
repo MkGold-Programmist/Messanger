@@ -83,6 +83,7 @@ let pendingTo = null
 // ---------- предзагрузка разделов ----------
 
 export const ROUTES = {
+  '/c': () => import('../components/chat/ChatView'),
   '/work': () => import('../pages/Work'),
   '/tasks': () => import('../pages/Tasks'),
   '/crm': () => import('../pages/Crm'),
@@ -103,17 +104,18 @@ export const prefetchRoute = (path) => {
 }
 
 // В свободное время — все разделы по очереди (если пользователь не экономит трафик).
-export const prefetchAllRoutes = () => {
+export const prefetchAllRoutes = (isAdmin) => {
   if (navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '')) return
   const idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 300))
-  const queue = Object.keys(ROUTES)
+  const queue = Object.keys(ROUTES).filter((path) => isAdmin || path !== '/admin')
   const next = () => {
     const key = queue.shift()
     if (!key) return
     prefetchRoute(key)
     idle(next, { timeout: 2000 })
   }
-  setTimeout(() => idle(next, { timeout: 2000 }), 2500)
+  const start = setTimeout(() => idle(next, { timeout: 2000 }), 2500)
+  return () => { clearTimeout(start); queue.length = 0 }
 }
 
 /**

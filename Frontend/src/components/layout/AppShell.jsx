@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useApp } from '../../context/AppContext'
 import { ChatsProvider, useChats } from '../../context/ChatsContext'
@@ -9,7 +9,7 @@ import PaletteHost from './PaletteHost'
 import CatchUp from './CatchUp'
 import TwoFactor from './TwoFactor'
 import { useWorkCounters } from '../../lib/work'
-import { navigateSmooth, prefetchRoute, useNavClick } from '../../lib/nav'
+import { navigateSmooth, prefetchAllRoutes, prefetchRoute, useNavClick } from '../../lib/nav'
 import CallHost from '../chat/CallHost'
 import Digest from './Digest'
 import { useFeedUnread } from '../../lib/social'
@@ -28,7 +28,7 @@ const StoriesHost = () => {
 }
 
 const NAV = [
-  { to: '/', icon: 'chat', label: 'Чаты', end: true, tab: true },
+  { to: '/', icon: 'chats', label: 'Чаты', end: true, tab: true },
   // «Работа» объединяет «Сегодня», задачи и CRM: одна вкладка вместо двух.
   { to: '/work', icon: 'briefcase', label: 'Работа', tab: true, also: ['/tasks', '/crm'] },
   { to: '/calendar', icon: 'calendar', label: 'Календарь', tab: true },
@@ -60,6 +60,7 @@ const isActive = (n, path) => (n.to === '/' ? isChatsPath(path) : [n.to, ...(n.a
 
 const Rail = () => {
   const { user, workspace, isAdmin, updateProfile } = useApp()
+  useEffect(() => prefetchAllRoutes(isAdmin), [isAdmin])
   const badges = useNavBadges()
   const { pathname } = useLocation()
   const navigate = useNavigate()
@@ -67,7 +68,7 @@ const Rail = () => {
   const dark = user?.theme === 'dark' || (user?.theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
   return (
-    <nav className="hidden md:flex w-[76px] shrink-0 flex-col items-center gap-0.5 py-3 bg-rail text-rail-muted border-r border-rail-line overflow-y-auto no-scrollbar" aria-label="Разделы">
+    <nav className="hidden md:flex w-[82px] shrink-0 flex-col items-center gap-0.5 py-3 bg-rail text-rail-muted border-r border-rail-line overflow-y-auto no-scrollbar" aria-label="Разделы">
       <div className="mb-3 shrink-0" title={workspace?.name}>
         <Logo size={42} tone="rail" />
       </div>
@@ -83,7 +84,7 @@ const Rail = () => {
             onPointerEnter={() => prefetchRoute(n.to)}
             onFocus={() => prefetchRoute(n.to)}
             title={n.label}
-            className={`group relative w-full py-1 flex flex-col items-center gap-0.5 text-[10.5px] font-semibold transition-colors ${active ? 'text-rail-fg' : 'hover:text-rail-fg'}`}
+            className={`group relative w-full py-1 flex flex-col items-center gap-0.5 text-[11px] font-semibold transition-colors ${active ? 'text-rail-fg' : 'hover:text-rail-fg'}`}
           >
             {/* Активный раздел — светлая «таблетка» под значком и красная пломба слева */}
             {/* Подсветка активного раздела «переезжает» к новому значку через View Transitions — без JS-анимаций. */}
@@ -91,7 +92,7 @@ const Rail = () => {
             <span className="relative w-11 h-8 grid place-items-center">
               {active && <span className="rail-active absolute inset-0 rounded-xl bg-rail-hover ring-1 ring-white/15 [view-transition-name:rail-pill]" />}
               {!active && <span className="absolute inset-0 rounded-xl group-hover:bg-rail-hover transition-colors" />}
-              <Icon name={n.icon} className="relative w-[21px] h-[21px] transition-transform duration-200 group-hover:scale-110 group-active:scale-95" />
+              <Icon name={n.icon} className="relative w-[23px] h-[23px] transition-transform duration-200 group-hover:scale-110 group-active:scale-95" />
             </span>
             {n.label}
             {badges[n.to]?.n > 0 && (
@@ -202,10 +203,9 @@ const BottomTabs = () => {
 
 // Политика компании требует 2FA, а у сотрудника её нет — работа доступна только после настройки.
 const Require2fa = () => {
-  const { user, workspace, logout } = useApp()
-  if (!workspace?.require_2fa || user?.totp_enabled) return null
+  const { workspace, logout } = useApp()
   return (
-    <div className="fixed inset-0 z-[99] bg-bg/95 backdrop-blur grid place-items-center p-4" role="dialog" aria-modal="true" aria-label="Нужна двухэтапная проверка">
+    <div className="fixed inset-0 z-[99] bg-bg overflow-y-auto grid place-items-center p-4" role="dialog" aria-modal="true" aria-label="Нужна двухэтапная проверка">
       <div className="w-full max-w-lg bg-panel rounded-3xl border border-line shadow-[var(--shadow)] p-6 animate-pop">
         <p className="font-display font-bold text-xl">Защитите аккаунт</p>
         <p className="text-sm text-muted mt-1 mb-5">Политика «{workspace.name}» требует двухэтапную проверку. Это займёт минуту.</p>
@@ -218,14 +218,14 @@ const Require2fa = () => {
 
 // Действия палитры, которые живут в списке чатов (создание группы/канала и т.п.).
 const paletteAction = (action) => {
-  if (window.location.pathname !== '/' && !window.location.pathname.startsWith('/c/')) {
+  if (window.location.pathname !== '/' && (!window.location.pathname.startsWith('/c/') || ['deals', 'mentions', 'drafts'].includes(action))) {
     window.history.pushState({}, '', '/')
     window.dispatchEvent(new PopStateEvent('popstate'))
   }
   setTimeout(() => window.dispatchEvent(new CustomEvent('bastion:action', { detail: action })), 60)
 }
 
-const AppShell = () => (
+const Workspace = () => (
   <ChatsProvider>
     <div className="h-dvh w-full flex flex-col md:flex-row overflow-hidden bg-bg">
       <Rail />
@@ -236,7 +236,6 @@ const AppShell = () => (
     </div>
     <SecureLayer />
     <PaletteHost onAction={paletteAction} />
-    <Require2fa />
     <CatchUp />
     <Digest />
     <CallHost />
@@ -244,4 +243,8 @@ const AppShell = () => (
   </ChatsProvider>
 )
 
-export default AppShell
+export default function AppShell() {
+  const { user, workspace } = useApp()
+  if (workspace?.require_2fa && !user?.totp_enabled) return <Require2fa />
+  return <Workspace />
+}

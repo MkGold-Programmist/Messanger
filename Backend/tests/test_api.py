@@ -457,6 +457,28 @@ def test_mentions_and_reminder():
     assert scheduled and scheduled[0]["ref"] == {"chat_id": gid, "message_id": m["id"]} and "Сдать отчёт" in scheduled[0]["text"]
 
 
+def test_scheduled_mentions_do_not_appear_before_delivery():
+    from app.models import User
+    from app.security import encrypt_text
+    from app.services import summarize_chats
+
+    # Изолируем записи от лимита отправок и других тестов.
+    with SessionLocal() as db:
+        cid = STATE["direct"]
+        user = db.get(User, STATE["bob"]["id"])
+        sender = STATE["alice"]["id"]
+        db.add(Message(chat_id=cid, sender_id=sender, text_enc=encrypt_text("Обычное сообщение")))
+        db.flush()
+        before = summarize_chats(db, user, [cid])[0]
+        assert before["unread_count"] > 0
+        db.add(Message(chat_id=cid, sender_id=sender, text_enc=encrypt_text("@bob завтра"),
+                       scheduled_at=utcnow() + timedelta(days=1)))
+        db.flush()
+        after = summarize_chats(db, user, [cid])[0]
+        for key in ("last_message", "unread_count", "mentions"):
+            assert before[key] == after[key]
+
+
 def test_threads_slow_mode_and_mention_all():
     gid = client.post(
         "/api/chats/group", json={"title": "Бюджет", "member_ids": [STATE["bob"]["id"], STATE["carol"]["id"]]}, headers=auth("alice")
@@ -761,7 +783,12 @@ def test_two_factor_totp():
     again = TestClient(app).post("/api/auth/login", json={"login": "alice", "password": "supersecret1"}).json()
     assert TestClient(app).post("/api/auth/login/2fa", json={"mfa_token": again["mfa_token"], "code": backup[0]}).status_code == 401
     # Политика компании запрещает выключать 2FA.
-    client.patch("/api/admin/workspace", json={"require_2fa": True}, headers=auth("alice"))
+    assert client.patch("/api/admin/workspace", json={"require_2fa": True}, headers=auth("alice")).status_code == 200
+    assert client.get("/api/chats", headers=H).status_code == 200
+    assert client.get("/api/chats", headers=auth("carol")).status_code == 403
+    assert client.get("/api/sync", headers=auth("carol")).status_code == 403
+    assert client.get("/api/auth/me", headers=auth("carol")).status_code == 200
+    assert client.post("/api/auth/2fa/setup", headers=auth("carol")).status_code == 200
     assert dev.post("/api/auth/2fa/disable", json={"password": "supersecret1", "code": backup[1]}, headers=H).status_code == 403
     client.patch("/api/admin/workspace", json={"require_2fa": False}, headers=auth("alice"))
     assert dev.post("/api/auth/2fa/disable", json={"password": "supersecret1", "code": backup[1]}, headers=H).json()["user"]["totp_enabled"] is False

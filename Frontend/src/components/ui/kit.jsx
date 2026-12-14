@@ -32,7 +32,7 @@ export const Avatar = ({ src, name, id, size = 44, online = false, saved = false
 
 export const Button = ({ variant = 'primary', className = '', children, loading, ...props }) => {
   const styles = {
-    primary: 'bg-accent text-accent-fg shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_1px_2px_rgba(120,10,18,0.25)] hover:brightness-110 active:brightness-95',
+    primary: 'select-grad bg-accent text-accent-fg shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_1px_2px_rgba(120,10,18,0.25)] hover:brightness-110 active:brightness-95',
     ghost: 'text-fg hover:bg-hover',
     soft: 'bg-raised text-fg hover:bg-hover border border-line',
     danger: 'text-danger hover:bg-danger/10',
@@ -116,12 +116,16 @@ export const Modal = ({ open, onClose, title, children, footer, wide = false }) 
 
 export const Spinner = ({ className = 'w-6 h-6' }) => <span className={`inline-block rounded-full border-2 border-accent border-t-transparent animate-spin ${className}`} />
 
+export const SectionIcon = ({ name, className = '' }) => (
+  <span className={`section-icon ${className}`} data-icon={name}>
+    <Icon name={name} className="w-[56%] h-[56%]" />
+  </span>
+)
+
 export const Empty = ({ icon, title, text, action }) => (
   <div className="flex flex-col items-center justify-center text-center px-8 py-12 gap-2">
     {icon && (
-      <div className="w-14 h-14 rounded-2xl bg-raised border border-line text-muted grid place-items-center mb-2">
-        <Icon name={icon} className="w-7 h-7" />
-      </div>
+      <SectionIcon name={icon} className="w-14 h-14 mb-2" />
     )}
     <p className="font-display font-bold text-[17px]">{title}</p>
     {text && <p className="text-sm text-muted max-w-xs leading-relaxed">{text}</p>}

@@ -16,7 +16,7 @@
   --line: #e9e9ec;
   --fg: #141416;
   --muted: #6b6b73;
-  --faint: #a2a2a9;
+  --faint: #74778a;
   --accent: #d71f2b;
   --accent-ink: #b5121e;
   --accent-soft: #fdebec;
@@ -25,7 +25,7 @@
   --select-fg: #ffffff;
   --rail: #d71f2b;
   --rail-fg: #ffffff;
-  --rail-muted: rgba(255, 255, 255, 0.78);
+  --rail-muted: rgba(255, 255, 255, 0.90);
   --rail-hover: rgba(0, 0, 0, 0.16);
   --rail-mark: #ffffff;
   --rail-line: transparent;
@@ -67,7 +67,7 @@
   --select-fg: #ffffff;
   --rail: #000000;
   --rail-fg: #ffffff;
-  --rail-muted: #77777e;
+  --rail-muted: #b6bad0;
   --rail-hover: rgba(255, 255, 255, 0.07);
   --rail-mark: #ec2533;
   --rail-line: rgba(255, 255, 255, 0.07);
@@ -390,15 +390,6 @@ body {
   .spoiler { animation: none; }
 }
 
-/* Пломба на экране входа: один раз «ложится» на полотно при загрузке. */
-:root { --auth-seal: #141416; --auth-seal-shadow: rgba(0, 0, 0, 0.35); }
-.dark { --auth-seal: #ec2533; --auth-seal-shadow: rgba(236, 37, 51, 0.4); }
-.auth-seal { animation: seal-in 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; filter: drop-shadow(0 30px 60px var(--auth-seal-shadow)); }
-@keyframes seal-in {
-  from { opacity: 0; transform: rotate(-14deg) scale(1.08) translateY(30px); }
-  to { opacity: 1; transform: rotate(-8deg); }
-}
-
 /* ---------- Анимации «Красной печати» ----------
    Всё анимируется только через transform и opacity — это считает видеокарта,
    без перерасчёта раскладки. Длительности короткие (120–320 мс), а при
@@ -472,7 +463,7 @@ body {
    меню, нижние вкладки). Пузыри «стеклянные» без blur: полупрозрачная заливка
    и световой кант — так лента прокручивается без лишней работы видеокарты. */
 :root {
-  --glass: rgba(255, 255, 255, 0.78);
+  --glass: rgba(255, 255, 255, 0.90);
   --glass-strong: rgba(255, 255, 255, 0.9);
   --glass-line: rgba(20, 20, 22, 0.07);
   --glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.9);
@@ -882,15 +873,16 @@ body {
    красным светом по краям и «угольками» своих сообщений.
    =============================================================== */
 :root {
-  --bg: #f3f1f0;
-  --raised: #f7f5f4;
-  --hover: #f1eeed;
-  --line: #ebe6e4;
-  --muted: #6c6870;
+  --bg: #f4f5fa;
+  --raised: #f5f6fb;
+  --hover: #edeff7;
+  --line: #e4e6f0;
+  --muted: #616579;
+  --name-mix: 24%;
   --wall-a: #fffdfc;
-  --wall-b: #f2eceb;
-  --out-a: #f6434f;
-  --out-b: #c9141f;
+  --wall-b: #eeeefe;
+  --out-a: #e52045;
+  --out-b: #b40b32;
   --out-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -12px 22px -16px rgba(90, 0, 8, 0.45), 0 1px 1.5px rgba(140, 10, 20, 0.18), 0 10px 22px -14px rgba(215, 31, 43, 0.75);
   --in-shadow: 0 1px 1px rgba(60, 20, 25, 0.05), 0 6px 18px -12px rgba(60, 20, 25, 0.22), 0 0 0 1px rgba(60, 20, 25, 0.045);
   --glow: rgba(215, 31, 43, 0.34);
@@ -900,24 +892,25 @@ body {
   --grain-op: 0.035;
 }
 .dark {
-  --bg: #070708;
-  --panel: #0c0c0e;
-  --raised: #141417;
-  --hover: #1a1a1e;
-  --line: #222227;
-  --muted: #908f98;
-  --faint: #5b5a62;
+  --bg: #0b0c14;
+  --panel: #11121c;
+  --raised: #1b1d2b;
+  --hover: #202333;
+  --line: #2a2d40;
+  --muted: #b0b5cc;
+  --name-mix: 56%;
+  --faint: #9298b2;
   --accent-ink: #ff6b74;
-  --accent-soft: #2b0a0e;
-  --wall-a: #1d0609;
-  --wall-b: #060607;
-  --out-a: #ff4553;
-  --out-b: #a30e1a;
+  --accent-soft: #411928;
+  --wall-a: #22131f;
+  --wall-b: #10111b;
+  --out-a: #e62448;
+  --out-b: #ae103d;
   --out-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -14px 24px -16px rgba(40, 0, 4, 0.55), 0 0 0 1px rgba(255, 80, 95, 0.12), 0 14px 30px -16px rgba(255, 40, 60, 0.7);
-  --in-bg: linear-gradient(180deg, #232328, #1a1a1e);
+  --in-bg: linear-gradient(180deg, #292d42, #202333);
   --in-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 0 0 1px rgba(255, 255, 255, 0.05), 0 10px 22px -16px rgba(0, 0, 0, 0.9);
-  --glass: rgba(12, 12, 14, 0.72);
-  --glass-strong: rgba(18, 18, 21, 0.92);
+  --glass: rgba(17, 18, 28, 0.86);
+  --glass-strong: rgba(23, 25, 39, 0.95);
   --glow: rgba(255, 45, 62, 0.5);
   --grain-op: 0.05;
 }
@@ -937,7 +930,7 @@ body {
     radial-gradient(65% 50% at 0% 0%, rgba(255, 40, 58, 0.2), transparent 64%),
     radial-gradient(55% 45% at 100% 100%, rgba(170, 20, 50, 0.16), transparent 62%),
     radial-gradient(40% 30% at 85% 10%, rgba(255, 120, 60, 0.05), transparent 70%),
-    #060607;
+    #10111b;
 }
 .backdrop-base::after {
   content: "";
@@ -952,12 +945,12 @@ body {
 .bg-rail {
   background:
     radial-gradient(120% 40% at 50% 0%, rgba(255, 255, 255, 0.16), transparent 70%),
-    linear-gradient(180deg, #e52b36 0%, #cc1622 55%, #a90f1a 100%);
+    linear-gradient(180deg, #d62040 0%, #c30e36 55%, #8d1247 100%);
 }
 .dark .bg-rail {
   background:
     radial-gradient(140% 30% at 50% 0%, rgba(255, 40, 58, 0.18), transparent 70%),
-    linear-gradient(180deg, #0d0607, #070708 40%);
+    linear-gradient(180deg, #0d0607, #0b0c14 40%);
   box-shadow: inset -1px 0 0 rgba(255, 60, 75, 0.14);
 }
 
@@ -972,7 +965,7 @@ body {
 /* Выбранный чат и главные кнопки — «уголёк» с бликом. */
 .select-grad {
   background:
-    radial-gradient(120% 100% at 0% 0%, rgba(255, 255, 255, 0.18), transparent 55%),
+    radial-gradient(120% 100% at 0% 0%, rgba(255, 255, 255, 0.06), transparent 55%),
     linear-gradient(150deg, var(--out-a), var(--out-b));
 }
 .glow-accent { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 10px 26px -10px var(--glow); }
@@ -1094,12 +1087,10 @@ html[data-accent] {
   --wall-ink: color-mix(in srgb, var(--b) 8%, transparent);
   --wall-a: color-mix(in oklab, var(--b) 2%, white);
   --wall-b: color-mix(in oklab, var(--b) 6%, #efeded);
-  --out-a: color-mix(in oklab, var(--b) 84%, white);
+  --out-a: color-mix(in oklab, var(--b) 90%, #191236);
   --out-b: color-mix(in oklab, var(--b) 88%, black);
   --out-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -12px 22px -16px color-mix(in srgb, var(--b) 60%, black),
     0 1px 1.5px color-mix(in srgb, var(--b) 18%, transparent), 0 10px 22px -14px color-mix(in srgb, var(--b) 75%, transparent);
-  --auth-seal: var(--b);
-  --auth-seal-shadow: color-mix(in srgb, var(--b) 40%, transparent);
 }
 html.dark[data-accent] {
   --bubble-out: color-mix(in oklab, var(--b) 80%, black);
@@ -1118,8 +1109,8 @@ html.dark[data-accent] {
   --glow: color-mix(in srgb, var(--b) 50%, transparent);
   --wall-ink: color-mix(in srgb, var(--b) 11%, transparent);
   --wall-a: color-mix(in oklab, var(--b) 10%, #050505);
-  --wall-b: #060607;
-  --out-a: color-mix(in oklab, var(--b) 92%, white);
+  --wall-b: #10111b;
+  --out-a: color-mix(in oklab, var(--b) 80%, #171133);
   --out-b: color-mix(in oklab, var(--b) 62%, black);
   --out-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -14px 24px -16px rgba(0, 0, 0, 0.55),
     0 0 0 1px color-mix(in srgb, var(--b) 14%, transparent), 0 14px 30px -16px color-mix(in srgb, var(--b) 70%, transparent);
@@ -1134,7 +1125,7 @@ html[data-accent] .bg-rail {
 html.dark[data-accent] .bg-rail {
   background:
     radial-gradient(140% 30% at 50% 0%, color-mix(in srgb, var(--b) 18%, transparent), transparent 70%),
-    linear-gradient(180deg, color-mix(in oklab, var(--b) 6%, #070708), #070708 40%);
+    linear-gradient(180deg, color-mix(in oklab, var(--b) 6%, #0b0c14), #0b0c14 40%);
   box-shadow: inset -1px 0 0 color-mix(in srgb, var(--b) 16%, transparent);
 }
 html[data-accent] .backdrop-base {
@@ -1147,7 +1138,7 @@ html.dark[data-accent] .backdrop-base {
   background:
     radial-gradient(65% 50% at 0% 0%, color-mix(in srgb, var(--b) 20%, transparent), transparent 64%),
     radial-gradient(55% 45% at 100% 100%, color-mix(in srgb, var(--b) 14%, transparent), transparent 62%),
-    #060607;
+    #10111b;
 }
 html[data-accent] .list-ambient { background-image: radial-gradient(90% 30% at 0% 0%, color-mix(in srgb, var(--b) 5%, transparent), transparent 70%); }
 html.dark[data-accent] .list-ambient { background-image: radial-gradient(90% 35% at 0% 0%, color-mix(in srgb, var(--b) 10%, transparent), transparent 70%); }
@@ -1226,4 +1217,57 @@ html[data-accent] .story-stack-ring { background: linear-gradient(45deg, color-m
 html.dark[data-accent] .rail-active {
   background: linear-gradient(160deg, color-mix(in srgb, var(--b) 30%, transparent), color-mix(in srgb, var(--b) 8%, transparent));
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .1), 0 0 22px -6px color-mix(in srgb, var(--b) 55%, transparent);
+}
+
+/* Цветные значки заголовков и пустых состояний. */
+.section-icon {
+  --tint: var(--accent);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  color: white;
+  border-radius: 32%;
+  background: linear-gradient(145deg, color-mix(in oklab, var(--tint) 81%, white), var(--tint) 55%, color-mix(in oklab, var(--tint) 80%, #21114a));
+  box-shadow: inset 0 1px 1px #ffffff5c, 0 5px 12px -6px color-mix(in srgb, var(--tint) 60%, transparent);
+}
+.section-icon:is([data-icon="users"], [data-icon="checks"], [data-icon="shield"]) { --tint: #008a78; }
+.section-icon:is([data-icon="feed"], [data-icon="draft"], [data-icon="tasks"]) { --tint: #7546df; }
+.section-icon:is([data-icon="book"], [data-icon="settings"], [data-icon="funnel"]) { --tint: #3268da; }
+.section-icon:is([data-icon="sunrise"], [data-icon="megaphone"]) { --tint: #df5c13; }
+.section-head {
+  background-image: linear-gradient(105deg, color-mix(in srgb, var(--accent) 5%, transparent), transparent 50%, #826bff0d);
+}
+.auth-cover {
+  background:
+    radial-gradient(ellipse at 90% 10%, #ffbb752b, transparent 55%),
+    radial-gradient(ellipse at 0% 115%, #2f1043, transparent 75%),
+    linear-gradient(145deg, color-mix(in oklab, var(--accent) 80%, #340a36), color-mix(in oklab, var(--accent) 64%, #511448));
+}
+.dark .auth-cover {
+  background: radial-gradient(ellipse at 80% 25%, color-mix(in srgb, var(--accent) 45%, transparent), transparent 75%), #17132a;
+}
+.auth-card {
+  background: var(--panel);
+  border-color: var(--line);
+  box-shadow: var(--shadow);
+}
+.welcome::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse closest-side, var(--bg) 22%, color-mix(in srgb, var(--bg) 90%, transparent) 70%, transparent 130%);
+}
+.welcome-action {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .75rem 1.25rem;
+  font-weight: 600;
+  font-size: .9375rem;
+  border-radius: 1rem;
+  cursor: pointer;
+  transition: transform .16s;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .welcome-action:hover { transform: translateY(-2px); }
 }

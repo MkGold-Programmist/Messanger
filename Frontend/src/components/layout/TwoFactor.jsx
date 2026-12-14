@@ -6,7 +6,7 @@ import Icon from '../ui/Icon'
 
 // Двухэтапная проверка: QR-код для приложения-аутентификатора, подтверждение и резервные коды.
 const TwoFactor = ({ forced = false }) => {
-  const { user, setUser, workspace, toast } = useApp()
+  const { user, setUser, workspace, toast, refreshMe } = useApp()
   const [step, setStep] = useState(null) // null | {secret, qr} | {backup}
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
@@ -42,6 +42,7 @@ const TwoFactor = ({ forced = false }) => {
 
   const finish = () => {
     setUser(step.user)
+    if (forced) refreshMe().catch(() => {})
     setStep(null)
     toast('Двухэтапная проверка включена')
   }
@@ -72,7 +73,7 @@ const TwoFactor = ({ forced = false }) => {
             <span key={c}>{c}</span>
           ))}
         </div>
-        <div className="flex gap-2 mt-3">
+        <div className="flex gap-2 mt-3 flex-wrap">
           <Button variant="soft" onClick={() => navigator.clipboard?.writeText(step.backup.join('\n')).then(() => toast('Коды скопированы'))}>
             <Icon name="copy" className="w-4 h-4" /> Скопировать
           </Button>

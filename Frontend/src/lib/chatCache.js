@@ -4,6 +4,7 @@
 import { api } from './api'
 
 const cache = new Map()
+const limited = () => navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '')
 const LIMIT = 25
 const inflight = new Map()
 
@@ -16,7 +17,7 @@ export const rememberChat = (id, entry) => {
 }
 
 export const prefetchChat = (id) => {
-  if (!id || cache.has(id) || inflight.has(id)) return inflight.get(id)
+  if (limited() || !id || cache.has(id) || inflight.has(id)) return inflight.get(id)
   const job = Promise.all([api.get(`/api/chats/${id}/messages`, { limit: 50 }), api.get(`/api/chats/${id}`)])
     .then(([page, info]) => {
       if (!cache.has(id)) {
@@ -38,7 +39,8 @@ export const prefetchChat = (id) => {
 
 // Фоновая предзагрузка нескольких чатов по очереди, когда браузер простаивает.
 export const prefetchMany = (ids) => {
-  const queue = ids.filter((id) => !cache.has(id)).slice(0, 6)
+  if (limited()) return
+  const queue = ids.filter((id) => !cache.has(id)).slice(0, 3)
   const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 300))
   const next = () => {
     const id = queue.shift()

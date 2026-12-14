@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { dayLabel, fileSize, lastSeen, timeHM } from '../lib/format'
 import { useApp } from '../context/AppContext'
-import { Avatar, Button, inputClass, Modal, RoleTag, Spinner, Toggle } from '../components/ui/kit'
+import { Avatar, Button, inputClass, Modal, RoleTag, Spinner, Toggle, SectionIcon } from '../components/ui/kit'
 import { AssistantSettings, MailSettings, StickerPacks } from '../components/social/AdminExtras'
 import Icon from '../components/ui/Icon'
 import AppSpeed from '../components/social/AppSpeed'
@@ -157,7 +157,7 @@ const Admin = () => {
     <div className="flex-1 overflow-y-auto bg-bg">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8 safe-top">
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-11 h-11 rounded-2xl bg-accent-soft text-accent-ink grid place-items-center"><Icon name="shield" className="w-6 h-6" /></div>
+          <SectionIcon name="shield" className="w-12 h-12" />
           <div>
             <h1 className="font-display font-bold text-2xl leading-tight">Центр безопасности</h1>
             <p className="text-sm text-muted">{workspace?.name}</p>

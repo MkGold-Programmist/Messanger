@@ -176,7 +176,7 @@ const KlipyGif = ({ gif }) => {
 const BareBody = ({ msg, mine, isGroup, showAuthor, nameColor, meta, onJump, onOpenForeign, children }) => (
   <>
     {showAuthor && isGroup && !mine && msg.sender && (
-      <p className="text-[13px] font-bold mb-0.5 px-2 py-0.5 rounded-full bg-panel/85 backdrop-blur" style={{ color: nameColor }}>{msg.sender.display_name}</p>
+      <p className="text-[13px] font-bold mb-0.5 px-2 py-0.5 rounded-full bg-panel/85 backdrop-blur" style={{ color: `color-mix(in oklab, ${nameColor}, var(--fg) var(--name-mix))` }}>{msg.sender.display_name}</p>
     )}
     {msg.reply_to && (
       <div className={`rounded-xl px-1 pt-1 ${mine ? 'bg-bubble-out text-bubble-out-fg' : 'bg-bubble-in text-bubble-in-fg'}`}>
@@ -466,7 +466,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
           <p className={`inline-flex items-center gap-1 text-[13px] font-bold mb-0.5 ${mine ? '' : 'text-accent-ink'}`}>🤖 {msg.bot_name}<span className={`text-[10px] font-bold uppercase px-1 rounded ${mine ? 'bg-white/20' : 'bg-accent-soft'}`}>бот</span></p>
         )}
         {showAuthor && isGroup && !isChannel && !mine && msg.sender && !msg.bot_name && (
-          <p className="text-[13px] font-bold mb-0.5" style={{ color: nameColor }}>{msg.sender.display_name}</p>
+          <p className="text-[13px] font-bold mb-0.5" style={{ color: `color-mix(in oklab, ${nameColor}, var(--fg) var(--name-mix))` }}>{msg.sender.display_name}</p>
         )}
         {msg.urgent && !msg.deleted && (
           <p className={`inline-flex items-center gap-1 text-[12px] font-bold mb-0.5 ${mine ? 'text-white/90' : 'text-accent-ink'}`}>⚡ Срочно</p>

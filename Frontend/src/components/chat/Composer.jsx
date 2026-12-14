@@ -354,7 +354,8 @@ const Composer = ({
   const sentAt = useRef(0)
   const afterSend = () => Date.now() - sentAt.current < 700
   const caretRef = useRef(null)
-  const draftKey = `bastion.draft.${chatId}`
+  const draftKey = `bastion.draft.${meId}.${chatId}`
+  const beforeEditing = useRef('')
   const preview = useMemo(() => (attachFile?.type.startsWith('image/') ? URL.createObjectURL(attachFile) : null), [attachFile])
   useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview])
 
@@ -427,25 +428,31 @@ const Composer = ({
     let local = ''
     let localAt = 0
     try {
-      local = localStorage.getItem(draftKey) || ''
-      localAt = Number(localStorage.getItem(`${draftKey}.at`) || 0)
+      if (secret) {
+        // В старых версиях черновики секретных чатов оставались на диске.
+        localStorage.removeItem(`bastion.draft.${chatId}`)
+        localStorage.removeItem(`bastion.draft.${chatId}.at`)
+      } else {
+        local = localStorage.getItem(draftKey) || ''
+        localAt = Number(localStorage.getItem(`${draftKey}.at`) || 0)
+      }
     } catch { /* приватный режим */ }
     const remoteAt = serverDraftAt ? Date.parse(serverDraftAt) : 0
     // Пустое поле после отправки помнит время очистки, поэтому устаревший серверный черновик
     // (из списка чатов, загруженного раньше) не вернётся.
-    setText(serverDraft && remoteAt > localAt ? serverDraft : local)
+    setText(!secret && serverDraft && remoteAt > localAt ? serverDraft : local)
     setSlash(null)
     setConfidential(false)
     setVisa(null)
     setPanel(null)
     touched.current = false
     // serverDraft читаем только при открытии чата — дальше поле ввода главнее.
-  }, [draftKey])
+  }, [draftKey, chatId, secret])
 
   // Список чатов (а с ним серверный черновик) мог прийти уже после открытия чата —
   // например, при открытии по ссылке. Подставляем, пока человек сам ничего не набрал.
   useEffect(() => {
-    if (touched.current || !serverDraft || editing) return
+    if (secret || confidential || touched.current || !serverDraft || editing) return
     let localAt = 0
     try {
       if (localStorage.getItem(draftKey)) return
@@ -462,16 +469,14 @@ const Composer = ({
   const wasEditing = useRef(false)
   useEffect(() => {
     if (editing) {
+      if (!wasEditing.current) beforeEditing.current = text
       wasEditing.current = true
       setText(editing.text || '')
       areaRef.current?.focus()
     } else if (wasEditing.current) {
       wasEditing.current = false
-      let draft = ''
-      try {
-        draft = localStorage.getItem(draftKey) || ''
-      } catch { /* приватный режим */ }
-      setText(draft)
+      setText(beforeEditing.current)
+      beforeEditing.current = ''
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing])
@@ -480,12 +485,37 @@ const Composer = ({
     if (replyTo) areaRef.current?.focus()
   }, [replyTo])
 
+  const storeDraft = (value, sync = true) => {
+    try {
+      if (value) {
+        localStorage.setItem(draftKey, value)
+        localStorage.setItem(`${draftKey}.at`, String(nowMs()))
+      } else {
+        localStorage.removeItem(draftKey)
+        localStorage.setItem(`${draftKey}.at`, String(nowMs())) // «очищено в это время»
+      }
+    } catch { /* ignore */ }
+    if (sync) syncDraft(chatId, value)
+  }
+
+  const saveDraft = (value, sync = true) => {
+    if (!secret && !confidential && !editing) storeDraft(value, sync)
+  }
+
+  const togglePrivacy = () => {
+    if (!secret && !editing) {
+      storeDraft(confidential ? text : '')
+      if (!confidential) flushDraft(chatId)
+    }
+    setConfidential((v) => !v)
+  }
+
   // Текст, подготовленный снаружи (например, черновик от ИИ-помощника).
   const insertN = insert?.n
   useEffect(() => {
     if (!insertN) return
     setText(insert.text)
-    syncDraft(chatId, insert.text)
+    saveDraft(insert.text)
     requestAnimationFrame(() => areaRef.current?.focus())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [insertN])
@@ -503,20 +533,6 @@ const Composer = ({
     el.style.height = 'auto'
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`
   }, [text])
-
-  const saveDraft = (value, sync = true) => {
-    if (editing) return
-    try {
-      if (value) {
-        localStorage.setItem(draftKey, value)
-        localStorage.setItem(`${draftKey}.at`, String(nowMs()))
-      } else {
-        localStorage.removeItem(draftKey)
-        localStorage.setItem(`${draftKey}.at`, String(nowMs())) // «очищено в это время»
-      }
-    } catch { /* ignore */ }
-    if (sync && !secret) syncDraft(chatId, value)
-  }
 
   const slashItems = useMemo(() => {
     if (slash === null) return []
@@ -723,7 +739,7 @@ const Composer = ({
     onContact && { icon: 'contact', label: 'Контакт коллеги', run: () => setSheet('contact') },
     allowVisa && { icon: 'stamp', label: 'Виза: согласовать / ознакомиться', run: () => setPanel('visa') },
     allowVisa && { icon: 'check', label: 'Поручение с исполнителем', run: () => setPanel('task') },
-    { icon: 'lock', label: confidential ? 'Обычное сообщение' : 'Конфиденциально («только для глаз»)', run: () => setConfidential((v) => !v) },
+    { icon: 'lock', label: confidential ? 'Обычное сообщение' : 'Конфиденциально («только для глаз»)', run: togglePrivacy },
     { icon: 'timer', label: 'Отправить позже', run: () => setPanel('schedule') },
     !secret && { icon: 'bell', label: urgent ? 'Обычное сообщение' : '⚡ Срочно — разбудит вне рабочего времени', run: () => setUrgent((v) => !v) },
   ].filter(Boolean)
@@ -870,7 +886,7 @@ const Composer = ({
               {confidential && (
                 <span className="inline-flex items-center gap-1.5 h-7 pl-2 pr-1 rounded-full bg-fg text-panel text-[12.5px] font-semibold">
                   <Icon name="lock" className="w-3.5 h-3.5" /> Только для глаз
-                  <button type="button" onClick={() => setConfidential(false)} className="w-5 h-5 grid place-items-center rounded-full hover:bg-white/15 cursor-pointer" aria-label="Убрать">
+                  <button type="button" onClick={togglePrivacy} className="w-5 h-5 grid place-items-center rounded-full hover:bg-white/15 cursor-pointer" aria-label="Убрать">
                     <Icon name="x" className="w-3 h-3" />
                   </button>
                 </span>
@@ -897,16 +913,16 @@ const Composer = ({
           )}
           {panel === 'emoji' && !secret && onSticker && (
             <div className="flex gap-1 px-2 pt-2" role="tablist" aria-label="Эмодзи, стикеры и GIF">
-              {[['emoji', 'Эмодзи'], ['stickers', 'Стикеры'], ['gif', 'GIF']].map(([id, label]) => (
+              {[['emoji', 'Эмодзи', 'smile'], ['stickers', 'Стикеры', 'sticker'], ['gif', 'GIF', 'image']].map(([id, label, icon]) => (
                 <button
                   key={id}
                   type="button"
                   role="tab"
                   aria-selected={mediaTab === id}
                   onClick={() => setMediaTab(id)}
-                  className={`h-8 px-3 rounded-full text-[13px] font-semibold cursor-pointer transition ${mediaTab === id ? 'bg-select text-select-fg' : 'text-muted hover:bg-hover'}`}
+                  className={`inline-flex items-center gap-1.5 h-9 px-2.5 rounded-full text-[13px] font-semibold cursor-pointer transition ${mediaTab === id ? 'bg-select text-select-fg' : 'text-muted hover:bg-hover'}`}
                 >
-                  {label}
+                  <Icon name={icon} className="w-4 h-4" /> {label}
                 </button>
               ))}
             </div>

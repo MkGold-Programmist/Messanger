@@ -14,7 +14,7 @@ import '@fontsource/unbounded/latin-500.css'
 import '@fontsource/unbounded/latin-700.css'
 import './index.css'
 import App from './App.jsx'
-import { prefetchAllRoutes, trackViewTransitions } from './lib/nav'
+import { trackViewTransitions } from './lib/nav'
 
 trackViewTransitions()
 
@@ -32,9 +32,6 @@ setTimeout(() => {
     /* хранилище недоступно */
   }
 }, 15000)
-
-// После старта в свободное время подгружаем код остальных разделов — переходы без задержки.
-prefetchAllRoutes()
 
 // Замеры скорости (web-vitals) — грузятся в свободное время и не мешают первому экрану.
 const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1500))

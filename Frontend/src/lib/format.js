@@ -65,7 +65,7 @@ export const initials = (name = '') =>
     .toUpperCase() || '?'
 
 // Стабильный цвет аватара по id — как в Telegram.
-const AVATAR_COLORS = ['#c4323f', '#d0663a', '#b98a2c', '#4f8a5b', '#3d74a6', '#7259a3', '#a84a76', '#56656f']
+const AVATAR_COLORS = ['#d62f54', '#c54a12', '#a06a08', '#00876b', '#3066d4', '#7140d8', '#b33692', '#087f99']
 export const avatarColor = (id = '') => {
   // FNV-1a: равномерно распределяет даже похожие UUID.
   let h = 2166136261

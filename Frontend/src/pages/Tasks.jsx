@@ -12,11 +12,11 @@ import TaskForm from '../components/work/TaskForm'
 import TaskCard from '../components/work/TaskCard'
 
 const SCOPES = [
-  { id: 'mine', label: 'Все мои' },
-  { id: 'doing', label: 'Делаю' },
-  { id: 'helping', label: 'Помогаю' },
-  { id: 'created', label: 'Поручил' },
-  { id: 'watching', label: 'Наблюдаю' },
+  { id: 'mine', icon: 'user', label: 'Все мои' },
+  { id: 'doing', icon: 'activity', label: 'Делаю' },
+  { id: 'helping', icon: 'users', label: 'Помогаю' },
+  { id: 'created', icon: 'send', label: 'Поручил' },
+  { id: 'watching', icon: 'eye', label: 'Наблюдаю' },
 ]
 
 const VIEWS = [
@@ -301,11 +301,11 @@ const Tasks = () => {
           value={filter}
           onChange={setFilter}
           items={[
-            { id: 'active', label: 'Активные' },
-            { id: 'overdue', label: 'Просрочены', count: counters.overdue, alert: true },
-            { id: 'review', label: 'На контроле', count: counters.review },
-            { id: 'important', label: '🔥 Важные' },
-            { id: 'all', label: 'Все, включая завершённые' },
+            { id: 'active', icon: 'tasks', label: 'Активные' },
+            { id: 'overdue', icon: 'timer', label: 'Просрочены', count: counters.overdue, alert: true },
+            { id: 'review', icon: 'eye', label: 'На контроле', count: counters.review },
+            { id: 'important', icon: 'star', label: 'Важные' },
+            { id: 'all', icon: 'list', label: 'Все, включая завершённые' },
           ].filter((f) => view === 'list' || f.id === 'overdue' || f.id === 'important' || f.id === 'active')}
         />
       </PageHeader>
