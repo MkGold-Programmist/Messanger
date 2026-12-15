@@ -14,6 +14,7 @@ import { useWorkCounters } from '../../lib/work'
 import { revealAppearance, navigateSmooth, prefetchAllRoutes, prefetchRoute, useNavClick } from '../../lib/nav'
 import CallHost from '../chat/CallHost'
 import Digest from './Digest'
+import ProductivityHub from './ProductivityHub'
 import { useFeedUnread } from '../../lib/social'
 import { useStoryLayer } from '../../lib/stories'
 
@@ -240,6 +241,7 @@ const Workspace = () => (
     <PaletteHost onAction={paletteAction} />
     <CatchUp />
     <Digest />
+    <ProductivityHub />
     <CallHost />
     <StoriesHost />
   </ChatsProvider>

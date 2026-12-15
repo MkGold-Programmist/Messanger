@@ -80,6 +80,7 @@ const CommandPalette = ({ onAction, initialOpen = false }) => {
     const term = q.trim().toLowerCase()
     const dark = document.documentElement.classList.contains('dark')
     const allActions = [
+      {id:'a-hub',icon:'grid',label:'Рабочий центр: важное, уведомления, черновики',run:()=>window.dispatchEvent(new CustomEvent('cw:hub',{detail:'inbox'}))},
       { id: 'a-group', icon: 'users', label: 'Новая группа', run: () => onAction('group') },
       { id: 'a-channel', icon: 'megaphone', label: 'Новый канал', run: () => onAction('channel') },
       { id: 'a-secret', icon: 'lock', label: 'Новый секретный чат', run: () => onAction('secret') },
@@ -100,7 +101,7 @@ const CommandPalette = ({ onAction, initialOpen = false }) => {
     // Опечатки и «не та раскладка» прощаются: «yfcnhjqrb» найдёт «Настройки».
     const find = (list, keys, get) => (fz ? fz(list, keys) : plainSearch(list, get))
     const actions = term ? find(allActions, ['label'], (a) => a.label)(term, 6) : allActions
-    const chatItems = (term ? find(chats, ['title', 'peer.username'], (c) => c.title)(term, 8) : chats.slice(0, 5))
+    const chatItems = (term ? find(chats, ['title', 'peer.username','peer.display_name'], (c) => [c.title,c.peer?.username,c.peer?.display_name].filter(Boolean).join(' '))(term, 12) : chats.slice(0, 5))
       .map((c) => ({
         id: `c-${c.id}`,
         avatar: c,
