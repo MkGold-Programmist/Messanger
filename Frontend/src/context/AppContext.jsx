@@ -86,7 +86,10 @@ export const AppProvider = ({ children }) => {
 
   // Тема «как в системе» реагирует на смену системной темы на лету.
   useEffect(() => {
-    const theme = user?.theme || localStorage.getItem('bastion.theme') || 'system'
+    let theme = user?.theme || 'system'
+    if (!user?.theme) {
+      try { theme = localStorage.getItem('bastion.theme') || 'system' } catch { /* private mode */ }
+    }
     applyAppearance(theme)
     if (theme !== 'system') return
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
@@ -96,7 +99,10 @@ export const AppProvider = ({ children }) => {
   }, [user?.theme])
 
   // Цвет мессенджера: из профиля (на всех устройствах один), до входа — из памяти устройства.
-  useEffect(() => { applyStyle(user) }, [user])
+  const design = user?.design
+  const messageFont = user?.message_font
+  const messageSize = user?.message_size
+  useEffect(() => { applyStyle({ design, message_font: messageFont, message_size: messageSize }) }, [design, messageFont, messageSize])
   const accent = user?.accent
   useEffect(() => {
     if (accent !== undefined) applyAccent(accent)
