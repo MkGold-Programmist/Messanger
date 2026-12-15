@@ -1,16 +1,49 @@
-import { styles, themeGlyph } from '../../lib/styles'
+import { useState } from 'react'
+import { styles, styleOf, themeGlyph } from '../../lib/styles'
 import TabArt from './TabArt'
+import Icon from './Icon'
+
 export default function DesignPicker({ user, save }) {
-  return <fieldset className="mb-6"><legend className="font-semibold mb-2">Стиль переписки</legend>
-    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{styles.map(([id,label,ink,radius,shape])=>
-      <button key={id} type="button" aria-pressed={(user.design || 'studio')===id} onClick={()=>save({design:id},null)}
-        style={{'--swatch':ink}} className="design-card">
-        <span className="flex items-center gap-2" aria-hidden="true"><span style={{borderRadius:shape}} className="design-sample"><TabArt name={themeGlyph(id, 'chats')}/></span><i style={{borderRadius:radius}} /></span>
-        {label}</button>)}</div>
-    <label className="mt-4 flex items-center justify-between">Шрифт сообщений<select value={user.message_font || 'system'} onChange={e=>save({message_font:e.target.value},null)} className="bg-raised p-2 rounded-lg">
-      {Object.entries({system:'Системный',serif:'С засечками',mono:'Моноширинный',human:'Verdana'}).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
-    <label className="mt-2 flex items-center justify-between">Размер текста<select className="bg-raised p-2 rounded-lg" value={user.message_size || 15} onChange={e=>save({message_size:Number(e.target.value)},null)}>
-      {[13,15,17,19,22].map(n=><option key={n} value={n}>{n} px</option>)}</select></label>
-    <div className="message-preview mt-3 p-3 bg-raised">Так будет выглядеть сообщение команды.</div>
-  </fieldset>
+  const [busy, setBusy] = useState(false)
+  const current = styleOf(user.design)[0]
+  const choose = async (patch) => {
+    if (busy) return
+    setBusy(true)
+    try { await save(patch, null) } finally { setBusy(false) }
+  }
+  return (
+    <fieldset className="cw-appearance-section mb-6" disabled={busy}>
+      <legend className="font-semibold mb-1">Стиль переписки</legend>
+      <p className="text-[13px] text-muted mb-3">Форма сообщений, узор и характер навигации.</p>
+      <div className="cw-design-grid">
+        {styles.map(([id,label,ink,radius,shape,pattern]) => (
+          <button key={id} type="button" aria-pressed={current === id} onClick={() => current !== id && choose({ design:id })}
+            style={{'--swatch':ink,'--sample-radius':radius+'px','--sample-pattern':pattern}} className="cw-style-card">
+            <span className="cw-style-preview" aria-hidden="true">
+              <span className="cw-style-rail"><span style={{borderRadius:shape}}><TabArt name={themeGlyph(id, 'chats')} /></span><i/><i/></span>
+              <span className="cw-style-messages"><i/><i/><i/></span>
+              {current === id && <span className="cw-palette-check"><Icon name="check" className="w-3.5 h-3.5" /></span>}
+            </span>
+            <span className="cw-palette-name">{label}</span>
+          </button>
+        ))}
+      </div>
+      <div className="cw-font-settings mt-4">
+        <label className="flex items-center justify-between gap-3">Шрифт сообщений
+          <select value={user.message_font || 'system'} onChange={e=>choose({message_font:e.target.value})} className="bg-raised p-2 rounded-lg">
+            {Object.entries({system:'Системный',serif:'С засечками',mono:'Моноширинный',human:'Verdana'}).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center justify-between gap-3">Размер текста
+          <select className="bg-raised p-2 rounded-lg" value={user.message_size || 15} onChange={e=>choose({message_size:Number(e.target.value)})}>
+            {[13,15,17,19,22].map(n=><option key={n} value={n}>{n} px</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="cw-message-example mt-3" aria-label="Пример оформления сообщения">
+        <span className="text-xs text-muted">Пример сообщения</span>
+        <div className="message-preview cw-example-bubble">Коллеги, встречаемся в 10:00.</div>
+      </div>
+    </fieldset>
+  )
 }

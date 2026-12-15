@@ -14,6 +14,7 @@ import '@fontsource/unbounded/latin-500.css'
 import '@fontsource/unbounded/latin-700.css'
 import './index.css'
 import './glass.css'
+import './appearance.css'
 import App from './App.jsx'
 import { trackViewTransitions } from './lib/nav'
 

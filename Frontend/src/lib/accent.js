@@ -10,6 +10,12 @@ export const ACCENTS = [
   { id: 'blue', label: 'Синий', light: '#2457e0', dark: '#4f7dff' },
   { id: 'violet', label: 'Фиолетовый', light: '#7034e0', dark: '#9566ff' },
   { id: 'pink', label: 'Розовый', light: '#d0246f', dark: '#ff4f9a' },
+  { id: 'midnight', label: 'Полночь', light: '#304b82', dark: '#4263a8' },
+  { id: 'jade', label: 'Нефрит', light: '#23684c', dark: '#287c59' },
+  { id: 'copper', label: 'Медь', light: '#9b482d', dark: '#a95336' },
+  { id: 'plum', label: 'Слива', light: '#80406b', dark: '#94517f' },
+  { id: 'lagoon', label: 'Лагуна', light: '#176979', dark: '#237987' },
+  { id: 'indigo', label: 'Индиго', light: '#5041a5', dark: '#6453b8' },
 ]
 
 export const accentOf = (id) => ACCENTS.find((a) => a.id === id) || ACCENTS[0]

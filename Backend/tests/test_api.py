@@ -370,6 +370,16 @@ def test_search_and_profile():
     assert [u["username"] for u in people] == ["bob"]
 
 
+def test_new_appearance_preferences():
+    for design in ("atelier", "noir", "fjord", "iris"):
+        response = client.patch("/api/users/me", json={"design": design, "accent": "jade", "wallpaper": "linen"}, headers=auth("bob"))
+        assert response.status_code == 200
+        me = response.json()
+        assert (me["design"], me["accent"], me["wallpaper"]) == (design, "jade", "linen")
+    assert client.patch("/api/users/me", json={"design": "unknown"}, headers=auth("bob")).status_code == 422
+    client.patch("/api/users/me", json={"design": "studio", "accent": "prism", "wallpaper": "silk"}, headers=auth("bob"))
+
+
 def test_sync():
     cid = STATE["direct"]
     data = client.get("/api/sync", params={"chat_id": cid, "since": "2000-01-01T00:00:00Z"}, headers=auth("alice")).json()
