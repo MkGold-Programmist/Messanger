@@ -4,6 +4,7 @@ import { clearOutbox } from '../lib/outbox'
 import { api, refreshSession, tokenStore } from '../lib/api'
 import { disablePush } from '../lib/push'
 import { wipeDeviceKey } from '../lib/e2e'
+import { applyStyle } from '../lib/styles'
 import { applyAccent } from '../lib/accent'
 
 const AppContext = createContext(null)
@@ -95,6 +96,7 @@ export const AppProvider = ({ children }) => {
   }, [user?.theme])
 
   // Цвет мессенджера: из профиля (на всех устройствах один), до входа — из памяти устройства.
+  useEffect(() => { applyStyle(user) }, [user])
   const accent = user?.accent
   useEffect(() => {
     if (accent !== undefined) applyAccent(accent)

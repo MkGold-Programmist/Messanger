@@ -516,14 +516,14 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
               </>
             ) : msg.request ? (
               <>
-                {msg.text && <p className="whitespace-pre-wrap"><RichText text={msg.text} mine={mine} meUsername={meUsername} mentionAll={msg.mention_all} /></p>}
+                {msg.text && <p className="whitespace-pre-wrap"><RichText canCopy={!secure && !msg.is_confidential} text={msg.text} mine={mine} meUsername={meUsername} mentionAll={msg.mention_all} /></p>}
                 <VisaCard request={msg.request} mine={mine} onDecide={(decision, comment) => onDecide(msg, decision, comment)} />
                 <p className="h-3">{meta}</p>
               </>
             ) : msg.text ? (
               <>
                 <p className="whitespace-pre-wrap">
-                  <RichText text={msg.text} mine={mine} meUsername={meUsername} mentionAll={msg.mention_all} />
+                  <RichText canCopy={!secure && !msg.is_confidential} text={msg.text} mine={mine} meUsername={meUsername} mentionAll={msg.mention_all} />
                   {meta}
                 </p>
                 {msg.link_preview && <LinkCard card={msg.link_preview} mine={mine} />}

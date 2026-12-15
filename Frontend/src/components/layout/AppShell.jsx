@@ -1,3 +1,4 @@
+import { themeGlyph } from '../../lib/styles'
 import TabArt from '../ui/TabArt'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -93,7 +94,7 @@ const Rail = () => {
             <span className="relative w-12 h-10 grid place-items-center">
               {active && <span className="nav-lens absolute inset-0 rounded-[15px] [view-transition-name:rail-pill]" />}
               {!active && <span className="absolute inset-0 rounded-xl group-hover:bg-rail-hover transition-colors" />}
-              <TabArt name={n.icon} className="relative size-[26px]" />
+              <TabArt name={themeGlyph(user?.design, n.icon)} className="relative size-[26px]" />
             </span>
             {n.label}
             {badges[n.to]?.n > 0 && (
@@ -132,7 +133,7 @@ const Rail = () => {
 }
 
 const BottomTabs = () => {
-  const { isAdmin } = useApp()
+  const { isAdmin, user } = useApp()
   const badges = useNavBadges()
   const { pathname } = useLocation()
   const navigate = useNavigate()
@@ -151,7 +152,7 @@ const BottomTabs = () => {
             <NavLink key={n.to} to={n.to} end={n.end} viewTransition onClick={(e) => navClick(e, n.to)} onTouchStart={() => prefetchRoute(n.to)} data-active={active} className={tabCls(active)}>
               <span className="relative w-14 h-8 grid place-items-center">
                 {active && <span className="nav-lens absolute inset-0 rounded-full [view-transition-name:tab-pill]" />}
-                <TabArt name={n.icon} className="relative size-6" />
+                <TabArt name={themeGlyph(user?.design, n.icon)} className="relative size-6" />
               </span>
               {n.label}
               {badges[n.to]?.n > 0 && (
@@ -188,7 +189,7 @@ const BottomTabs = () => {
                   className={`flex flex-col items-center gap-1.5 py-3 rounded-2xl text-[12px] font-semibold cursor-pointer ${pathname.startsWith(n.to) ? 'bg-accent-soft text-accent-ink' : 'hover:bg-hover'}`}
                 >
                   <span className="relative">
-                    <TabArt name={n.icon} className="size-6" />
+                    <TabArt name={themeGlyph(user?.design, n.icon)} className="size-6" />
                     {badges[n.to]?.n > 0 && <span className="absolute -top-1.5 -right-3"><Badge>{badges[n.to].n}</Badge></span>}
                   </span>
                   {n.label}

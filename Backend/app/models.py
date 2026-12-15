@@ -124,6 +124,9 @@ class User(Base):
     avatar: Mapped[str | None] = mapped_column(Text, nullable=True, deferred=True)
     avatar_v: Mapped[str | None] = mapped_column(String(16), nullable=True)  # "" — нет картинки
     theme: Mapped[str] = mapped_column(String(16), default="system")
+    design: Mapped[str | None] = mapped_column(String(16), default="studio")
+    message_font: Mapped[str | None] = mapped_column(String(16), default="system")
+    message_size: Mapped[int | None] = mapped_column(Integer, default=15)
     accent: Mapped[str] = mapped_column(String(16), default="prism")
     wallpaper: Mapped[str] = mapped_column(String(32), default="silk")
     # Собственная картинка фона чата (data:image/jpeg;base64, сжата на клиенте).

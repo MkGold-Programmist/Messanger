@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from . import webpush
 from .models import ONE_TO_ONE, Chat, ChatMember, Message, PushSubscription, User, Workspace
 from .security import decrypt_text, sign_reply_token
-from .services import SPOILER_RE, availability, is_muted, preview_text, quiet_now
+from .services import user_avatar, SPOILER_RE, availability, is_muted, preview_text, quiet_now
 
 MENTION_RE = re.compile(r"@([a-zA-Z0-9_.]{3,32})")
 Job = tuple[webpush.Target, dict]
@@ -85,6 +85,8 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
 
     previews = ws is None or ws.push_previews is not False
     who = sender.display_name if sender else (msg.bot_name or "CompWork")
+    handle = f"@{sender.username}" if sender else ""
+    author = f"{who} · {handle}" if handle else who
     if text.startswith("e2e:v1:"):
         body = "🔒 Новое секретное сообщение"
     elif msg.is_confidential:
@@ -107,12 +109,13 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
         label = {"approve": "Нужна ваша виза", "ack": "Ознакомьтесь", "task": "Вам поручение"}[msg.request_kind]
         body = f"{label}: {body}"
     if chat.type not in ONE_TO_ONE:
-        body = f"{who}: {body}"
+        body = f"{author}: {body}"
     body = re.sub(r"\*\*|~~|```|`", "", body)[:180]
 
     payload = {
-        "title": ("⚡ Срочно · " if msg.urgent else "") + _chat_title(chat, sender),
+        "title": ("⚡ Срочно · " if msg.urgent else "") + (author if chat.type in ONE_TO_ONE else _chat_title(chat, sender)),
         "body": body,
+        "avatar": user_avatar(sender),
         "tag": chat.id,
         "url": f"/c/{chat.id}",
         "chat_id": chat.id,

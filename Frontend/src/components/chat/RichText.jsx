@@ -1,33 +1,45 @@
 // Лёгкая разметка, как в Telegram: **жирный**, _курсив_, ~~зачёркнутый~~, `код`,
 // ```блок кода```, ||спойлер||, ссылки, @упоминания и #хэштеги. HTML не используется — только React-узлы.
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 
 const TOKEN = /(```[\s\S]+?```|`[^`\n]+`|\|\|[^|\n]+?\|\||\*\*[^*\n]+\*\*|~~[^~\n]+~~|(?<![\w])_[^_\n]+_(?![\w])|https?:\/\/[^\s<]+[^\s<.,;:!?)\]"']|@(?:все|[a-zA-Z0-9_.]{3,32})|(?<![\p{L}\d_&/#])#[\p{L}\d_]{2,40})/gu
 
-// Спойлер: текст скрыт «шумом», пока его не нажмут.
+// Удержание можно прервать. Клавиатура и вспомогательные технологии используют обычную активацию.
 const Spoiler = ({ children }) => {
   const [open, setOpen] = useState(false)
-  return (
-    <span
-      role={open ? undefined : 'button'}
-      tabIndex={open ? undefined : 0}
-      aria-label={open ? undefined : 'Скрытый текст — нажмите, чтобы показать'}
-      onClick={(e) => {
-        if (open) return
+  const timer = useRef(null)
+  const clear = () => clearTimeout(timer.current)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  if (open) return <span className="spoiler-open">{children}</span>
+  return <button type="button" className="hold-spoiler" title="Удерживайте, чтобы раскрыть"
+    aria-label="Скрытый текст. Удерживайте или нажмите Enter"
+    onPointerDown={e => { if (e.button !== 0) return; e.stopPropagation(); clear(); timer.current = setTimeout(() => setOpen(true), 480) }}
+    onPointerLeave={clear} onPointerUp={clear} onPointerCancel={clear} onBlur={clear}
+    onContextMenu={e=>{e.preventDefault();e.stopPropagation()}}
+    onClick={e=>{e.stopPropagation(); if (e.detail === 0) setOpen(true)}}>Удерживайте</button>
+}
+
+const languages = { js:'JavaScript', javascript:'JavaScript', ts:'TypeScript', typescript:'TypeScript', py:'Python', python:'Python', css:'CSS', html:'HTML', sql:'SQL', json:'JSON', bash:'Bash', sh:'Shell', cpp:'C++', go:'Go', rust:'Rust', java:'Java', text:'Текст' }
+const CodeBlock = ({ raw, canCopy }) => {
+  const [status, setStatus] = useState('')
+  const newline = raw.indexOf('\n')
+  const tag = newline < 0 ? '' : raw.slice(0,newline).trim().toLowerCase()
+  const language = Object.hasOwn(languages,tag) ? languages[tag] : null
+  const code = language ? raw.slice(newline+1) : raw.replace(/^\n/, '')
+  return <span className="message-code">
+    <span className="code-toolbar"><span>{language || 'Код'}</span>
+      {canCopy && <button type="button" onClick={async e=>{
         e.stopPropagation()
-        setOpen(true)
-      }}
-      onKeyDown={(e) => !open && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setOpen(true))}
-      className={open ? 'spoiler-open' : 'spoiler rounded px-0.5 cursor-pointer select-none'}
-    >
-      <span className={open ? '' : 'opacity-0'}>{children}</span>
-    </span>
-  )
+        try { await navigator.clipboard.writeText(code); setStatus('Скопировано') }
+        catch { setStatus('Копирование недоступно') }
+      }}>{status || 'Копировать'}</button>}
+    </span><code>{code}</code>
+  </span>
 }
 
 const ALL = /^@(all|все|everyone)$/i
 
-const renderInline = (text, mine, meUsername, mentionAll = false, keyBase = 'k') => {
+const renderInline = (text, mine, meUsername, mentionAll = false, keyBase = 'k', canCopy = false) => {
   const out = []
   let last = 0
   let i = 0
@@ -36,13 +48,9 @@ const renderInline = (text, mine, meUsername, mentionAll = false, keyBase = 'k')
     if (m.index > last) out.push(text.slice(last, m.index))
     const key = `${keyBase}-${i++}`
     if (t.startsWith('```')) {
-      out.push(
-        <pre key={key} className={`my-1 px-2.5 py-2 rounded-lg text-[13px] font-mono whitespace-pre-wrap overflow-x-auto ${mine ? 'bg-black/20' : 'bg-raised border border-line'}`}>
-          {t.slice(3, -3).replace(/^\n/, '')}
-        </pre>,
-      )
+      out.push(<CodeBlock key={key} raw={t.slice(3,-3)} canCopy={canCopy} />)
     } else if (t.startsWith('||')) {
-      out.push(<Spoiler key={key}>{renderInline(t.slice(2, -2), mine, meUsername, mentionAll, key)}</Spoiler>)
+      out.push(<Spoiler key={key}>{renderInline(t.slice(2, -2), mine, meUsername, mentionAll, key, canCopy)}</Spoiler>)
     } else if (t.startsWith('#')) {
       out.push(
         <button
@@ -85,6 +93,6 @@ const renderInline = (text, mine, meUsername, mentionAll = false, keyBase = 'k')
   return out
 }
 
-const RichText = ({ text, mine = false, meUsername, mentionAll = false }) => <>{renderInline(text, mine, meUsername, mentionAll)}</>
+const RichText = ({ text, mine = false, meUsername, mentionAll = false, canCopy = false }) => <>{renderInline(text, mine, meUsername, mentionAll, 'k', canCopy)}</>
 
 export default RichText
