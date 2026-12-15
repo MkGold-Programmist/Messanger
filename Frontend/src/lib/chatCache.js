@@ -1,10 +1,11 @@
+import { studioSnapshot } from './studio'
 // Кэш открытых чатов — в памяти вкладки, не на диске (это корпоративная переписка).
 // Повторное открытие чата мгновенное, с сервера догружается только разница.
 // Самые свежие чаты подгружаются заранее, пока пользователь смотрит список.
 import { api } from './api'
 
 const cache = new Map()
-const limited = () => navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '')
+const limited = () => studioSnapshot().performance || navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '')
 const LIMIT = 25
 const inflight = new Map()
 
