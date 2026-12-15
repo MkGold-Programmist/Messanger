@@ -1833,7 +1833,7 @@ def test_filtered_chat_search():
         for field in ({"is_confidential": True}, {"scheduled_at": now}, {"deleted_at": now},
                       {"expires_at": now}, {"kind": "system"}):
             add("Невидимое", **field)
-        for mid, uid, emoji in ((old, alice, "👍"), (poll, bob, "👍"), (poll, bob, "❤️"),
+        for mid, uid, emoji in ((old, alice, "👍"), (poll, bob, "❤️"),
                                 (answer, bob, "👍"), (answer, alice, "❤️"), (post, alice, "👍")):
             db.add(Reaction(message_id=mid, user_id=uid, emoji=emoji))
         files = []

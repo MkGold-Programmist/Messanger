@@ -1,7 +1,0 @@
-# Lean media and work update
-
-One reaction per user per message, not one reaction across all users. Changing emoji replaces the previous reaction; tapping it again removes it. Existing duplicates are reduced to the newest ID before a unique index is installed. Back up the database and deploy without mixed old/new writers; concurrent SQLite writes and production migration require testing.
-
-JPEG/WebP chat attachments above 160 KiB are resized to at most 1600 pixels and encoded at quality 0.82 only if the result saves at least 6%. PNG/GIF/documents and existing audio/video uploads remain unchanged to avoid losing animation, transparency or media compatibility. Voice recording requests mono and keeps existing 32 kbps target; round video recording targets 360x360, 24 fps, 340 kbps video and 40 kbps audio, without shortening duration. Actual bitrate depends on browser. General uploaded video transcoding is not implemented; it needs a separate codec pipeline and device testing.
-
-Includes the previously unmerged PR #32 work center, personal checklist, group/channel directory and shared-file/member filters. PR #32 CI was successful. Channel publication planning exposes the existing scheduled-message list even when empty, for users authorized to post. Read count removes the artificial +1; it is a read-watermark estimate, not independent impressions analytics. No new packages. New CI, migration and media quality checks required.
