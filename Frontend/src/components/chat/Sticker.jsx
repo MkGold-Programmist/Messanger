@@ -1,6 +1,7 @@
-import { memo } from 'react'
+import { memo, useId } from 'react'
 import { absoluteUrl } from '../../lib/api'
 import { stickerByName } from '../../lib/stickers'
+import { compworkSticker } from '../../lib/compworkStickers'
 
 // «Бастик» — башенка с зубцами. Всё рисуется кодом: стикеры лёгкие и чёткие на любом экране.
 
@@ -312,6 +313,14 @@ const Extra = ({ kind }) => {
           <path d="M150 62 q8 8 0 16 M156 56 q14 14 0 28" fill="none" strokeLinecap="round" />
         </g>
       )
+    case 'clock':
+      return <g stroke={ink} strokeWidth="3"><circle cx="130" cy="40" r="17" fill="#fff"/><path d="M130 30v11l7 4" fill="none" strokeLinecap="round"/></g>
+    case 'trophy':
+      return <g stroke={ink} strokeWidth="2.5" strokeLinejoin="round"><path d="M117 22h26v12q0 13-13 13t-13-13ZM117 27h-7v5q0 9 10 9m23-14h7v5q0 9-10 9M130 47v9m-10 0h20" fill="#ffd66b"/></g>
+    case 'note':
+      return <g stroke={ink} strokeWidth="2.5"><rect x="116" y="25" width="29" height="35" rx="5" fill="#fff"/><path d="M122 35h17m-17 7h12m-12 7h14" strokeLinecap="round"/></g>
+    case 'zip':
+      return <g stroke={ink} strokeWidth="2"><rect x="65" y="100" width="30" height="10" rx="4" fill="#e2e7ef"/><path d="M71 101v8m6-8v8m6-8v8m6-8v8"/></g>
     case 'shades':
       return (
         <g stroke={ink} strokeWidth="3">
@@ -359,8 +368,81 @@ export const BastionSticker = memo(({ name, size = 128, caption = true, classNam
 })
 BastionSticker.displayName = 'BastionSticker'
 
+// CompWork originals: one brand mascot, a chibi character and a comic office character.
+// SVG remains sharp at any scale; only a selected sticker is drawn in the chat.
+const BrandBadge = ({ x=69, y=117, scale=1 }) => (
+  <g transform={`translate(${x} ${y}) scale(${scale})`}>
+    <rect width="22" height="22" rx="6" fill="#d71f2b" stroke="#fff" strokeWidth="1.5"/>
+    <path transform="translate(1 1) scale(.83)" fill="#fff" fillRule="evenodd" d="M8 3.5H16Q21 3.5 21 8.5V13Q21 18 16 18H9L4 21L4.5 16.5Q3 15 3 12V8.5Q3 3.5 8 3.5Z M6.5 8H8.65L10.25 12.35L12 9.35L13.75 12.35L15.35 8H17.5L14.95 15H13.1L12 12.95L10.9 15H9.05Z"/>
+  </g>
+)
+
+const Mascot = ({ s, paint }) => (
+  <g strokeLinejoin="round">
+    <Arms pose={s.pose} color={s.body}/>
+    <path d="M36 74Q36 42 68 42h24q32 0 32 32v34q0 30-31 30H65l-26 14 6-24q-9-9-9-24Z" fill={paint} stroke="#252334" strokeWidth="3.5"/>
+    <path d="M47 69Q53 50 76 50" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" opacity=".62"/>
+    <path d="M48 77q32-15 64 0v20q0 24-32 24T48 97Z" fill="#fff9f3" stroke="#252334" strokeWidth="2.5"/>
+    {s.extra !== 'shades' && <Eyes kind={s.eyes}/>}
+    <Mouth kind={s.mouth}/>
+    <ellipse cx="53" cy="97" rx="5" ry="3" fill="#ef91a0"/><ellipse cx="107" cy="97" rx="5" ry="3" fill="#ef91a0"/>
+    <BrandBadge x={69} y={122} scale={.85}/>
+  </g>
+)
+
+const Chibi = ({ s, paint }) => (
+  <g strokeLinejoin="round" strokeLinecap="round">
+    <Arms pose={s.pose} color="#f5c8ad"/>
+    <path d="M47 147v-18q4-22 33-22t33 22v18Z" fill={paint} stroke="#252334" strokeWidth="3.5"/>
+    <path d="M66 120l14 11 14-11-5 20H71Z" fill="#fff" stroke="#252334" strokeWidth="2"/>
+    <path d="M37 76q-6-40 28-52 30-12 53 13 15 17 6 44l-12 24H49Z" fill="#34304b" stroke="#252334" strokeWidth="3.5"/>
+    <path d="M43 77q0-31 37-31t37 31v14q0 32-37 32T43 91Z" fill="#ffe0ca" stroke="#252334" strokeWidth="3"/>
+    <path d="M41 73Q30 35 63 26q33-15 56 14l8 33-16-10-7-19-11 22-9-14-18 18 2-16-27 19Z" fill="#494263" stroke="#252334" strokeWidth="3"/>
+    <path d="M51 43q14-15 34-11" fill="none" stroke="#b5a7d4" strokeWidth="4" opacity=".75"/>
+    {['open','wide','side','sad','angry'].includes(s.eyes) ? <g>{[64,96].map(x=><g key={x}><ellipse cx={x} cy="85" rx="10" ry="12" fill="#fff" stroke="#252334" strokeWidth="2.5"/><ellipse cx={x+(s.eyes==='side'?3:0)} cy="87" rx="6" ry="8" fill={s.body}/><circle cx={x-2} cy="81" r="3" fill="#fff"/><path d={s.eyes==='angry'?`M${x-11} 70l20 7`:`M${x-10} 73q10-4 20 0`} stroke="#252334" strokeWidth="3" fill="none"/></g>)}</g>:<Eyes kind={s.eyes}/>}
+    <Mouth kind={s.mouth}/>
+    <path d="M50 98l5-3m0 5 5-3m40 1 5-3m0 5 5-3" stroke="#e78d92" strokeWidth="2"/>
+    <BrandBadge x={95} y={126} scale={.7}/>
+  </g>
+)
+
+const Comic = ({ s, paint }) => (
+  <g strokeLinejoin="round" strokeLinecap="round">
+    <Arms pose={s.pose} color="#e6ab86"/>
+    <path d="M30 147q4-27 27-31l23-5 23 5q24 4 27 31Z" fill={paint} stroke="#252334" strokeWidth="3.5"/>
+    <path d="m58 120 22 14 22-14-10 27H68Z" fill="#fff3e2" stroke="#252334" strokeWidth="2.5"/>
+    <path d="M43 73q-10-6-12 6 0 13 12 13m74-19q10-6 12 6 0 13-12 13" fill="#e6ab86" stroke="#252334" strokeWidth="3"/>
+    <path d="M41 74q0-37 39-37t39 37l-3 24q-6 25-36 25T44 98Z" fill="#efbb97" stroke="#252334" strokeWidth="3.5"/>
+    <path d="M44 70q-5-30 22-35 35-10 48 20l4 15-16-19q-19 11-48 3Z" fill="#373348" stroke="#252334" strokeWidth="3"/>
+    <path d="M52 99q6 19 28 19t28-19" fill="none" stroke="#ba7659" strokeWidth="2" strokeDasharray="2 3"/>
+    {s.extra !== 'shades' && <Eyes kind={s.eyes}/>}
+    {s.eyes==='side' && <path d="M52 68q10-12 22-6m13 9 20 1" fill="none" stroke="#252334" strokeWidth="5"/>}
+    <Mouth kind={s.mouth}/>
+    <BrandBadge x={103} y={125} scale={.78}/>
+  </g>
+)
+
+export const CompWorkSticker = memo(function CompWorkSticker({ name, size=128, caption=true, className='' }) {
+  const s=compworkSticker[name]
+  const id=useId()
+  if (!s) return null
+  const paint=`url(#${id}-body)`
+  const fontSize=Math.min(17, 204 / Math.max(1,s.label.length))
+  const titleWidth=Math.min(148,Math.max(64,s.label.length*fontSize*.6+18))
+  return (
+    <svg viewBox="0 0 160 180" width={size} height={size*1.125} role="img" aria-label={`Стикер: ${s.label}`} className={className}>
+      <defs><linearGradient id={id+'-body'} x1="0" y1="0" x2=".8" y2="1"><stop stopColor={s.body}/><stop offset="1" stopColor={s.body} stopOpacity=".83"/></linearGradient></defs>
+      <ellipse cx="80" cy="150" rx="47" ry="5" fill="#161423" opacity=".14"/>
+      {s.pack==='manga'?<Chibi s={s} paint={paint}/>:s.pack==='meme'?<Comic s={s} paint={paint}/>:<Mascot s={s} paint={paint}/>}
+      <Extra kind={s.extra}/>
+      {caption && <g><rect x={80-titleWidth/2} y="151" width={titleWidth} height="25" rx="9" fill="#fffaf3" stroke="#252334" strokeWidth="2.5"/><text x="80" y="169" textAnchor="middle" fontSize={fontSize} fontWeight="800" fill="#252334" fontFamily="Golos Text, system-ui, sans-serif">{s.label}</text></g>}
+    </svg>
+  )
+})
+
 // Стикер из сообщения: встроенный (рисуем) или корпоративный (картинка из набора).
 export const StickerView = ({ sticker, file, size = 150 }) => {
+  if (sticker?.startsWith('bastion/cw-') && compworkSticker[sticker.slice(8)]) return <CompWorkSticker name={sticker.slice(8)} size={size} />
   if (sticker?.startsWith('bastion/')) return <BastionSticker name={sticker.slice(8)} size={size} />
   if (file?.url) {
     return <img src={absoluteUrl(file.url)} alt="Стикер" className="object-contain select-none" style={{ width: size, height: size }} loading="lazy" draggable={false} />

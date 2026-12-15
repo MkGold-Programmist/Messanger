@@ -1,91 +1,84 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { absoluteUrl, api } from '../../lib/api'
 import { uploadFile } from '../../lib/files'
-import { BASTION_STICKERS, loadStickers, recentStickers } from '../../lib/stickers'
+import { BASTION_STICKERS, COMPWORK_PACKS, matchesSticker, loadStickers, recentStickers, stickerByName } from '../../lib/stickers'
 import { loadGifs, setGifs } from '../../lib/extras'
 import { klipySearch, klipyShare } from '../../lib/klipy'
 import { Spinner } from '../ui/kit'
 import Icon from '../ui/Icon'
-import { BastionSticker, StickerView } from './Sticker'
+import { BastionSticker, CompWorkSticker, StickerView } from './Sticker'
+import './stickerClub.css'
 
-const Section = ({ title, children }) => (
-  <section className="mb-2">
-    <h4 className="sticky top-0 z-[1] bg-panel/95 backdrop-blur px-1 py-1 text-[13px] font-bold text-muted">{title}</h4>
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(64px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(76px,1fr))] gap-1">{children}</div>
+const Section = ({ title, description, children }) => (
+  <section className="cw-sticker-section">
+    <div className="cw-sticker-section-title"><h4>{title}</h4>{description && <p>{description}</p>}</div>
+    <div className="cw-sticker-grid">{children}</div>
   </section>
 )
 
-// Долгое нажатие (телефон) или правый клик — в избранное / из избранного.
-const StickerCell = ({ ref_, file, title, onPick, onFav, fav }) => {
-  const timer = useRef(null)
-  const longFired = useRef(false)
-  return (
-    <button
-      type="button"
-      aria-label={title}
-      title={`${title}${fav ? ' · в избранном' : ''} — правый клик: ${fav ? 'убрать из избранного' : 'в избранное'}`}
-      onClick={() => {
-        if (longFired.current) {
-          longFired.current = false
-          return
-        }
-        onPick(ref_)
-      }}
-      onContextMenu={(e) => {
-        e.preventDefault()
-        onFav(ref_)
-      }}
-      onTouchStart={() => {
-        longFired.current = false
-        timer.current = setTimeout(() => {
-          longFired.current = true
-          navigator.vibrate?.(12)
-          onFav(ref_)
-        }, 480)
-      }}
-      onTouchEnd={() => clearTimeout(timer.current)}
-      onTouchMove={() => clearTimeout(timer.current)}
-      className="relative aspect-square rounded-xl hover:bg-hover active:scale-95 transition grid place-items-center cursor-pointer p-0.5"
-    >
-      {ref_.startsWith('bastion/') ? <BastionSticker name={ref_.slice(8)} size={58} caption={false} /> : <StickerView sticker={ref_} file={file} size={58} />}
-      {fav && <span className="absolute top-0.5 right-0.5 text-[10px]">⭐</span>}
+// Send and favorite are separate keyboard-accessible controls. Right click still works.
+const StickerCell = ({ ref_, file, title, onPick, onFav, fav, busy }) => (
+  <div className="cw-sticker-cell">
+    <button type="button" aria-label={`Отправить: ${title}`} title={title} onClick={()=>onPick(ref_)} onContextMenu={e=>{e.preventDefault();if(!busy)onFav(ref_)}} className="cw-sticker-send">
+      {ref_.startsWith('bastion/cw-') && stickerByName[ref_.slice(8)] ? <CompWorkSticker name={ref_.slice(8)} size={60} caption={false}/> : ref_.startsWith('bastion/') ? <BastionSticker name={ref_.slice(8)} size={60} caption={false}/> : <StickerView sticker={ref_} file={file} size={60}/>}
+      <span>{title}</span>
     </button>
-  )
-}
+    <button type="button" className="cw-sticker-fav" aria-label={`${fav?'Убрать из избранного':'В избранное'}: ${title}`} aria-pressed={fav} disabled={busy} onClick={()=>onFav(ref_)}>
+      <Icon name="star" className="w-4 h-4"/>
+    </button>
+  </div>
+)
 
 const StickersTab = ({ onSticker, onError }) => {
   const [data, setData] = useState(null)
   const [recent] = useState(recentStickers)
+  const [query, setQuery] = useState('')
+  const [category, setCategory] = useState('all')
+  const [busy, setBusy] = useState(false)
+  const [failed,setFailed] = useState(false)
+  const lock = useRef(false)
   useEffect(() => {
-    loadStickers().then(setData).catch(() => setData({ packs: [], favorites: [] }))
+    let live = true
+    loadStickers(true).then(d=>{if(live)setData(d)}).catch(()=>{if(live)setFailed(true)})
+    return ()=>{live=false}
   }, [])
-  const files = {}
-  for (const p of data?.packs || []) for (const s of p.stickers) files[s.ref] = s.file
-  const favs = data?.favorites || []
-  const known = (ref) => ref.startsWith('bastion/') || files[ref]
-  const toggleFav = async (ref) => {
+  const files = useMemo(()=>Object.fromEntries((data?.packs||[]).flatMap(p=>p.stickers.map(s=>[s.ref,{...s,title:s.emoji||p.title}]))),[data?.packs])
+  const favs = useMemo(()=>new Set(data?.favorites||[]),[data?.favorites])
+  const known = ref => ref.startsWith('bastion/') ? Boolean(stickerByName[ref.slice(8)]) : Boolean(files[ref])
+  const titleOf = ref => stickerByName[ref.slice(8)]?.label || files[ref]?.title || 'Стикер'
+  const match = ref => matchesSticker(ref.startsWith('bastion/') ? stickerByName[ref.slice(8)] || {} : {label:titleOf(ref)},query)
+  const visible = refs => refs.filter(known).filter(match)
+  const toggleFav = async ref => {
+    if (lock.current || !data) return
+    lock.current=true
+    setBusy(true)
     try {
-      const r = await api.post('/api/stickers/favorites', { ref })
-      const next = r.favorite ? [ref, ...favs] : favs.filter((x) => x !== ref)
-      setData((d) => ({ ...d, favorites: next }))
-      loadStickers(true).catch(() => {})
-    } catch (e) {
-      onError(e.message)
-    }
+      const r = await api.post('/api/stickers/favorites',{ref})
+      setData(d=>({...d,favorites:r.favorite?[ref,...d.favorites.filter(x=>x!==ref)]:d.favorites.filter(x=>x!==ref)}))
+    } catch(e) {onError(e.message)}
+    finally {lock.current=false;setBusy(false)}
   }
-  const cell = (ref, title) => <StickerCell key={ref} ref_={ref} file={files[ref]} title={title} onPick={onSticker} onFav={toggleFav} fav={favs.includes(ref)} />
-  const titleOf = (ref) => (ref.startsWith('bastion/') ? BASTION_STICKERS.find((s) => `bastion/${s.name}` === ref)?.label || 'Стикер' : 'Стикер')
-
+  const cell = ref => <StickerCell key={ref} ref_={ref} file={files[ref]?.file} title={titleOf(ref)} onPick={onSticker} onFav={toggleFav} fav={favs.has(ref)} busy={busy||!data}/>
+  const sections = [
+    {id:'recent',title:'Недавние',refs:recent.slice(0,12)},
+    {id:'favorites',title:'Избранные',refs:[...favs]},
+    ...COMPWORK_PACKS.map(p=>({...p,refs:p.stickers.map(s=>s.ref)})),
+    {id:'legacy',title:'Бастик · классика',refs:BASTION_STICKERS.map(s=>'bastion/'+s.name)},
+    ...(data?.packs||[]).map(p=>({id:'pack-'+p.id,title:p.title,refs:p.stickers.map(s=>s.ref)})),
+  ].filter(s=>category==='all'||s.id===category).map(s=>({...s,refs:visible(s.refs)})).filter(s=>s.refs.length)
+  const tabs=[['all','Все'],['recent','Недавние'],['favorites','Избранное'],['crew','Команда'],['work','В деле'],['manga','Манга'],['meme','Мемы'],['legacy','Классика'],...(data?.packs||[]).map(p=>['pack-'+p.id,p.title])]
   return (
-    <div className="max-h-72 overflow-y-auto px-2 pb-2">
-      {recent.filter(known).length > 0 && <Section title="Недавние">{recent.filter(known).slice(0, 12).map((r) => cell(r, titleOf(r)))}</Section>}
-      {favs.filter(known).length > 0 && <Section title="Избранные">{favs.filter(known).map((r) => cell(r, titleOf(r)))}</Section>}
-      <Section title="Бастик">{BASTION_STICKERS.map((s) => cell(`bastion/${s.name}`, s.label))}</Section>
-      {!data ? (
-        <div className="py-3 grid place-items-center"><Spinner className="w-5 h-5" /></div>
-      ) : (
-        data.packs.filter((p) => p.stickers.length).map((p) => <Section key={p.id} title={p.title}>{p.stickers.map((s) => cell(s.ref, s.emoji || p.title))}</Section>)
-      )}
+    <div className="cw-sticker-club">
+      <div className="cw-sticker-toolbar">
+        <label className="cw-sticker-search"><Icon name="search" className="w-4 h-4"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Найти стикер или эмоцию" aria-label="Поиск стикеров"/>{query&&<button type="button" onClick={()=>setQuery('')} aria-label="Очистить поиск"><Icon name="x" className="w-4 h-4"/></button>}</label>
+        <div className="cw-sticker-tabs" role="group" aria-label="Наборы стикеров">{tabs.map(([id,title])=><button key={id} type="button" aria-pressed={category===id} onClick={()=>setCategory(id)}>{title}</button>)}</div>
+      </div>
+      <div className="cw-sticker-scroll">
+        {sections.map(s=><Section key={s.id} title={s.title} description={s.description}>{s.refs.map(cell)}</Section>)}
+        {!sections.length&&<p className="cw-sticker-empty">{query?'Ничего не нашлось. Попробуйте другое слово.':category==='favorites'?'Нажмите на звёздочку, чтобы сохранить стикер.':'Здесь пока нет стикеров.'}</p>}
+        {!data&&!failed&&<div className="py-3 grid place-items-center"><Spinner className="w-5 h-5"/></div>}
+        {failed&&<p className="cw-sticker-empty" role="status">Сетевые наборы недоступны. Встроенные стикеры можно отправлять.</p>}
+      </div>
     </div>
   )
 }

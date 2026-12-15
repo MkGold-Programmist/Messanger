@@ -5,9 +5,10 @@ import ConversationArt from '../components/ui/ConversationArt'
 import Icon from '../components/ui/Icon'
 import { useApp } from '../context/AppContext'
 import { useChats } from '../context/ChatsContext'
-import { Spinner } from '../components/ui/kit'
+import { Logo, Spinner } from '../components/ui/kit'
 import Silk from '../components/ui/Silk'
 import ChatBackdrop from '../components/chat/ChatBackdrop'
+import './welcome.css'
 
 const ChatView = lazy(() => import('../components/chat/ChatView'))
 
@@ -17,7 +18,7 @@ const Home = () => {
   const jumpParam = params.get('m')
   const navigate = useNavigate()
   const { workspace, user } = useApp()
-  const { pending, chats } = useChats()
+  const { pending, chats, unreadTotal } = useChats()
   const saved = chats.find((c) => c.is_saved)
   const firstName = user.display_name?.trim().split(/\s+/)[0]
   const [jump, setJump] = useState(null)
@@ -46,30 +47,34 @@ const Home = () => {
             />
           </Suspense>
         ) : (
-          <div className="welcome flex-1 min-w-0 relative isolate grid place-items-center p-5 overflow-y-auto">
+          <div className="welcome cw-welcome flex-1 min-w-0 relative isolate overflow-y-auto">
             {user.wallpaper !== 'silk'
               ? <ChatBackdrop wallpaper={user.wallpaper} image={user.wallpaper_image} className="-z-10" />
               : <Silk />}
-            <div className="relative text-center max-w-[460px]">
-              <ConversationArt className="w-[218px] max-w-full max-h-[26vh] mx-auto" />
-              <h1 className="font-display font-semibold text-[clamp(26px,2.5vw,38px)] tracking-tight leading-tight mt-6 break-words">{firstName ? `Здравствуйте, ${firstName}` : workspace?.name || 'CompWork'}</h1>
-              <p className="mt-2 text-muted">Выберите чат или начните новый разговор</p>
-              <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">
-                <button type="button" className="welcome-action select-grad text-white glow-accent" onClick={() => navigate('/people')}>
-                  <Icon name="edit" /> Написать
-                </button>
-                {saved && (
-                  <button type="button" className="welcome-action bg-panel border border-line" onClick={() => navigate('/c/' + saved.id)}>
-                    <Icon name="bookmark" className="text-accent-ink" /> Избранное
-                  </button>
-                )}
+            <div className="cw-welcome-inner">
+              <header className="cw-welcome-brand">
+                <Logo size={32}/>
+                <div><strong>CompWork</strong><small>{workspace?.name || 'Рабочее пространство'}</small></div>
+              </header>
+              <div className="cw-welcome-center">
+                <div className="cw-welcome-card">
+                  <div className="cw-welcome-illustration"><ConversationArt className="w-[220px] max-w-full mx-auto"/></div>
+                  <h1 className="font-display">{firstName ? `Здравствуйте, ${firstName}` : 'Добро пожаловать'}</h1>
+                  <p className="cw-welcome-description">Ваши разговоры, коллеги и рабочие решения — в одном месте.</p>
+                  <div className="cw-welcome-actions">
+                    <button type="button" className="welcome-action select-grad text-white" onClick={() => navigate('/people')}><Icon name="edit"/> Написать</button>
+                    {saved && <button type="button" className="welcome-action bg-panel border border-line" onClick={()=>navigate('/c/'+saved.id)}><Icon name="bookmark" className="text-accent-ink"/> Избранное</button>}
+                  </div>
+                  <div className="cw-welcome-links">
+                    <button type="button" onClick={()=>window.dispatchEvent(new Event('bastion:palette'))}><Icon name="search"/><span>Быстрый поиск</span><kbd>Ctrl K</kbd></button>
+                    {pending.length>0 && <button type="button" onClick={()=>openMessage(pending[0].chat_id,pending[0].id)}><Icon name="stamp"/><span>Ждут вашей визы</span><b>{pending.length}</b></button>}
+                  </div>
+                </div>
+                <p className="cw-welcome-hint">{unreadTotal>0?`Непрочитанных сообщений: ${unreadTotal}`:'Выберите чат слева, чтобы продолжить общение.'}</p>
               </div>
-              {pending.length > 0 && (
-                <button type="button" onClick={() => openMessage(pending[0].chat_id, pending[0].id)} className="welcome-action mt-3 text-accent-ink bg-accent-soft">
-                  <Icon name="stamp" /> Ждут вашей визы · {pending.length}
-                </button>
-              )}
-              {workspace?.secure_mode && <p className="mt-7 text-[13px] text-muted inline-flex items-center gap-2"><Icon name="shield" /> Защитный режим включён</p>}
+              <footer className="cw-welcome-footer">
+                {workspace?.secure_mode ? <><Icon name="shield"/> Защитный режим включён</> : <><Icon name="chat"/> Корпоративное общение</>}
+              </footer>
             </div>
           </div>
         )}

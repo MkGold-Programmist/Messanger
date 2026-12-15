@@ -3,6 +3,8 @@
 // mouth: smile | grin | o | flat | sad | tongue | teeth | wobble
 // pose: idle | wave | thumbs | up | hug | point | shrug | facepalm
 import { api } from './api'
+import { COMPWORK_STICKERS } from './compworkStickers.js'
+export { COMPWORK_PACKS, matchesSticker } from './compworkStickers.js'
 
 export const BASTION_STICKERS = [
   { name: 'hi', label: 'Привет!', emoji: '👋', eyes: 'happy', mouth: 'grin', pose: 'wave', body: '#e5484d' },
@@ -31,7 +33,7 @@ export const BASTION_STICKERS = [
   { name: 'ok', label: 'Окей', emoji: '👌', eyes: 'wink', mouth: 'tongue', pose: 'wave', body: '#7c3aed' },
 ]
 
-export const stickerByName = Object.fromEntries(BASTION_STICKERS.map((s) => [s.name, s]))
+export const stickerByName = Object.fromEntries([...BASTION_STICKERS, ...COMPWORK_STICKERS].map((s) => [s.name, s]))
 
 // ---------- общий кэш: наборы компании, избранное, недавние ----------
 
@@ -58,7 +60,8 @@ export const stickerFromCache = (ref) => {
 const RECENT_KEY = 'bastion.stickers.recent'
 export const recentStickers = () => {
   try {
-    return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]')
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]')
+    return Array.isArray(list) ? list.filter(r => typeof r === 'string').slice(0, 16) : []
   } catch {
     return []
   }
