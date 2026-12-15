@@ -11,6 +11,7 @@ import { AvatarStack, PageHeader, PeopleField, Segmented } from '../components/w
 import CongratsModal from '../components/social/Congrats'
 import { StoriesBar } from '../components/social/Stories'
 import { useSearchParams } from 'react-router-dom'
+import './feedPolish.css'
 
 const FILTERS = [
   { id: 'all', icon: 'grid', label: 'Все' },
@@ -434,7 +435,7 @@ const Feed = () => {
     setLoadingMore(true)
     try {
       const d = await api.get('/api/feed', { before: last.id, ...(filter === 'all' ? {} : { kind: filter }) })
-      setData((cur) => ({ ...cur, items: [...cur.items, ...d.items], has_more: d.has_more }))
+      setData((cur) => ({ ...cur, items: [...new Map([...cur.items, ...d.items].map(p=>[p.id,p])).values()], has_more: d.has_more }))
     } catch (e) {
       toast(e.message, 'error')
     } finally {
@@ -452,13 +453,13 @@ const Feed = () => {
     if (filter === 'all' || filter === post.kind) setData((d) => ({ ...d, items: [post, ...d.items] }))
   }
 
-  const posts = data ? [...data.pinned, ...data.items] : []
+  const posts = data ? [...new Map([...data.pinned, ...data.items].map(p=>[p.id,p])).values()] : []
   return (
-    <div className="flex-1 flex flex-col min-w-0 bg-bg">
+    <div className="cw-feed flex-1 flex flex-col min-w-0 bg-bg">
       <PageHeader title="Живая лента" subtitle="Новости компании, благодарности и праздники" icon="feed">
         <Segmented items={FILTERS} value={filter} onChange={setFilter} />
       </PageHeader>
-      <div className="flex-1 overflow-y-auto">
+      <div className="cw-feed-scroll flex-1 overflow-y-auto">
         <div className="max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6 grid lg:grid-cols-[minmax(0,1fr)_300px] gap-4 items-start">
           <div className="space-y-3 min-w-0">
             <StoriesBar openAuthor={storyParam} onOpened={storyOpened} />

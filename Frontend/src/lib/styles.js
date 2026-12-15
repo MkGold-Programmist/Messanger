@@ -18,7 +18,7 @@ export const styles = [
   ['iris','Ирис','#68508e',18,'34%','radial-gradient(circle at 50% 50%,transparent 36%,currentColor 38%,transparent 42%)'],
 ]
 export const styleOf = (id) => styles.find(([key]) => key === id) || styles[0]
-export const fonts = {system:'inherit', serif:'Georgia, serif', mono:'ui-monospace, monospace', human:'Verdana, sans-serif'}
+export const fonts = {system:'inherit', serif:'Georgia, serif', mono:'ui-monospace, monospace', human:'Verdana, sans-serif', editorial:'Cambria, Georgia, serif', compact:'Arial, Helvetica, sans-serif', golos:'Golos Text, system-ui, sans-serif'}
 export function applyStyle(person) {
   const [id,,ink,radius,shape,pattern] = styleOf(person?.design)
   const root = document.documentElement

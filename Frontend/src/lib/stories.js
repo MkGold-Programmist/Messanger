@@ -13,6 +13,12 @@ export const BACKGROUNDS = {
   night: 'radial-gradient(90% 60% at 80% 100%, rgba(236,37,51,0.55) 0%, transparent 60%), linear-gradient(170deg, #26262b 0%, #070708 100%)',
   gold: 'radial-gradient(120% 90% at 20% 0%, #fff0a8 0%, transparent 55%), linear-gradient(160deg, #f5b83d 0%, #c2410c 100%)',
   rose: 'radial-gradient(120% 90% at 90% 0%, #ffc2dc 0%, transparent 55%), linear-gradient(160deg, #ff6fa8 0%, #9d174d 100%)',
+  ink: 'linear-gradient(150deg,#343f58,#111827)',
+  jade: 'radial-gradient(ellipse at 90% 0%,#357d68,transparent 65%),linear-gradient(145deg,#174b42,#102d32)',
+  copper: 'linear-gradient(145deg,#a04f35,#482b38)',
+  iris: 'radial-gradient(ellipse at 10% 0%,#765c9e,transparent 70%),linear-gradient(150deg,#44345e,#201d39)',
+  bluehour: 'linear-gradient(145deg,#385f91,#172b4c)',
+  berry: 'linear-gradient(145deg,#8e4567,#45213e)',
 }
 export const BG_KEYS = Object.keys(BACKGROUNDS)
 
@@ -107,8 +113,9 @@ const viewed = new Set()
 export const markViewed = (story) => {
   if (story.seen || story.mine || viewed.has(story.id)) return
   viewed.add(story.id)
+  if (viewed.size > 2048) viewed.delete(viewed.values().next().value)
   patchStory(story.id, (s) => ({ ...s, seen: true }))
-  api.post(`/api/stories/${story.id}/view`).catch(() => viewed.delete(story.id))
+  api.post(`/api/stories/${story.id}/view`).catch(() => { viewed.delete(story.id); patchStory(story.id, s => ({ ...s, seen: false })) })
 }
 
 export const reactStory = async (story, emoji) => {
@@ -156,11 +163,11 @@ export const compressImage = (file, max = 1440) =>
     createImageBitmap(file)
       .then((bmp) => {
         const k = Math.min(1, max / Math.max(bmp.width, bmp.height))
-        if (k === 1 && file.size < 1.5 * 1024 * 1024) return resolve(file)
+        if (k === 1 && file.size < 1.5 * 1024 * 1024) { bmp.close(); return resolve(file) }
         const c = document.createElement('canvas')
         c.width = Math.round(bmp.width * k)
         c.height = Math.round(bmp.height * k)
-        c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height)
+        try { c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height) } finally { bmp.close() }
         c.toBlob((b) => resolve(b && b.size < file.size ? new File([b], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file), 'image/jpeg', 0.86)
       })
       .catch(() => resolve(file))

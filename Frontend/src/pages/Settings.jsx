@@ -1,5 +1,7 @@
 import { revealAppearance } from '../lib/nav'
 import { StudioSettings } from '../components/layout/ProductivityHub'
+import CollectionPicker from '../components/ui/CollectionPicker'
+import './collections.css'
 import DesignPicker from '../components/ui/DesignPicker'
 import TabArt from '../components/ui/TabArt'
 import { useRef, useState } from 'react'
@@ -220,6 +222,7 @@ const Settings = () => {
             ))}
           </div>
           <StudioSettings />
+          <CollectionPicker user={user} save={save}/>
           <AccentPicker user={user} save={save} />
           <DesignPicker user={user} save={save} />
           <p className="text-sm font-semibold mb-2">Фон чата</p>
