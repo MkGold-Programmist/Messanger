@@ -147,8 +147,8 @@ export const RoleTag = ({ role }) => {
   return null
 }
 
-// Две встречные реплики образуют единый знак CompWork.
-const MARK_PATH = 'M11.5 3H8L3 8V14L8 19V15H11.5V11.5H9L6.5 9 9 6.5H11.5Z M12.5 21H16L21 16V10L16 5V9H12.5V12.5H15L17.5 15 15 17.5H12.5Z'
+// Облако сообщения и буква W в просвете: Company Work.
+const MARK_PATH = 'M8 3.5H16Q21 3.5 21 8.5V13Q21 18 16 18H9L4 21L4.5 16.5Q3 15 3 12V8.5Q3 3.5 8 3.5Z M6.5 8H8.65L10.25 12.35L12 9.35L13.75 12.35L15.35 8H17.5L14.95 15H13.1L12 12.95L10.9 15H9.05Z'
 
 // tone: 'brand' — красная плитка; 'inverted' — белая; 'rail' — по теме навигации (белая на красном, красная на чёрном).
 export const Logo = ({ size = 40, inverted = false, tone, className = '' }) => (

@@ -91,7 +91,7 @@ const Login = () => {
   }
 
   return (
-    <AuthFrame workspaceName={ws?.name} title="С возвращением" subtitle="Войдите в рабочее пространство своей команды." mode="login">
+    <AuthFrame workspaceName={ws?.name} title="Вход" subtitle="Войдите под рабочей учётной записью." mode="login">
       <form onSubmit={submit} className="space-y-4" noValidate>
         <Field label="Логин или email">
           <input className={inputClass} value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" autoFocus={!login} required placeholder="ivan.petrov" />
@@ -130,7 +130,7 @@ const Login = () => {
         </Button>
       </form>
       {ws?.registration_open !== false && (
-        <p className="text-sm text-muted mt-6">
+        <p className="cw-auth-switch text-sm text-muted mt-6">
           Есть код приглашения?{' '}
           <Link to="/register" className="font-semibold text-accent-ink hover:underline">
             Создать учётную запись
