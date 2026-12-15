@@ -31,7 +31,7 @@ export default function DesignPicker({ user, save }) {
       <div className="cw-font-settings mt-4">
         <label className="flex items-center justify-between gap-3">Шрифт сообщений
           <select value={user.message_font || 'system'} onChange={e=>choose({message_font:e.target.value})} className="bg-raised p-2 rounded-lg">
-            {Object.entries({system:'Системный',serif:'С засечками',mono:'Моноширинный',human:'Verdana'}).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+            {Object.entries({system:'Системный',serif:'С засечками',mono:'Моноширинный',human:'Verdana',editorial:'Editorial · Cambria',compact:'Compact · Arial',golos:'Golos Text'}).map(([id,label])=><option key={id} value={id}>{label}</option>)}
           </select>
         </label>
         <label className="flex items-center justify-between gap-3">Размер текста

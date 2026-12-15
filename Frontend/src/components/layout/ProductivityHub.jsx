@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import {useNavigate} from 'react-router-dom'
+import {useNavigate,useLocation} from 'react-router-dom'
 import {useApp} from '../../context/AppContext'
 import {useChats} from '../../context/ChatsContext'
 import {useStudio,updateStudio,studioOwner} from '../../lib/studio'
@@ -19,6 +19,7 @@ export function StudioSettings(){
 }
 export default function ProductivityHub(){
  const {user}=useApp(),{chats,pending}=useChats(),navigate=useNavigate()
+ const {pathname}=useLocation()
  const p=useStudio()
  const [open,setOpen]=useState(false),[tab,setTab]=useState('inbox'),[q,setQ]=useState(''),[clock,setClock]=useState(()=>Date.now())
  useEffect(()=>{studioOwner(user?.id);return()=>studioOwner(null)},[user?.id])
@@ -30,7 +31,7 @@ export default function ProductivityHub(){
  const important=active.filter(c=>c.unread_count>0&&(c.mentions>0||!c.is_muted)).sort((a,b)=>(b.mentions||0)-(a.mentions||0)||(b.unread_count||0)-(a.unread_count||0))
  const go=id=>{setOpen(false);if(id==='search')window.dispatchEvent(new Event('bastion:palette'));else if(['inbox','drafts'].includes(id)){setTab(id);setOpen(true)}else navigate('/'+id)}
  const rows=(tab==='drafts'?drafts:tab==='notifications'?active.filter(c=>c.unread_count>0):important).filter(c=>(c.title||'').toLocaleLowerCase('ru').includes(q.toLocaleLowerCase('ru')))
- return <><button type="button" className="cw-hub-launch" aria-label="Рабочий центр" onClick={()=>setOpen(true)}><Icon name="grid"/>{focused&&<span/>}</button><Modal open={open} onClose={()=>setOpen(false)} title="Рабочий центр CompWork" wide>
+ return <><button type="button" hidden={pathname.startsWith("/c/")} className="cw-hub-launch" aria-label="Рабочий центр" onClick={()=>setOpen(true)}><Icon name="grid"/>{focused&&<span/>}</button><Modal open={open} onClose={()=>setOpen(false)} title="Рабочий центр CompWork" wide>
  <div className="cw-hub-focus"><div><strong>{focused?'Режим концентрации включён':'Режим концентрации'}</strong><p>{focused?Math.ceil((p.focusUntil-clock)/60000)+' мин. осталось':'Отключает обычные уведомления внутри приложения'}</p></div><button type="button" onClick={()=>{const now=Date.now();setClock(now);updateStudio({focusUntil:focused?0:now+25*60000})}}>{focused?'Завершить':'25 мин.'}</button></div>
  <div className="cw-hub-actions">{p.actions.map(id=><button key={id} type="button" onClick={()=>go(id)}><Icon name={actions[id][1]}/>{actions[id][0]}</button>)}</div>
  <div className="cw-studio-chips" role="group" aria-label="Разделы центра">{[['inbox','Важное'],['notifications','Уведомления'],['drafts','Черновики']].map(([id,label])=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>{setTab(id);setQ('')}}>{label}</button>)}</div>
