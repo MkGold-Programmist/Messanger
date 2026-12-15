@@ -55,8 +55,8 @@ function AbsenceTool(){
 function ReportTool(){
  const {toast,workspace}=useApp(),tasks=useLoad('/api/tasks',{scope:'doing'})
  const [start,setStart]=useState(()=>ymd(addDays(new Date(),-6)))
- const end=ymd(new Date())
- return <div className="cw-tool-stack"><label>Начало периода<input type="date" className={inputClass} value={start} max={end} onChange={e=>setStart(e.target.value)}/></label><LoadState result={tasks}>{rows=>{const report=weeklySummary(rows,start,end);return <><p className="text-xs text-muted">По доступным задачам (до 500). Время — накопленное по задачам, не часы за неделю.</p><textarea className={inputClass} rows={12} readOnly value={report}/>{!workspace?.secure_mode&&<Button onClick={async()=>{try{await navigator.clipboard.writeText(report);toast('Отчёт скопирован')}catch(e){toast(e.message,'error')}}}>Скопировать отчёт</Button>}</>}}</LoadState></div>
+ const [end]=useState(()=>ymd(new Date()))
+ return <div className="cw-tool-stack"><label>Начало периода<input type="date" className={inputClass} value={start} max={end} onChange={e=>setStart(e.target.value)}/></label><LoadState result={tasks}>{rows=>{const report=weeklySummary(rows,start,end);return <><p className="text-xs text-muted">По доступным задачам (до 500). Завершённые задачи отобраны по дате закрытия; открытые отражают текущий статус.</p><textarea className={inputClass} rows={12} readOnly value={report}/>{!workspace?.secure_mode&&<Button onClick={async()=>{try{await navigator.clipboard.writeText(report);toast('Отчёт скопирован')}catch(e){toast(e.message,'error')}}}>Скопировать отчёт</Button>}</>}}</LoadState></div>
 }
 function ProjectTool({chat}){
  const result=useLoad('/api/tasks',{scope:'project',project_chat_id:chat.id})
