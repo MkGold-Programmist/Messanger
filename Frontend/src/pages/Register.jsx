@@ -52,7 +52,7 @@ const Register = () => {
 
   if (ws && !setup && !ws.registration_open) {
     return (
-      <AuthFrame workspaceName={ws.name} title="Регистрация закрыта" subtitle="Новые учётные записи сейчас создаёт только администратор компании.">
+      <AuthFrame workspaceName={ws.name} mode="register" title="Регистрация закрыта" subtitle="Новые учётные записи сейчас создаёт только администратор компании.">
         <Link to="/login" className="font-semibold text-accent-ink hover:underline">Перейти ко входу</Link>
       </AuthFrame>
     )
@@ -85,7 +85,7 @@ const Register = () => {
         <Field label="Имя и фамилия">
           <input className={inputClass} value={form.display_name} onChange={set('display_name')} placeholder="Анна Смирнова" autoComplete="name" />
         </Field>
-        <div className="grid sm:grid-cols-2 gap-4">
+        <div className="grid sm:grid-cols-2 gap-4 min-w-0">
           <Field label="Логин" hint="Латиница, цифры, «_» и «.»">
             <input className={inputClass} value={form.username} onChange={set('username')} placeholder="anna.smirnova" autoComplete="username" />
           </Field>
@@ -108,7 +108,7 @@ const Register = () => {
         </Button>
       </form>
       {!setup && (
-        <p className="text-sm text-muted mt-6">
+        <p className="cw-auth-switch text-sm text-muted mt-6">
           Уже есть учётная запись?{' '}
           <Link to="/login" className="font-semibold text-accent-ink hover:underline">Войти</Link>
         </p>
