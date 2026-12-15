@@ -1,7 +1,9 @@
+import { chatGlyphs } from './chatGlyphs'
 import Icon from './Icon'
 
 // Два слоя одного оттенка. Внутренний штрих может двигаться отдельно от контура.
 const drawings = {
+  ...chatGlyphs,
   mic: <><rect className="tint" x="8.5" y="2" width="7" height="13" rx="3.5"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4"/></>,
   image: <><rect className="tint" x="2.5" y="3.5" width="19" height="17" rx="4"/><circle cx="8" cy="9" r="1.8"/><path d="m4 19 5-5 2.5 2.5 5-6 5 5"/></>,
   file: <><path className="tint" d="M5 5q0-3 3-3h6l5 5v12q0 3-3 3H8q-3 0-3-3Z"/><path d="M13 2v6h6M9 13h6m-6 4h4"/></>,
