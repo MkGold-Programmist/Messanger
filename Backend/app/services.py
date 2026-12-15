@@ -583,14 +583,16 @@ def poll_dict(p: Poll, votes: list[PollVote], names: dict, viewer: User, m: Mess
             if not p.anonymous and v.user_id in names:
                 u = names[v.user_id]
                 voters[v.option].append({"id": u.id, "display_name": u.display_name, "avatar": user_avatar(u)})
+    closed = p.closed or (p.closes_at is not None and p.closes_at <= utcnow())
     return {
+        "closes_at": iso(p.closes_at),
         "options": [{"text": t, "count": c, "voters": voters[i]} for i, (t, c) in enumerate(zip(options, counts))],
         "total_voters": len(people),
         "my_votes": mine,
         "multiple": p.multiple,
         "anonymous": p.anonymous,
-        "closed": p.closed,
-        "can_close": viewer.id == m.sender_id and not p.closed,
+        "closed": closed,
+        "can_close": viewer.id == m.sender_id and not closed,
     }
 
 

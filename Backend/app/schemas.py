@@ -371,6 +371,7 @@ class ChecklistToggleIn(BaseModel):
 
 
 class PollIn(BaseModel):
+    closes_at: datetime | None = None
     options: list[str] = Field(min_length=2, max_length=10)
     multiple: bool = False
     anonymous: bool = False

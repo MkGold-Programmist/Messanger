@@ -618,7 +618,9 @@ const Composer = ({
     }
   }
 
-  const submit = (scheduledAt, opts = {}) => {
+  const scheduleLock = useRef(false)
+  const submit = async (scheduledAt, opts = {}) => {
+    if (scheduleLock.current) return
     sentAt.current = Date.now()
     const clean = text.trim()
     if (editing) {
@@ -637,7 +639,11 @@ const Composer = ({
       setDlp({ findings, scheduledAt })
       return
     }
-    onSend({ text: clean, file: attachFile, confidential: asConfidential, visa, scheduledAt, urgent, silent: !!opts.silent, dlpAck: !!opts.dlpAck })
+    const payload = { text: clean, file: attachFile, confidential: asConfidential, visa, scheduledAt, urgent, silent: !!opts.silent, dlpAck: !!opts.dlpAck }
+    if (scheduledAt) {
+      scheduleLock.current = true
+      try { if (await onSend(payload) !== true) return } finally { scheduleLock.current = false }
+    } else onSend(payload)
     setMention(null)
     setUrgent(false)
     setDlp(null)
