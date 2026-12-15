@@ -29,6 +29,7 @@ const glyphs = {
   amber:['grid','sun'], mono:['board','list'], alpine:['shield','sunrise'],
 }
 export const themeGlyph = (theme, name) => {
+  if (name === 'chats' && Object.hasOwn(glyphs, theme)) return 'chat-' + theme
   const pair = glyphs[theme]
   return pair && name === 'briefcase' ? pair[0] : pair && name === 'feed' ? pair[1] : name
 }
