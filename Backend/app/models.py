@@ -295,7 +295,7 @@ class Message(Base):
 
 class Reaction(Base):
     __tablename__ = "reactions"
-    __table_args__ = (UniqueConstraint("message_id", "user_id", "emoji", name="uq_reaction"),)
+    __table_args__ = (UniqueConstraint("message_id", "user_id", "emoji", name="uq_reaction"), Index("uq_reaction_user_message", "message_id", "user_id", unique=True),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)

@@ -567,9 +567,15 @@ def delete_message(message_id: int, request: Request, user: User = Depends(get_c
 @router.post("/messages/{message_id}/reactions")
 def toggle_reaction(message_id: int, data: ReactionIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     msg, chat, _ = _own_message(db, message_id, user)
-    existing = db.execute(select(Reaction).where(Reaction.message_id == msg.id, Reaction.user_id == user.id, Reaction.emoji == data.emoji)).scalar_one_or_none()
-    if existing:
+    # Serialize reaction changes for this message on PostgreSQL; unique index also
+    # enforces the invariant for concurrent clients.
+    if db.bind.dialect.name == "postgresql":
+        db.execute(select(Message.id).where(Message.id == msg.id).with_for_update()).scalar_one()
+    existing = db.execute(select(Reaction).where(Reaction.message_id == msg.id, Reaction.user_id == user.id)).scalar_one_or_none()
+    if existing and existing.emoji == data.emoji:
         db.delete(existing)
+    elif existing:
+        existing.emoji = data.emoji
     else:
         db.add(Reaction(message_id=msg.id, user_id=user.id, emoji=data.emoji))
     msg.updated_at = utcnow()

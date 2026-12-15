@@ -15,6 +15,7 @@ import ChatSearchBar from './ChatSearchBar'
 import { toggleReaction } from '../../lib/messageSearch'
 import { ChecklistModal, PollModal, RemindModal, ScheduledModal } from './ChatExtras'
 import { decryptFor, encryptFor, isCipher, secretState } from '../../lib/e2e'
+import { prepareChatMedia } from '../../lib/mediaBudget'
 import { MAX_UPLOAD_MB, uploadFile } from '../../lib/files'
 import { getCachedChat, rememberChat } from '../../lib/chatCache'
 import { stickerFromCache } from '../../lib/stickers'
@@ -602,7 +603,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     if (scheduledAt) {
       try {
         let fileId = null
-        if (file) fileId = (await uploadFile(file)).id
+        if (file) fileId = (await uploadFile(await prepareChatMedia(file))).id
         await api.post(`/api/chats/${chatId}/messages`, {
           text,
           file_id: fileId,
@@ -677,7 +678,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       if (file) {
         const setProgress = (p) => setMessages((list) => list.map((m) => (m.id === tempId ? { ...m, uploadProgress: p } : m)))
         setProgress(0)
-        fileId = (await uploadFile(file, setProgress)).id
+        fileId = (await uploadFile(await prepareChatMedia(file), setProgress)).id
       }
       const saved = await api.post(`/api/chats/${chatId}/messages`, { ...body, file_id: fileId })
       if (slowMode) setSlowLocal(Date.now() + chat.slow_mode_seconds * 1000)
@@ -1290,7 +1291,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         )}
 
         <div ref={botRef} className="absolute inset-x-0 bottom-0 z-10">
-        {scheduledCount > 0 && (
+        {(scheduledCount > 0 || (isChannel && chat.can_post)) && (
           <div className="relative flex justify-center -mb-1 pt-1">
             <button
               type="button"
@@ -1298,7 +1299,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
               className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full glass-chip !text-accent-ink text-[13px] font-semibold cursor-pointer"
             >
               <Icon name="timer" className="w-4 h-4" />
-              Отложенные: {scheduledCount}
+              {isChannel ? 'План публикаций' : 'Отложенные'}: {scheduledCount}
             </button>
           </div>
         )}

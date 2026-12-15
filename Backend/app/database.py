@@ -110,6 +110,11 @@ def _add_missing_columns() -> None:
                     continue
                 ddl_type = column.type.compile(dialect=engine.dialect)
                 conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" {ddl_type}'))
+    # Retain the newest reaction per participant before enforcing the unique index.
+    if 'reactions' in existing_tables:
+        with engine.begin() as conn:
+            if not any(i['name'] == 'uq_reaction_user_message' for i in inspect(conn).get_indexes('reactions')):
+                conn.execute(text('DELETE FROM reactions WHERE id NOT IN (SELECT MAX(id) FROM reactions GROUP BY message_id, user_id)'))
     # Новые индексы в уже существующих таблицах (create_all их тоже не создаёт).
     with engine.begin() as conn:
         for table in Base.metadata.sorted_tables:

@@ -38,6 +38,9 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
   const { patchChat, removeChat } = useChats()
   const navigate = useNavigate()
   const [tab, setTab] = useState(chat.type === 'group' ? 'members' : 'files')
+  const [memberQuery,setMemberQuery]=useState('')
+  const [fileQuery,setFileQuery]=useState('')
+  const [fileKind,setFileKind]=useState('all')
   const [editOpen, setEditOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [picked, setPicked] = useState([])
@@ -71,6 +74,7 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
       const summary = await setMute(chat.id, seconds)
       if (summary?.id) patchChat(chat.id, summary)
     } catch (e) {
+      patchChat(chat.id,{is_muted:chat.is_muted,muted_until:chat.muted_until})
       toast(e.message, 'error')
     }
   }
@@ -82,6 +86,7 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
       const summary = await api.patch(`/api/chats/${chat.id}/prefs`, patch)
       if (summary?.id) patchChat(chat.id, summary)
     } catch (e) {
+      patchChat(chat.id,Object.fromEntries(Object.keys(patch).map(k=>[k,chat[k]])))
       toast(e.message, 'error')
     }
   }
@@ -112,6 +117,8 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
   }
 
   const peer = details.peer
+  const members=(details.members||[]).filter(m=>[m.display_name,m.username,m.position].filter(Boolean).join(' ').toLocaleLowerCase('ru').includes(memberQuery.trim().toLocaleLowerCase('ru')))
+  const files=(details.files||[]).filter(f=>(fileKind==='all'||(fileKind==='media'?/^(image|video)\//.test(f.mime||''):! /^(image|video)\//.test(f.mime||'')))&&[f.name,f.filename,f.mime].filter(Boolean).join(' ').toLocaleLowerCase('ru').includes(fileQuery.trim().toLocaleLowerCase('ru')))
 
   return (
     <aside className="fixed inset-0 z-40 md:static md:z-auto md:w-[360px] shrink-0 bg-panel md:border-l border-line flex flex-col animate-fade md:animate-none">
@@ -266,6 +273,7 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
             </button>
           </div>
 
+          {tab === 'members' && isGroup ? <div className="px-4 pt-3"><input className={inputClass} value={memberQuery} onChange={e=>setMemberQuery(e.target.value)} placeholder="Найти участника" aria-label="Поиск участников"/></div> : <div className="px-4 pt-3 space-y-2"><input className={inputClass} value={fileQuery} onChange={e=>setFileQuery(e.target.value)} placeholder="Найти файл" aria-label="Поиск файлов"/><div className="flex gap-2 flex-wrap">{[['all','Все'],['media','Медиа'],['docs','Документы']].map(([id,label])=><button type="button" key={id} aria-pressed={fileKind===id} onClick={()=>setFileKind(id)} className={'px-3 py-1.5 rounded-full border border-line text-xs cursor-pointer '+(fileKind===id?'bg-accent-soft text-accent-ink':'text-muted')}>{label}</button>)}</div></div>}
           {tab === 'members' && isGroup ? (
             <ul className="py-1">
               {isAdmin && (
@@ -276,7 +284,8 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
                   </button>
                 </li>
               )}
-              {details.members.map((m) => {
+              {!members.length&&<li className="p-4 text-sm text-muted">Участники не найдены</li>}
+              {members.map((m) => {
                 const canManage = m.id !== user.id && m.chat_role !== 'owner' && (isOwner || (details.my_role === 'admin' && m.chat_role === 'member'))
                 return (
                   <li key={m.id} className="relative">
@@ -323,11 +332,11 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
                 )
               })}
             </ul>
-          ) : (details.files || []).length === 0 ? (
-            <p className="text-sm text-muted text-center py-8 px-6">Здесь появятся фото и документы из этого чата.</p>
+          ) : files.length === 0 ? (
+            <p className="text-sm text-muted text-center py-8 px-6">Нет подходящих файлов.</p>
           ) : (
             <ul className="py-1">
-              {(details.files || []).map((f) => (
+              {files.map((f) => (
                 <li key={f.id + f.message_id} className="flex items-center gap-3 px-4 py-2 hover:bg-hover">
                   {f.mime.startsWith('image/') ? (
                     <img src={absoluteUrl(f.url)} alt="" className="w-11 h-11 rounded-lg object-cover" loading="lazy" />

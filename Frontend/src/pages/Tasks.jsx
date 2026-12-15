@@ -151,7 +151,7 @@ const Tasks = () => {
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState('active')
   const [tasks, setTasks] = useState(null)
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState(()=>params.get('new')==='1')
 
   const load = useCallback(() => {
     return api
@@ -337,7 +337,7 @@ const Tasks = () => {
       {creating && (
         <TaskForm
           open
-          onClose={() => setCreating(false)}
+          onClose={() => {setCreating(false);if(params.has('new'))setParams(p=>{const next=new URLSearchParams(p);next.delete('new');return next},{replace:true})}}
           initial={project ? { project_chat_id: project, sourceLabel: `Задача проекта «${projectTitle || 'группа'}»` } : {}}
           onSaved={(t) => onChanged(t)}
         />

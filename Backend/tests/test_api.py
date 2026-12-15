@@ -119,6 +119,10 @@ def test_messages_flow_and_encryption():
 
     r = client.post(f"/api/messages/{msg['id']}/reactions", json={"emoji": "👍"}, headers=auth("bob")).json()
     assert r["reactions"][0]["count"] == 1
+    r = client.post(f"/api/messages/{msg['id']}/reactions", json={"emoji": "❤️"}, headers=auth("bob")).json()
+    assert [(x["emoji"], x["count"]) for x in r["reactions"]] == [("❤️", 1)]
+    r = client.post(f"/api/messages/{msg['id']}/reactions", json={"emoji": "❤️"}, headers=auth("bob")).json()
+    assert r["reactions"] == []
     assert client.patch(f"/api/messages/{msg['id']}", json={"text": "x"}, headers=auth("bob")).status_code == 403
     edited = client.patch(f"/api/messages/{msg['id']}", json={"text": "Отчёт v2"}, headers=auth("alice")).json()
     assert edited["edited_at"] and edited["text"] == "Отчёт v2"
