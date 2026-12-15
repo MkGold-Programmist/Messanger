@@ -159,7 +159,7 @@ export const navigateSmooth = (navigate, to) => {
 }
 
 // Раскрываем новую палитру из центра нажатой кнопки. Сеть не задерживает отрисовку.
-export function revealAppearance(button, update) {
+export function revealAppearance(button, update, effect = 'radial') {
   if (!document.startViewTransition || transitionRunning() || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     update()
     return
@@ -169,7 +169,7 @@ export function revealAppearance(button, update) {
   const y = rect.top + rect.height / 2
   const size = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y))
   const root = document.documentElement
-  root.dataset.reveal = ''
+  root.dataset.reveal = effect
   root.style.setProperty('--reveal-x', x + 'px')
   root.style.setProperty('--reveal-y', y + 'px')
   root.style.setProperty('--reveal-size', size + 'px')
@@ -177,5 +177,10 @@ export function revealAppearance(button, update) {
     delete root.dataset.reveal
     for (const prop of ['x', 'y', 'size']) root.style.removeProperty('--reveal-' + prop)
   }
-  document.startViewTransition(() => { update() }).finished.then(cleanup, cleanup)
+  try {
+    document.startViewTransition(() => { update() }).finished.then(cleanup, cleanup)
+  } catch {
+    cleanup()
+    update()
+  }
 }

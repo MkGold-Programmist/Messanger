@@ -533,23 +533,27 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
 
   const createPoll = async ({ question, options, multiple, anonymous }) => {
     try {
-      const saved = await api.post(`/api/chats/${chatId}/messages`, { text: question, poll: { options, multiple, anonymous } })
+      const saved = await api.post(`/api/chats/${chatId}/messages`, { text: question, topic_id: topicId > 0 ? topicId : undefined, poll: { options, multiple, anonymous } })
       stickRef.current = true
       setMessages((list) => mergeMessages(list, [saved]))
       setPollOpen(false)
+      return true
     } catch (e) {
       toast(e.message, 'error')
+      return false
     }
   }
 
   const createChecklist = async ({ title, items, others_mark, others_add }) => {
     try {
-      const saved = await api.post(`/api/chats/${chatId}/messages`, { text: title, checklist: { items, others_mark, others_add } })
+      const saved = await api.post(`/api/chats/${chatId}/messages`, { text: title, topic_id: topicId > 0 ? topicId : undefined, checklist: { items, others_mark, others_add } })
       stickRef.current = true
       setMessages((list) => mergeMessages(list, [saved]))
       setChecklistOpen(false)
+      return true
     } catch (e) {
       toast(e.message, 'error')
+      return false
     }
   }
 
@@ -617,8 +621,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       }
       return
     }
-    const tempId = `tmp-${Date.now()}`
     const clientId = newClientId()
+    const tempId = `tmp-${clientId}`
     const optimistic = {
       id: tempId,
       client_id: clientId,
@@ -695,7 +699,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
 
   // Стикер или GIF — отправляются сразу, без поля ввода.
   const sendQuick = async (payload, optimisticExtra) => {
-    const tempId = `tmp-${Date.now()}`
+    const clientId = newClientId()
+    const tempId = `tmp-${clientId}`
     const reply = replyTo
     setReplyTo(null)
     stickRef.current = true
@@ -703,6 +708,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       ...list,
       {
         id: tempId,
+        client_id: clientId,
+        topic_id: topicId > 0 ? topicId : null,
         chat_id: chatId,
         kind: 'text',
         pending: true,
@@ -716,7 +723,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       },
     ])
     try {
-      const saved = await api.post(`/api/chats/${chatId}/messages`, { ...payload, reply_to_id: reply?.id, quote: reply?._quote })
+      const saved = await api.post(`/api/chats/${chatId}/messages`, { ...payload, client_id: clientId, topic_id: topicId > 0 ? topicId : undefined, reply_to_id: reply?.id, quote: reply?._quote })
       if (slowMode) setSlowLocal(Date.now() + chat.slow_mode_seconds * 1000)
       setMessages((list) => mergeMessages(list.filter((m) => m.id !== tempId), [{ ...saved, _key: tempId }]))
       readRef.current = Math.max(readRef.current, saved.id)

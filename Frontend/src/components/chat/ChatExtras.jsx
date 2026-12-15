@@ -13,7 +13,8 @@ export const PollModal = ({ open, onClose, onCreate }) => {
   const [busy, setBusy] = useState(false)
 
   const filled = options.map((o) => o.trim()).filter(Boolean)
-  const valid = question.trim() && filled.length >= 2
+  const duplicate = new Set(filled.map(o=>o.toLocaleLowerCase('ru'))).size !== filled.length
+  const valid = question.trim() && filled.length >= 2 && !duplicate
 
   const setOption = (i, v) => {
     const next = options.map((o, j) => (j === i ? v : o))
@@ -25,7 +26,7 @@ export const PollModal = ({ open, onClose, onCreate }) => {
   const create = async () => {
     setBusy(true)
     try {
-      await onCreate({ question: question.trim(), options: filled, multiple, anonymous })
+      if (await onCreate({ question: question.trim(), options: filled, multiple, anonymous }) === false) return
       setQuestion('')
       setOptions(['', ''])
       setMultiple(false)
@@ -70,6 +71,8 @@ export const PollModal = ({ open, onClose, onCreate }) => {
             ))}
           </div>
           <p className="text-xs text-faint mt-1.5">До 10 вариантов.</p>
+          {duplicate && <p role="alert" className="text-xs text-danger mt-1">Варианты ответа должны отличаться.</p>}
+          <button type="button" disabled={options.length>=10 || options.some(o=>!o.trim())} onClick={()=>setOptions(v=>[...v,''])} className="mt-2 text-sm font-semibold text-accent-ink disabled:opacity-40">+ Добавить вариант</button>
         </div>
         <div className="divide-y divide-line border-y border-line">
           <label className="flex items-center gap-3 py-3 cursor-pointer">
@@ -122,7 +125,7 @@ export const ChecklistModal = ({ open, onClose, onCreate }) => {
   const create = async () => {
     setBusy(true)
     try {
-      await onCreate({ title: title.trim(), items: filled, others_mark: othersMark, others_add: othersAdd })
+      if (await onCreate({ title: title.trim(), items: filled, others_mark: othersMark, others_add: othersAdd }) === false) return
       setTitle('')
       setItems(['', ''])
       setOthersMark(true)

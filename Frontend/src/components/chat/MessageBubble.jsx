@@ -226,6 +226,7 @@ const isFreshMessage = (msg) => {
   if (seenMessages.has(key)) return false
   seenMessages.add(key)
   if (msg.client_id && msg.id != null) seenMessages.add(msg.id)
+  while (seenMessages.size > 4096) seenMessages.delete(seenMessages.values().next().value)
   const at = Date.parse(msg.created_at || '')
   return !!msg.pending || (Number.isFinite(at) && Date.now() - at < 6000)
 }
@@ -374,7 +375,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
               <Icon name="timer" className="w-3.5 h-3.5" /> ждёт сети
             </span>
           ) : (
-            <Icon name="timer" className="w-3.5 h-3.5" />
+            <span className="cw-delivery-status" data-state="sending" role="img" aria-label="Отправляется"><Icon name="timer" className="w-3.5 h-3.5" /></span>
           )
         ) : msg.failed ? (
           <button
@@ -386,7 +387,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
             <Icon name="refresh" className="w-3 h-3" /> Повторить
           </button>
         ) : (
-          <Icon name={readCount > 0 ? 'checks' : 'check'} className={`w-4 h-4 ${readCount > 0 ? 'text-bubble-out-fg' : ''}`} strokeWidth={2.2} />
+          <span className="cw-delivery-status" data-state={readCount > 0 ? 'read' : 'sent'} role="img" aria-label={readCount > 0 ? 'Прочитано' : 'Отправлено'}><Icon name={readCount > 0 ? 'checks' : 'check'} className={`w-4 h-4 ${readCount > 0 ? 'text-bubble-out-fg' : ''}`} strokeWidth={2.2} /></span>
         )
       )}
     </span>
