@@ -8,6 +8,7 @@ import Icon from '../ui/Icon'
 export const PollModal = ({ open, onClose, onCreate }) => {
   const [question, setQuestion] = useState('')
   const [closesAt, setClosesAt] = useState('')
+  const [deadlineError, setDeadlineError] = useState('')
   const [options, setOptions] = useState(['', ''])
   const [multiple, setMultiple] = useState(false)
   const [anonymous, setAnonymous] = useState(false)
@@ -15,7 +16,7 @@ export const PollModal = ({ open, onClose, onCreate }) => {
 
   const filled = options.map((o) => o.trim()).filter(Boolean)
   const duplicate = new Set(filled.map(o=>o.toLocaleLowerCase('ru'))).size !== filled.length
-  const valid = question.trim() && filled.length >= 2 && !duplicate && (!closesAt || new Date(closesAt).getTime()>Date.now())
+  const valid = question.trim() && filled.length >= 2 && !duplicate
 
   const setOption = (i, v) => {
     const next = options.map((o, j) => (j === i ? v : o))
@@ -25,6 +26,12 @@ export const PollModal = ({ open, onClose, onCreate }) => {
   }
 
   const create = async () => {
+    if (!valid || busy) return
+    if (closesAt && !(Date.parse(closesAt) > Date.now())) {
+      setDeadlineError('Выберите срок в будущем.')
+      return
+    }
+    setDeadlineError('')
     setBusy(true)
     try {
       if (await onCreate({ question: question.trim(), options: filled, multiple, anonymous, closes_at: closesAt ? new Date(closesAt).toISOString() : null }) === false) return
@@ -77,7 +84,8 @@ export const PollModal = ({ open, onClose, onCreate }) => {
           {duplicate && <p role="alert" className="text-xs text-danger mt-1">Варианты ответа должны отличаться.</p>}
           <button type="button" disabled={options.length>=10 || options.some(o=>!o.trim())} onClick={()=>setOptions(v=>[...v,''])} className="mt-2 text-sm font-semibold text-accent-ink disabled:opacity-40">+ Добавить вариант</button>
         </div>
-        <Field label="Завершить автоматически (необязательно)"><input type="datetime-local" className={inputClass} value={closesAt} onChange={e=>setClosesAt(e.target.value)}/></Field>
+        <Field label="Завершить автоматически (необязательно)"><input type="datetime-local" className={inputClass} value={closesAt} onChange={e=>{setClosesAt(e.target.value);setDeadlineError('')}}/></Field>
+        {deadlineError && <p role="alert" className="text-xs text-danger">{deadlineError}</p>}
         <div className="divide-y divide-line border-y border-line">
           <label className="flex items-center gap-3 py-3 cursor-pointer">
             <span className="flex-1">
