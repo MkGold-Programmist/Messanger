@@ -1047,6 +1047,13 @@ def test_stickers_gifs_quick_replies():
     gid = STATE["menu_group"]
     st = _send("bob", gid, sticker="bastion/thumbs").json()
     assert st["kind"] == "sticker" and st["sticker"] == "bastion/thumbs"
+    cw_ref = "bastion/cw-work-done"
+    new_sticker = _send("bob", gid, sticker=cw_ref)
+    assert new_sticker.status_code in (200, 201)
+    assert new_sticker.json()["sticker"] == cw_ref
+    assert client.post("/api/stickers/favorites", json={"ref": cw_ref}, headers=auth("bob")).json()["favorite"] is True
+    assert cw_ref in client.get("/api/stickers", headers=auth("bob")).json()["favorites"]
+    assert client.post("/api/stickers/favorites", json={"ref": cw_ref}, headers=auth("bob")).json()["favorite"] is False
     assert _send("bob", gid, sticker="../evil").status_code == 422
     # Корпоративный набор: создаёт админ
     png = b"\x89PNG\r\n\x1a\n" + b"0" * 100
