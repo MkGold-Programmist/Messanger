@@ -147,8 +147,8 @@ export const RoleTag = ({ role }) => {
   return null
 }
 
-// Знак CompWork: щит (защита) с облачком сообщения внутри.
-const MARK_PATH = 'M12 2.3 19.8 5.2V11c0 4.7-3.2 8.6-7.8 10.5C7.4 19.6 4.2 15.7 4.2 11V5.2Z M9.6 7.4H14.4A2 2 0 0 1 16.4 9.4V11.6A2 2 0 0 1 14.4 13.6H11.4L8.9 15.6V13.45A2 2 0 0 1 7.6 11.6V9.4A2 2 0 0 1 9.6 7.4Z M9.1 10.5a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0Z M11.2 10.5a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0Z M13.3 10.5a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0Z'
+// Две встречные реплики образуют единый знак CompWork.
+const MARK_PATH = 'M11.5 3H8L3 8V14L8 19V15H11.5V11.5H9L6.5 9 9 6.5H11.5Z M12.5 21H16L21 16V10L16 5V9H12.5V12.5H15L17.5 15 15 17.5H12.5Z'
 
 // tone: 'brand' — красная плитка; 'inverted' — белая; 'rail' — по теме навигации (белая на красном, красная на чёрном).
 export const Logo = ({ size = 40, inverted = false, tone, className = '' }) => (
@@ -156,7 +156,7 @@ export const Logo = ({ size = 40, inverted = false, tone, className = '' }) => (
     className={`grid place-items-center shrink-0 ${tone === 'rail' ? 'bg-rail-logo-bg text-rail-logo-fg' : inverted ? 'bg-white text-accent-ink' : 'bg-accent text-white'} ${className}`}
     style={{ width: size, height: size, borderRadius: size * 0.3 }}
   >
-    <svg viewBox="0 0 24 24" width={size * 0.62} height={size * 0.62} aria-hidden="true">
+    <svg viewBox="0 0 24 24" width={size * 0.78} height={size * 0.78} aria-hidden="true">
       <path d={MARK_PATH} fill="currentColor" fillRule="evenodd" />
     </svg>
   </span>

@@ -1,5 +1,5 @@
 /* CompWork service worker: push-уведомления и быстрый повторный запуск. */
-const CACHE = 'bastion-shell-v2'
+const CACHE = 'compwork-shell-v3'
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/icons/icon-192.png', '/icons/badge-72.png'])).catch(() => {}))
