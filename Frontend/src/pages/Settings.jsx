@@ -1,4 +1,5 @@
 import { revealAppearance } from '../lib/nav'
+import DesignPicker from '../components/ui/DesignPicker'
 import TabArt from '../components/ui/TabArt'
 import { useRef, useState } from 'react'
 import { api } from '../lib/api'
@@ -216,6 +217,7 @@ const Settings = () => {
               </button>
             ))}
           </div>
+          <DesignPicker user={user} save={save} />
           <p className="text-sm font-semibold mb-1">Цвет мессенджера</p>
           <p className="text-[13px] text-muted mb-2.5">
             Кнопки, свои сообщения, меню и фон. В светлой теме — цвет с белым, в тёмной — с чёрным. Видите только вы.

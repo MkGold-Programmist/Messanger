@@ -71,7 +71,7 @@ self.addEventListener('push', (event) => {
         body: data.body || '',
         tag: data.tag || undefined,
         renotify: Boolean(data.tag),
-        icon: '/icons/icon-192.png',
+        icon: data.avatar?.startsWith('/api/media/u/') ? data.avatar : '/icons/icon-192.png',
         badge: '/icons/badge-72.png',
         data: { url: data.url || '/', reply: data.reply || null },
         vibrate: [80, 40, 80],

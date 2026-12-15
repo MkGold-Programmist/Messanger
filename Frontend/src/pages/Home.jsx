@@ -47,8 +47,8 @@ const Home = () => {
           </Suspense>
         ) : (
           <div className="welcome flex-1 min-w-0 relative isolate grid place-items-center p-5 overflow-y-auto">
-            {user.wallpaper === 'custom' && user.wallpaper_image
-              ? <ChatBackdrop wallpaper="custom" image={user.wallpaper_image} className="-z-10" />
+            {user.wallpaper !== 'silk'
+              ? <ChatBackdrop wallpaper={user.wallpaper} image={user.wallpaper_image} className="-z-10" />
               : <Silk />}
             <div className="relative text-center max-w-[460px]">
               <ConversationArt className="w-[218px] max-w-full max-h-[26vh] mx-auto" />

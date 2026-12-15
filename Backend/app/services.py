@@ -142,7 +142,7 @@ def me_user(user: User) -> dict:
     data.update(
         email=user.email,
         theme=user.theme,
-        accent=user.accent,
+        accent=user.accent, design=user.design, message_font=user.message_font, message_size=user.message_size,
         wallpaper=user.wallpaper,
         totp_enabled=bool(user.totp_enabled),
         work_enabled=bool(user.work_enabled),
@@ -767,6 +767,8 @@ def summarize_chats(
                 "text": preview_text(last),
                 "kind": last.kind,
                 "sender_id": last.sender_id,
+                "sender_avatar": user_avatar(last.sender),
+                "sender_username": last.sender.username if last.sender else None,
                 "sender_name": last.sender.display_name if last.sender else None,
                 "created_at": iso(last.created_at),
                 "is_read": bool(others_read) and max(others_read) >= last.id,

@@ -20,7 +20,7 @@ const RETRY_MS = 3000
   входящие визы и изменения открытого чата. Раньше это были три разных опроса.
 */
 export const ChatsProvider = ({ children }) => {
-  const { user, refreshMe } = useApp()
+  const { user, workspace, refreshMe } = useApp()
   const navigate = useNavigate()
   const [chats, setChats] = useState([])
   const [loading, setLoading] = useState(true)
@@ -62,7 +62,7 @@ export const ChatsProvider = ({ children }) => {
       // Вкладка в фоне: если подписка на push есть — уведомление придёт с сервера.
       if (pushActive.current || !('Notification' in window) || Notification.permission !== 'granted') return
       const reg = await registerServiceWorker()
-      reg?.showNotification(title, { body, tag: chatId, renotify: true, icon: '/icons/icon-192.png', badge: '/icons/badge-72.png', data: { url: `/c/${chatId}` } })
+      reg?.showNotification(title, { body, tag: chatId, renotify: true, icon: absoluteUrl(avatar) || '/icons/icon-192.png', badge: '/icons/badge-72.png', data: { url: `/c/${chatId}` } })
     },
     [showBanner],
   )
@@ -73,14 +73,16 @@ export const ChatsProvider = ({ children }) => {
       for (const chat of list) {
         const last = chat.last_message
         if (!firstLoad.current && last && last.id !== prev.get(chat.id) && last.sender_id && last.sender_id !== user?.id && last.kind !== 'system') {
-          const body = (chat.type !== 'direct' && last.sender_name ? `${last.sender_name.split(' ')[0]}: ` : '') + (last.text || '').replace(/\*\*|~~|```|`/g, '')
-          announce({ messageId: last.id, chatId: chat.id, title: chat.title, body, avatar: chat.avatar, avatarId: chat.peer?.id || chat.id, muted: chat.is_muted })
+          const author = [last.sender_name, last.sender_username && '@' + last.sender_username].filter(Boolean).join(' · ')
+          const direct = ['direct', 'secret'].includes(chat.type)
+          const body = (!direct && author ? `${author}: ` : '') + (last.text || '').replace(/\*\*|~~|```|`/g, '')
+          announce({ messageId: last.id, chatId: chat.id, title: direct && author ? author : chat.title, body: workspace?.push_previews === false ? "Новое сообщение" : body, avatar: last.sender_avatar, avatarId: last.sender_id, muted: chat.is_muted })
         }
         if (last) prev.set(chat.id, last.id)
       }
       firstLoad.current = false
     },
-    [user?.id, announce],
+    [user?.id, workspace?.push_previews, announce],
   )
 
   // Long-poll: сервер отвечает, как только что-то изменилось (или через 20 с).
@@ -164,7 +166,7 @@ export const ChatsProvider = ({ children }) => {
       const { type, data, url } = e.data || {}
       if (type === 'bastion:navigate' && url) navigate(url)
       if (type === 'bastion:push' && data?.chat_id) {
-        announce({ messageId: data.message_id, chatId: data.chat_id, title: data.title, body: data.body })
+        announce({ messageId: data.message_id, chatId: data.chat_id, title: data.title, body: data.body, avatar: data.avatar })
         tick()
       }
     }

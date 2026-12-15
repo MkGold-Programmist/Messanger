@@ -709,11 +709,11 @@ const Composer = ({
     })
   }
 
-  const insertFormat = (wrap) => {
+  const insertFormat = (wrap, close = wrap) => {
     const el = areaRef.current
     if (!el) return
     const { selectionStart: a, selectionEnd: b } = el
-    const next = text.slice(0, a) + wrap + text.slice(a, b) + wrap + text.slice(b)
+    const next = text.slice(0, a) + wrap + text.slice(a, b) + close + text.slice(b)
     setText(next)
     saveDraft(next)
     requestAnimationFrame(() => {
@@ -945,12 +945,16 @@ const Composer = ({
               <Suspense fallback={<div className="h-72 grid place-items-center"><span className="w-6 h-6 rounded-full border-2 border-line border-t-accent animate-spin" /></div>}>
                 <EmojiPanel onPick={insertEmoji} />
               </Suspense>
-              <div className="flex gap-1 px-2 py-1.5 border-t border-line mt-1">
-                {[['**', 'Ж', 'font-bold'], ['_', 'К', 'italic'], ['~~', 'З', 'line-through'], ['`', '</>', 'font-mono text-[12px]']].map(([w, l, cls]) => (
+              <div className="flex flex-wrap items-center gap-1 px-2 py-1.5 border-t border-line mt-1">
+                {[['**', 'Ж', 'font-bold'], ['_', 'К', 'italic'], ['~~', 'З', 'line-through'], ['||','Спойлер','text-xs'], ['`', '</>', 'font-mono text-[12px]']].map(([w, l, cls]) => (
                   <button key={w} type="button" onClick={() => insertFormat(w)} className={`h-8 min-w-9 px-2 rounded-lg hover:bg-hover cursor-pointer ${cls}`} title="Форматирование выделенного текста">
                     {l}
                   </button>
                 ))}
+                <select aria-label="Вставить блок кода" className="bg-raised rounded-lg p-1 text-xs" value="" onChange={e=>insertFormat('```' + e.target.value + '\n', '```')}>
+                  <option value="" disabled>Блок кода…</option>
+                  {['javascript','typescript','python','sql','json','html','css','bash','go','rust','java','cpp','text'].map(lang=><option key={lang}>{lang}</option>)}
+                </select>
                 <span className="ml-auto self-center text-[11px] text-faint pr-1">выделите текст и нажмите</span>
               </div>
             </div>
