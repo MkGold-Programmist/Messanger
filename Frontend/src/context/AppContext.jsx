@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { clearOutbox } from '../lib/outbox'
+import { clearOutbox, setOutboxOwner } from '../lib/outbox'
 import { api, refreshSession, tokenStore } from '../lib/api'
 import { disablePush } from '../lib/push'
 import { wipeDeviceKey } from '../lib/e2e'
@@ -34,6 +34,7 @@ export const AppProvider = ({ children }) => {
 
   const acceptAuth = useCallback((data) => {
     tokenStore.set(data.access_token)
+    setOutboxOwner(data.user?.id)
     setUser(data.user)
     setWorkspace(data.workspace)
   }, [])
@@ -41,6 +42,7 @@ export const AppProvider = ({ children }) => {
   // Сеанс истёк или завершён с другого устройства — просто показываем вход.
   const dropSession = useCallback(() => {
     tokenStore.set(null)
+    setOutboxOwner(null)
     setUser(null)
     setWorkspace(null)
   }, [])
@@ -51,6 +53,7 @@ export const AppProvider = ({ children }) => {
     await disablePush().catch(() => {})
     await wipeDeviceKey() // ключи секретных чатов этого устройства уничтожаются
     clearOutbox()
+    setOutboxOwner(null)
     await api.post('/api/auth/logout').catch(() => {})
     tokenStore.set(null)
     window.location.replace('/login')

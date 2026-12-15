@@ -531,9 +531,9 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     refreshScheduled()
   }, [refreshScheduled])
 
-  const createPoll = async ({ question, options, multiple, anonymous }) => {
+  const createPoll = async ({ question, options, multiple, anonymous, closes_at }) => {
     try {
-      const saved = await api.post(`/api/chats/${chatId}/messages`, { text: question, topic_id: topicId > 0 ? topicId : undefined, poll: { options, multiple, anonymous } })
+      const saved = await api.post(`/api/chats/${chatId}/messages`, { text: question, topic_id: topicId > 0 ? topicId : undefined, poll: { options, multiple, anonymous, closes_at } })
       stickRef.current = true
       setMessages((list) => mergeMessages(list, [saved]))
       setPollOpen(false)
@@ -585,14 +585,18 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     }
   }, [toast])
 
-  const send = async ({ text, file, confidential, visa, scheduledAt, urgent, silent, dlpAck, media }) => {
+  const send = async ({ text, file, confidential, visa, scheduledAt, urgent, silent, dlpAck, media, retryContext }) => {
     if (file && file.size > MAX_UPLOAD_MB * 1024 * 1024) {
       toast(`Файл больше ${MAX_UPLOAD_MB} МБ`, 'error')
       return
     }
     const plainText = text
+    const clientId = retryContext?.clientId || newClientId()
+    const reply = retryContext ? retryContext.reply : replyTo
+    const sendTopic = retryContext ? retryContext.topic : (topicId > 0 ? topicId : undefined)
+    const context = { clientId, reply, topic: sendTopic }
     if (isSecret) {
-      if (secret.state !== 'ready' || file) return
+      if (secret.state !== 'ready' || file) return false
       text = await encryptFor(chatId, secret.peerKey, text)
     }
     if (scheduledAt) {
@@ -602,8 +606,10 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         await api.post(`/api/chats/${chatId}/messages`, {
           text,
           file_id: fileId,
-          reply_to_id: replyTo?.id,
-          quote: replyTo?._quote,
+          reply_to_id: reply?.id,
+          quote: reply?._quote,
+          topic_id: sendTopic,
+          client_id: clientId,
           is_confidential: confidential,
           request_kind: visa?.kind,
           request_deadline: visa?.deadline ? visa.deadline.toISOString() : undefined,
@@ -616,12 +622,12 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         setReplyTo(null)
         toast(`Сообщение будет отправлено ${scheduleLabel(scheduledAt.toISOString())}`)
         refreshScheduled()
+        return true
       } catch (e) {
         toast(e.message, 'error')
+        return false
       }
-      return
     }
-    const clientId = newClientId()
     const tempId = `tmp-${clientId}`
     const optimistic = {
       id: tempId,
@@ -632,7 +638,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       sender: { id: user.id, display_name: user.display_name, avatar: user.avatar },
       text: plainText || null,
       file: file ? { name: file.name, size: file.size, mime: 'application/x-uploading', url: '' } : null,
-      reply_to: replyTo ? replyPreview(replyTo) : null,
+      reply_to: reply ? replyPreview(reply) : null,
       is_confidential: confidential,
       urgent,
       silent,
@@ -640,8 +646,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       reactions: [],
     }
     stickRef.current = true
-    const reply = replyTo
-    setReplyTo(null)
+    if (!retryContext) setReplyTo(null)
     const body = {
       text,
       reply_to_id: reply?.id,
@@ -655,12 +660,12 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       dlp_ack: dlpAck,
       media,
       client_id: clientId,
-      topic_id: topicId > 0 ? topicId : undefined,
+      topic_id: sendTopic,
     }
     // Без сети (или пока впереди есть неотправленные) текст встаёт в очередь и уйдёт сам.
     const queueable = !file && !isSecret && !confidential
     const toQueue = () =>
-      enqueue({ key: clientId, chatId, tempId, body, message: { ...optimistic, topic_id: body.topic_id ?? null, pending: true, queued: true }, retry: { text: plainText, confidential, visa, urgent, silent, dlpAck } })
+      enqueue({ key: clientId, chatId, tempId, body, message: { ...optimistic, topic_id: body.topic_id ?? null, pending: true, queued: true }, retry: { text: plainText, confidential, visa, urgent, silent, dlpAck, retryContext: context } })
     if (queueable && hasQueued(chatId)) {
       toQueue()
       flushOutbox()
@@ -691,25 +696,26 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         return
       }
       // Сообщение остаётся в ленте с кнопкой «Повторить» — текст не теряется.
-      setMessages((list) => list.map((m) => (m.id === tempId ? { ...m, pending: false, failed: true, uploadProgress: undefined, retryPayload: { text: plainText, file, confidential, visa, urgent, silent, dlpAck, media } } : m)))
+      setMessages((list) => list.map((m) => (m.id === tempId ? { ...m, pending: false, failed: true, uploadProgress: undefined, retryPayload: { text: plainText, file, confidential, visa, urgent, silent, dlpAck, media, retryContext: context } } : m)))
       if (e.status === 429 && slowMode) loadDetails() // сервер скажет точное время следующего сообщения
       toast(e.message, 'error')
     }
   }
 
   // Стикер или GIF — отправляются сразу, без поля ввода.
-  const sendQuick = async (payload, optimisticExtra) => {
-    const clientId = newClientId()
+  const sendQuick = async (payload, optimisticExtra, retryContext) => {
+    const clientId = retryContext?.clientId || newClientId()
     const tempId = `tmp-${clientId}`
-    const reply = replyTo
-    setReplyTo(null)
+    const reply = retryContext ? retryContext.reply : replyTo
+    const sendTopic = retryContext ? retryContext.topic : (topicId > 0 ? topicId : undefined)
+    if (!retryContext) setReplyTo(null)
     stickRef.current = true
     setMessages((list) => [
       ...list,
       {
         id: tempId,
         client_id: clientId,
-        topic_id: topicId > 0 ? topicId : null,
+        topic_id: sendTopic ?? null,
         chat_id: chatId,
         kind: 'text',
         pending: true,
@@ -723,7 +729,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       },
     ])
     try {
-      const saved = await api.post(`/api/chats/${chatId}/messages`, { ...payload, client_id: clientId, topic_id: topicId > 0 ? topicId : undefined, reply_to_id: reply?.id, quote: reply?._quote })
+      const saved = await api.post(`/api/chats/${chatId}/messages`, { ...payload, client_id: clientId, topic_id: sendTopic, reply_to_id: reply?.id, quote: reply?._quote })
       if (slowMode) setSlowLocal(Date.now() + chat.slow_mode_seconds * 1000)
       setMessages((list) => mergeMessages(list.filter((m) => m.id !== tempId), [{ ...saved, _key: tempId }]))
       readRef.current = Math.max(readRef.current, saved.id)
@@ -732,7 +738,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         last_activity_at: saved.created_at,
       })
     } catch (e) {
-      setMessages((list) => list.filter((m) => m.id !== tempId))
+      setMessages(list=>list.map(m=>m.id===tempId?{...m,pending:false,failed:true,retryPayload:{quick:true,payload,optimisticExtra,retryContext:{clientId,reply,topic:sendTopic}}}:m))
       toast(e.message, 'error')
     }
   }
@@ -782,7 +788,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const retry = useStable((msg) => {
     if (!msg.retryPayload) return
     setMessages((list) => list.filter((m) => m.id !== msg.id))
-    send(msg.retryPayload)
+    if (msg.retryPayload.quick) sendQuick(msg.retryPayload.payload,msg.retryPayload.optimisticExtra,msg.retryPayload.retryContext)
+    else send(msg.retryPayload)
   })
 
   // ↑ в пустом поле — редактировать своё последнее сообщение (как в Telegram).

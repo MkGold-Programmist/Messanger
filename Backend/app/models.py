@@ -370,6 +370,7 @@ class Poll(Base):
     multiple: Mapped[bool] = mapped_column(Boolean, default=False)
     anonymous: Mapped[bool] = mapped_column(Boolean, default=False)
     closed: Mapped[bool] = mapped_column(Boolean, default=False)
+    closes_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
 
 
 class Checklist(Base):

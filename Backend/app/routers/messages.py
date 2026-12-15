@@ -388,7 +388,12 @@ def send_message(
         member.draft_at = None
     db.flush()
     if data.poll:
-        db.add(Poll(message_id=msg.id, options_enc=encrypt_text(json.dumps(data.poll.options, ensure_ascii=False)), multiple=data.poll.multiple, anonymous=data.poll.anonymous))
+        closes_at = data.poll.closes_at
+        if closes_at is not None:
+            closes_at = closes_at if closes_at.tzinfo else closes_at.replace(tzinfo=timezone.utc)
+            if closes_at <= (scheduled_at or now) or closes_at > now + timedelta(days=365):
+                raise HTTPException(422, "Некорректный срок завершения опроса")
+        db.add(Poll(closes_at=closes_at, message_id=msg.id, options_enc=encrypt_text(json.dumps(data.poll.options, ensure_ascii=False)), multiple=data.poll.multiple, anonymous=data.poll.anonymous))
     if data.checklist:
         seen: set[str] = set()
         items = []
@@ -857,7 +862,7 @@ def vote(message_id: int, data: VoteIn, user: User = Depends(get_current_user), 
     poll = db.execute(select(Poll).where(Poll.message_id == msg.id)).scalar_one_or_none()
     if poll is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Это не опрос")
-    if poll.closed:
+    if poll.closed or (poll.closes_at is not None and poll.closes_at <= utcnow()):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Опрос завершён")
     count = len(json.loads(decrypt_text(poll.options_enc) or "[]"))
     chosen = sorted(set(data.options))
