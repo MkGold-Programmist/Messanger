@@ -119,6 +119,10 @@ def test_messages_flow_and_encryption():
 
     r = client.post(f"/api/messages/{msg['id']}/reactions", json={"emoji": "👍"}, headers=auth("bob")).json()
     assert r["reactions"][0]["count"] == 1
+    r = client.post(f"/api/messages/{msg['id']}/reactions", json={"emoji": "❤️"}, headers=auth("bob")).json()
+    assert [(x["emoji"], x["count"]) for x in r["reactions"]] == [("❤️", 1)]
+    r = client.post(f"/api/messages/{msg['id']}/reactions", json={"emoji": "❤️"}, headers=auth("bob")).json()
+    assert r["reactions"] == []
     assert client.patch(f"/api/messages/{msg['id']}", json={"text": "x"}, headers=auth("bob")).status_code == 403
     edited = client.patch(f"/api/messages/{msg['id']}", json={"text": "Отчёт v2"}, headers=auth("alice")).json()
     assert edited["edited_at"] and edited["text"] == "Отчёт v2"
@@ -1829,7 +1833,7 @@ def test_filtered_chat_search():
         for field in ({"is_confidential": True}, {"scheduled_at": now}, {"deleted_at": now},
                       {"expires_at": now}, {"kind": "system"}):
             add("Невидимое", **field)
-        for mid, uid, emoji in ((old, alice, "👍"), (poll, bob, "👍"), (poll, bob, "❤️"),
+        for mid, uid, emoji in ((old, alice, "👍"), (poll, bob, "❤️"),
                                 (answer, bob, "👍"), (answer, alice, "❤️"), (post, alice, "👍")):
             db.add(Reaction(message_id=mid, user_id=uid, emoji=emoji))
         files = []
@@ -1875,3 +1879,15 @@ def test_filtered_chat_search():
     assert history["has_newer"] and pages[3] in [m["id"] for m in history["messages"]]
     latest = client.get(f"/api/chats/{direct}/messages", headers=auth("alice"), params={"limit": 10}).json()
     assert not latest["has_newer"] and latest["messages"][-1]["id"] == pages[-1]
+
+
+def test_personal_work_routines():
+    rule = client.post("/api/work/routines", headers=auth("bob"), json={"title": "Еженедельная проверка", "interval_days": 7})
+    assert rule.status_code == 201
+    rid = rule.json()["id"]
+    assert client.delete(f"/api/work/routines/{rid}", headers=auth("alice")).status_code == 404
+    assert all(r["id"] != rid for r in client.get("/api/work/routines", headers=auth("alice")).json())
+    assert client.post("/api/work/routines/sync", headers=auth("bob")).json()["created"] == 1
+    assert client.post("/api/work/routines/sync", headers=auth("bob")).json()["created"] == 0
+    assert any(t["title"] == "Еженедельная проверка" for t in client.get("/api/tasks", headers=auth("bob")).json())
+    assert client.delete(f"/api/work/routines/{rid}", headers=auth("bob")).status_code == 204

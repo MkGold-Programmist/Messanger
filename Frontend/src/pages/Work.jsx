@@ -9,6 +9,8 @@ import { Avatar, Spinner } from '../components/ui/kit'
 import Icon from '../components/ui/Icon'
 import { PageHeader } from '../components/work/ui'
 import WorkTabs from '../components/work/WorkTabs'
+import WorkDesk from '../components/work/WorkDesk'
+import './workDesk.css'
 
 // «Работа → Сегодня»: обещания, ожидания, горящие задачи, встречи и застрявшие сделки — на одном экране.
 
@@ -113,7 +115,7 @@ const Work = () => {
 
   const load = useCallback(() => api.get('/api/work/today').then(setData).catch((e) => toast(e.message, 'error')), [toast])
   useEffect(() => {
-    load()
+    api.post('/api/work/routines/sync').catch(e=>toast(e.message,'error')).finally(load)
     const again = () => document.visibilityState === 'visible' && load()
     window.addEventListener('bastion:work', load)
     document.addEventListener('visibilitychange', again)
@@ -121,7 +123,7 @@ const Work = () => {
       window.removeEventListener('bastion:work', load)
       document.removeEventListener('visibilitychange', again)
     }
-  }, [load])
+  }, [load, toast])
 
   const act = async (c, action, body) => {
     try {
@@ -144,7 +146,7 @@ const Work = () => {
   const openTask = (id) => navigate(`/tasks/${id}`)
 
   const s = data?.summary
-  const tasks = data ? [...data.tasks.hot, ...data.tasks.new] : []
+  const tasks = data ? [...new Map([...data.tasks.hot, ...data.tasks.new].map(t=>[t.id,t])).values()] : []
   const subtitle = !s
     ? 'Собираю дела на сегодня…'
     : s.overdue
@@ -161,6 +163,7 @@ const Work = () => {
           <div className="grid place-items-center py-20"><Spinner /></div>
         ) : (
           <div className="max-w-[1180px] mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-4">
+            <WorkDesk key={user.id} data={data} userId={user.id}/>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 [&>*]:min-w-0">
               <Stat n={s.overdue} label="просрочено" tone={s.overdue ? 'today-stat-late' : ''} />
               <Stat n={s.promised} label={plural(s.promised, 'моё обещание', 'моих обещания', 'моих обещаний')} />
@@ -185,7 +188,7 @@ const Work = () => {
                 <Section icon="calendar" title="Встречи" count={data.events.length} empty="Сегодня без встреч — время для фокуса.">
                   {data.events.map((e) => (
                     <li key={e.id}>
-                      <button type="button" onClick={() => navigate(`/calendar?event=${e.id}`)} className="today-row w-full text-left cursor-pointer">
+                      <button type="button" onClick={() => navigate('/calendar', { state: { openEvent: e.id } })} className="today-row w-full text-left cursor-pointer">
                         <span className="w-[52px] shrink-0 text-[13px] font-bold tabular-nums">{e.all_day ? 'весь день' : hm(e.starts_at)}</span>
                         <span className="flex-1 min-w-0">
                           <span className="block font-semibold text-[14px] truncate">{e.title}</span>

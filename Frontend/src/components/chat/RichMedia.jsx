@@ -99,10 +99,10 @@ export const RoundRecorder = ({ open, onClose, onSend, onError }) => {
         }
         if (rt.current) rt.current.raf = requestAnimationFrame(draw)
       }
-      const stream = canvas.captureStream(30)
+      const stream = canvas.captureStream(24)
       audio.getAudioTracks().forEach((t) => stream.addTrack(t))
       const mime = pickVideoMime()
-      const recorder = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 450000, audioBitsPerSecond: 48000 })
+      const recorder = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 340000, audioBitsPerSecond: 40000 })
       const chunks = []
       recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data)
       recorder.onstop = () => {
@@ -193,7 +193,7 @@ export const RoundRecorder = ({ open, onClose, onSend, onError }) => {
         <span className="absolute inset-0 text-white/15"><Ring value={1} size={size} /></span>
         <span className="absolute inset-0 text-accent"><Ring value={phase === 'preview' ? 1 : seconds / ROUND_MAX_SECONDS} size={size} /></span>
       </div>
-      <canvas ref={canvasRef} width={384} height={384} className="hidden" />
+      <canvas ref={canvasRef} width={360} height={360} className="hidden" />
       <div className="flex items-center gap-3">
         <button type="button" onClick={cancel} className="h-12 px-5 rounded-full bg-white/12 text-white font-semibold hover:bg-white/20 cursor-pointer">Отмена</button>
         {phase === 'recording' && canFlip && (

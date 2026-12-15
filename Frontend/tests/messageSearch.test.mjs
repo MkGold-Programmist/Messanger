@@ -26,3 +26,5 @@ test('Счётчик и список участников реакции обн�
   assert.deepEqual(toggleReaction(first, '👍', 'ann'), [])
   assert.deepEqual(other[0].user_ids, ['ann'])
 })
+
+test('A new reaction replaces the previous one without removing other users',()=>{const rows=[{emoji:'👍',count:2,mine:true,user_ids:['ann','bob']},{emoji:'❤️',count:1,mine:false,user_ids:['ann']}];const next=toggleReaction(rows,'❤️','bob');assert.deepEqual(next.map(r=>[r.emoji,r.count,r.mine]),[['👍',1,false],['❤️',2,true]]);assert.equal(toggleReaction(next,'❤️','bob').filter(r=>r.mine).length,0)})

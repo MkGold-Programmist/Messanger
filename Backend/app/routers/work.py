@@ -8,18 +8,20 @@ from __future__ import annotations
 
 from datetime import datetime, time, timedelta, timezone
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import and_, or_, select
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..deps import get_current_user
 from ..models import User, utcnow
-from ..models_work import Deal, Event, EventAttendee, Task, TaskMember
+from ..models_work import Deal, Event, EventAttendee, Task, TaskMember, WorkRoutine
 from .calendar import serialize_events
 from .commitments import list_commitments, tz_of
 from .crm import OPEN_STAGES, serialize_deals
 from .tasks import serialize_tasks
+from ..security import encrypt_text, decrypt_text
 
 router = APIRouter(prefix="/api", tags=["work"])
 
@@ -101,3 +103,66 @@ def today(user: User = Depends(get_current_user), db: Session = Depends(get_db))
             "deals": len(deals),
         },
     }
+
+
+class RoutineIn(BaseModel):
+    title: str = Field(min_length=1, max_length=250)
+    interval_days: int = Field(ge=1, le=90)
+
+
+def routine_dict(rule: WorkRoutine):
+    return {"id": rule.id, "title": decrypt_text(rule.title_enc), "interval_days": rule.interval_days,
+            "next_at": rule.next_at.isoformat(), "active": rule.active}
+
+
+@router.get("/work/routines")
+def routines(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return [routine_dict(r) for r in db.scalars(select(WorkRoutine).where(WorkRoutine.owner_id == user.id).order_by(WorkRoutine.id))]
+
+
+@router.post("/work/routines", status_code=201)
+def add_routine(data: RoutineIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    title = data.title.strip()
+    if not title:
+        raise HTTPException(422, "Введите название")
+    if len(list(db.scalars(select(WorkRoutine.id).where(WorkRoutine.owner_id == user.id).limit(30)))) >= 30:
+        raise HTTPException(409, "Не более 30 правил")
+    rule = WorkRoutine(owner_id=user.id, title_enc=encrypt_text(title), interval_days=data.interval_days,
+                       next_at=utcnow(), active=True)
+    db.add(rule)
+    db.commit()
+    return routine_dict(rule)
+
+
+@router.delete("/work/routines/{rule_id}", status_code=204)
+def delete_routine(rule_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rule = db.get(WorkRoutine, rule_id)
+    if not rule or rule.owner_id != user.id:
+        raise HTTPException(404, "Правило не найдено")
+    db.delete(rule)
+    db.commit()
+
+
+@router.post("/work/routines/sync")
+def sync_routines(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    now = utcnow()
+    rules = list(db.scalars(select(WorkRoutine).where(WorkRoutine.owner_id == user.id,
+                         WorkRoutine.active.is_(True), WorkRoutine.next_at <= now).limit(30)))
+    count = 0
+    for r in rules:
+        # One occurrence per rule per interval, no catch-up flood after long absences.
+        due = r.next_at
+        if due.tzinfo is None:
+            due = due.replace(tzinfo=timezone.utc)
+        interval = timedelta(days=r.interval_days)
+        upcoming = due + interval * ((now - due) // interval + 1)
+        claimed = db.execute(update(WorkRoutine).where(WorkRoutine.id == r.id, WorkRoutine.owner_id == user.id,
+                             WorkRoutine.next_at == r.next_at, WorkRoutine.active.is_(True))
+                             .values(next_at=upcoming).execution_options(synchronize_session=False))
+        if claimed.rowcount != 1:
+            continue
+        db.add(Task(title_enc=r.title_enc, creator_id=user.id, responsible_id=user.id,
+                    seen_by_responsible=False, deadline=upcoming, created_at=now, updated_at=now))
+        count += 1
+    db.commit()
+    return {"created": count}

@@ -358,9 +358,9 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
     <span className={`float-right relative top-1.5 ml-2.5 -mr-0.5 inline-flex items-center gap-1 text-[11px] leading-none select-none ${mine ? 'text-bubble-out-fg/65' : 'text-muted'}`}>
       {msg.expires_at && <Countdown expiresAt={msg.expires_at} />}
       {isChannel && !msg.pending && (
-        <span className="inline-flex items-center gap-0.5" title="Просмотры">
+        <span className="inline-flex items-center gap-0.5" title="Участники, прочитавшие до этой публикации (без автора)">
           <Icon name="eye" className="w-3.5 h-3.5" />
-          {readCount + (mine ? 0 : 1)}
+          {readCount}
         </span>
       )}
       {msg.silent && !msg.deleted && <span title="Отправлено без звука"><Icon name="bellOff" className="w-3 h-3" /></span>}
