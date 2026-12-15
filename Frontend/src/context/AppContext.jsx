@@ -72,11 +72,12 @@ export const AppProvider = ({ children }) => {
   }, [acceptAuth, dropSession])
 
   // Продлеваем access-токен заранее, чтобы запросы не упирались в 401.
+  const sessionUserId = user?.id
   useEffect(() => {
-    if (!user) return
+    if (!sessionUserId) return
     const id = setInterval(() => refreshSession().catch(() => {}), 12 * 60 * 1000)
     return () => clearInterval(id)
-  }, [user])
+  }, [sessionUserId])
 
   useEffect(() => {
     const onLogout = () => dropSession()

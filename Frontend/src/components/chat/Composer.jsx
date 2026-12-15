@@ -10,6 +10,9 @@ import { ContactPicker, LocationPicker, RoundRecorder } from './RichMedia'
 import { cancelDraft, flushDraft, loadQuickReplies, nowMs, slashQuery, syncDraft } from '../../lib/extras'
 import HScroll from '../ui/HScroll'
 import { pushRecentSticker } from '../../lib/stickers'
+import { MAX_UPLOAD_MB } from '../../lib/files'
+import { WORK_TEMPLATES, appendTemplate } from '../../lib/workTemplates'
+import './composerStudio.css'
 
 const MediaPanel = lazy(() => import('./MediaPanel'))
 const EmojiPanel = lazy(() => import('./EmojiPanel'))
@@ -350,6 +353,19 @@ const Composer = ({
   const fileRef = useRef(null)
   const lastTyping = useRef(0)
   const pressTimer = useRef(null)
+  const sendGesture = useRef(false)
+  const plusRef = useRef(null)
+  const menuRef = useRef(null)
+  useEffect(() => () => clearTimeout(pressTimer.current), [])
+  useEffect(() => {
+    if (panel !== 'menu') return
+    menuRef.current?.querySelector('button')?.focus({ preventScroll: true })
+    const escape = e => {
+      if (e.key === 'Escape') { e.preventDefault(); setPanel(null); plusRef.current?.focus() }
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [panel])
   // На телефоне после отпускания пальца браузер досылает «click» туда же, где была кнопка
   // отправки, а там уже кнопка микрофона — и запись голосового включалась сама.
   const sentAt = useRef(0)
@@ -612,6 +628,7 @@ const Composer = ({
       return
     }
     if (!clean && !attachFile) return
+    if (attachFile && attachFile.size > MAX_UPLOAD_MB * 1024 * 1024) { onError(`Файл больше ${MAX_UPLOAD_MB} МБ`); return }
     if (slowLeft && !scheduledAt) return
     const asConfidential = opts.confidential ?? confidential
     // Страж утечек: карта, счёт, пароль, ключ… — спросим до отправки, а не после.
@@ -636,6 +653,7 @@ const Composer = ({
   }
 
   const onKeyDown = (e) => {
+    if (e.nativeEvent.isComposing) return
     if (slash !== null && slashItems.length) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
@@ -670,7 +688,7 @@ const Composer = ({
         return
       }
     }
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       submit()
     }
@@ -732,34 +750,47 @@ const Composer = ({
 
   const banner = editing || replyTo
   const hasContent = text.trim() || attachFile
+  const applyTemplate = (template) => {
+    const next = appendTemplate(text, template.text)
+    setText(next)
+    touched.current = true
+    saveDraft(next)
+    requestAnimationFrame(() => areaRef.current?.focus({ preventScroll: true }))
+  }
   const menuItems = [
-    { icon: 'file', label: 'Файл или фото', run: 'file' },
-    { icon: 'chart', label: 'Опрос', run: onPoll },
-    !secret && onChecklist && { icon: 'tasks', label: 'Чек-лист', run: onChecklist },
-    onLocation && { icon: 'location', label: 'Геопозиция', run: () => setSheet('location') },
-    onContact && { icon: 'contact', label: 'Контакт коллеги', run: () => setSheet('contact') },
-    allowVisa && { icon: 'stamp', label: 'Виза: согласовать / ознакомиться', run: () => setPanel('visa') },
-    allowVisa && { icon: 'check', label: 'Поручение с исполнителем', run: () => setPanel('task') },
-    { icon: 'lock', label: confidential ? 'Обычное сообщение' : 'Конфиденциально («только для глаз»)', run: togglePrivacy },
-    { icon: 'timer', label: 'Отправить позже', run: () => setPanel('schedule') },
-    !secret && { icon: 'bell', label: urgent ? 'Обычное сообщение' : '⚡ Срочно — разбудит вне рабочего времени', run: () => setUrgent((v) => !v) },
+    { id:'file', group:'Вложения', icon:'file', label:'Файл или фото', hint:'Документы, изображения', run:'file' },
+    onLocation && { id:'location', group:'Вложения', icon:'location', label:'Геопозиция', hint:'Поделиться местом', run:()=>setSheet('location') },
+    onContact && { id:'contact', group:'Вложения', icon:'contact', label:'Контакт коллеги', hint:'Карточка сотрудника', run:()=>setSheet('contact') },
+    onPoll && { id:'poll', group:'Работа в команде', icon:'chart', label:'Опрос', hint:'Собрать мнения и выбрать решение', run:onPoll },
+    onChecklist && { id:'checklist', group:'Работа в команде', icon:'tasks', label:'Чек-лист', hint:'Список действий для команды', run:onChecklist },
+    allowVisa && { id:'visa', group:'Работа в команде', icon:'stamp', label:'Согласование', hint:'Виза или ознакомление', run:()=>setPanel('visa') },
+    allowVisa && { id:'task', group:'Работа в команде', icon:'check', label:'Поручение', hint:'Исполнитель и срок', run:()=>setPanel('task') },
+    { id:'templates', group:'Работа в команде', icon:'edit', label:'Рабочие шаблоны', hint:'Отчёт, встреча, проблема, передача', run:()=>setPanel('templates') },
+    { id:'privacy', group:'Режим отправки', icon:'lock', label:'Конфиденциально', hint:confidential?'Включено':'Только для глаз', active:confidential, run:togglePrivacy },
+    { id:'schedule', group:'Режим отправки', icon:'timer', label:'Отправить позже', hint:'Выбрать дату и время', run:()=>setPanel('schedule') },
+    { id:'urgent', group:'Режим отправки', icon:'bell', label:'Срочно', hint:urgent?'Включено':'Уведомление вне рабочего времени', active:urgent, run:()=>setUrgent(v=>!v) },
   ].filter(Boolean)
+  const menuGroups = [...new Set(menuItems.map(m=>m.group))]
 
-  // Долгое нажатие / правый клик по кнопке отправки — «Отправить позже».
+  // Native click handles keyboard/assistive technology; pointer gesture only suppresses long press.
+  const cancelSendPress = () => {
+    clearTimeout(pressTimer.current)
+    pressTimer.current = null
+    sendGesture.current = false
+  }
   const sendPressStart = (e) => {
-    if (e.button !== 0) return // правая кнопка открывает меню, а не отправляет
+    if (e.button !== 0) return
+    cancelSendPress()
     pressTimer.current = setTimeout(() => {
       pressTimer.current = null
+      sendGesture.current = true
       if (hasContent) setPanel('schedule')
     }, 500)
   }
-  const sendPressEnd = (e) => {
-    if (e.button !== 0) return
-    if (pressTimer.current) {
-      clearTimeout(pressTimer.current)
-      pressTimer.current = null
-      submit()
-    }
+  const sendClick = (e) => {
+    const held = sendGesture.current
+    cancelSendPress()
+    if (!held || e.detail === 0) submit()
   }
 
   return (
@@ -776,21 +807,18 @@ const Composer = ({
         {!panel && mentionItems.length > 0 && <MentionList items={mentionItems} active={Math.min(mentionIdx, mentionItems.length - 1)} onPick={pickMention} />}
         {panel === 'menu' && (
           <>
-            <div className="fixed inset-0 z-10" onClick={() => setPanel(null)} />
-            <div className="absolute bottom-full left-2 sm:left-4 mb-2 z-20 w-72 py-1.5 rounded-2xl glass-strong border border-glass animate-pop">
-              {menuItems.map((m) => (
-                <button
-                  key={m.label}
-                  type="button"
-                  onClick={() => { setPanel(null); if (m.run === 'file') fileRef.current?.click(); else m.run() }}
-                  className="w-full flex items-center gap-3 px-4 py-2.5 text-left text-[14px] font-semibold hover:bg-hover cursor-pointer"
-                >
-                  <span className="w-8 h-8 rounded-full bg-accent-soft text-accent-ink grid place-items-center"><Icon name={m.icon} className="w-[17px] h-[17px]" /></span>
-                  {m.label}
-                </button>
-              ))}
+            <div className="fixed inset-0 z-10" onClick={()=>{setPanel(null);plusRef.current?.focus()}}/>
+            <div ref={menuRef} id="cw-composer-actions" className="cw-action-menu glass-strong border border-glass" role="region" aria-label="Действия в чате">
+              <header><div><strong>Добавить в разговор</strong><p>Всё для работы и общения</p></div><button type="button" onClick={()=>{setPanel(null);plusRef.current?.focus()}} aria-label="Закрыть действия"><Icon name="x" className="w-4 h-4"/></button></header>
+              <div className="cw-action-scroll">{menuGroups.map(group=><section key={group}><h3>{group}</h3>{menuItems.filter(m=>m.group===group).map(m=><button key={m.id} type="button" className="cw-action-item" aria-pressed={m.active===undefined?undefined:m.active} onClick={()=>{setPanel(null);if(m.run==='file')fileRef.current?.click();else m.run()}}><span className="cw-action-icon"><Icon name={m.icon} className="w-[19px] h-[19px]"/></span><span className="cw-action-copy"><strong>{m.label}</strong><small>{m.hint}</small></span>{m.active&&<Icon name="check" className="w-4 h-4 text-accent-ink"/>}</button>)}</section>)}</div>
             </div>
           </>
+        )}
+        {panel === 'templates' && (
+          <div className="cw-action-menu glass-strong border border-glass" role="region" aria-label="Рабочие шаблоны">
+            <header><div><strong>Рабочие шаблоны</strong><p>Добавляются в черновик, не отправляются сразу</p></div><button type="button" aria-label="Закрыть шаблоны" onClick={()=>setPanel(null)}><Icon name="x" className="w-4 h-4"/></button></header>
+            <div className="cw-action-scroll">{WORK_TEMPLATES.map(t=><button key={t.id} type="button" className="cw-action-item" onClick={()=>{applyTemplate(t);setPanel(null)}}><span className="cw-action-icon"><Icon name="edit" className="w-5 h-5"/></span><span className="cw-action-copy"><strong>{t.label}</strong><small>{t.description}</small></span></button>)}</div>
+          </div>
         )}
         <div className="composer-box glass-strong rounded-[24px] border border-glass overflow-hidden">
           {banner && (
@@ -1000,7 +1028,7 @@ const Composer = ({
           ) : (
             <div className="flex items-end gap-0.5 px-1 py-1">
               {!editing && !secret && (
-                <IconButton icon="plus" label="Прикрепить" active={panel === 'menu'} onClick={() => setPanel(panel === 'menu' ? null : 'menu')} />
+                <button ref={plusRef} type="button" className="cw-plus-button" aria-label="Действия и вложения" aria-expanded={panel==='menu'} aria-controls={panel==='menu'?'cw-composer-actions':undefined} onClick={()=>setPanel(panel==='menu'?null:'menu')}><span aria-hidden="true"/></button>
               )}
               <textarea
                 ref={areaRef}
@@ -1028,10 +1056,12 @@ const Composer = ({
                 <button
                   type="button"
                   onPointerDown={editing ? undefined : sendPressStart}
-                  onPointerUp={editing ? (e) => e.button === 0 && submit() : sendPressEnd}
-                  onPointerLeave={() => pressTimer.current && clearTimeout(pressTimer.current)}
+                  onPointerUp={() => { clearTimeout(pressTimer.current); pressTimer.current = null }}
+                  onPointerCancel={cancelSendPress}
+                  onPointerLeave={cancelSendPress}
+                  onClick={sendClick}
                   onContextMenu={(e) => { e.preventDefault(); if (!editing) setPanel('schedule') }}
-                  className={`w-10 h-10 rounded-full grid place-items-center bg-accent text-accent-fg shrink-0 transition hover:brightness-110 active:scale-90 cursor-pointer glow-accent animate-swap ${slowLeft && !editing ? 'opacity-50' : ''}`}
+                  className={`cw-send-button w-10 h-10 rounded-full grid place-items-center bg-accent text-accent-fg shrink-0 transition cursor-pointer animate-swap ${slowLeft && !editing ? 'opacity-50' : ''}`}
                   aria-label={editing ? 'Сохранить' : 'Отправить (удерживайте, чтобы отложить)'}
                   title={editing ? 'Сохранить' : 'Отправить · правый клик — отправить позже'}
                 >

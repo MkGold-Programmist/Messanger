@@ -248,3 +248,13 @@ html:not([data-design=studio]) .wallpaper-silk::after{background-image:var(--des
 .hold-spoiler{isolation:isolate;position:relative;overflow:hidden;vertical-align:middle;user-select:none;touch-action:manipulation;border-radius:6px;padding:0 .55em;font-size:.86em;color:inherit;background:repeating-linear-gradient(120deg,#8883 0 2px,transparent 2px 5px)}
 .hold-spoiler::before{content:'';position:absolute;z-index:-1;inset:0;background:currentColor;opacity:.26;transform-origin:left;transform:scaleX(0)}
 .hold-spoiler:active::before{transform:scaleX(1);transition:transform .48s linear}
+
+/* Accent transitions reuse the browser snapshot; no animation loop or external JS. */
+@media (prefers-reduced-motion:no-preference) {
+  :root[data-reveal=soft]::view-transition-new(root){animation: cw-color-soft .30s ease-out both}
+  :root[data-reveal=sweep]::view-transition-new(root){animation: cw-color-sweep .42s cubic-bezier(.22,.8,.2,1) both}
+  :root[data-reveal=prism]::view-transition-new(root){animation: cw-color-prism .44s cubic-bezier(.22,.8,.2,1) both}
+}
+@keyframes cw-color-soft{from{opacity:0}to{opacity:1}}
+@keyframes cw-color-sweep{from{clip-path:inset(0 100% 0 0 round 20px)}to{clip-path:inset(0 0 0 0 round 0)}}
+@keyframes cw-color-prism{from{clip-path:circle(0 at var(--reveal-x) var(--reveal-y));opacity:.6}to{clip-path:circle(var(--reveal-size) at var(--reveal-x) var(--reveal-y));opacity:1}}
