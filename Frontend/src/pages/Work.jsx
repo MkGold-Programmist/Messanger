@@ -115,7 +115,7 @@ const Work = () => {
 
   const load = useCallback(() => api.get('/api/work/today').then(setData).catch((e) => toast(e.message, 'error')), [toast])
   useEffect(() => {
-    load()
+    api.post('/api/work/routines/sync').catch(e=>toast(e.message,'error')).finally(load)
     const again = () => document.visibilityState === 'visible' && load()
     window.addEventListener('bastion:work', load)
     document.addEventListener('visibilitychange', again)
@@ -123,7 +123,7 @@ const Work = () => {
       window.removeEventListener('bastion:work', load)
       document.removeEventListener('visibilitychange', again)
     }
-  }, [load])
+  }, [load, toast])
 
   const act = async (c, action, body) => {
     try {
