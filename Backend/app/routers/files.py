@@ -13,7 +13,7 @@ from ..database import get_db
 from ..deps import audit, get_current_user
 from ..models import ChatMember, FileChunk, Message, StoredFile, User
 from ..security import decrypt_bytes, encrypt_bytes, verify_file_link
-from ..services import file_dict
+from ..services import alive_filter, file_dict
 
 router = APIRouter(prefix="/api/files", tags=["files"])
 
@@ -116,7 +116,7 @@ def can_view_file(db: Session, f: StoredFile, viewer_id: str) -> bool:
     in_chat = db.execute(
         select(Message.id)
         .join(ChatMember, ChatMember.chat_id == Message.chat_id)
-        .where(or_(Message.file_id == f.id, Message.preview_file_id == f.id), ChatMember.user_id == viewer_id, Message.deleted_at.is_(None))
+        .where(or_(Message.file_id == f.id, Message.preview_file_id == f.id), ChatMember.user_id == viewer_id, Message.deleted_at.is_(None), alive_filter())
         .limit(1)
     ).first()
     if in_chat:

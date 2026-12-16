@@ -303,6 +303,31 @@ def test_scheduled_and_chat_search():
     assert client.get("/api/search", params={"q": "x", "chat_id": "nope"}, headers=auth("bob")).status_code == 404
 
 
+def test_scheduled_delivery_preserves_metadata():
+    from sqlalchemy import select
+    from app.services import release_scheduled
+
+    cid = STATE["direct"]
+    with SessionLocal() as db:
+        original = Message(chat_id=cid, sender_id=STATE["alice"]["id"],
+                           kind="sticker", sticker="bastion/ok", silent=True,
+                           mention_all=True, topic_id=37, client_id="scheduled-regression",
+                           quote_enc="encrypted-quote", link_preview_enc="encrypted-preview",
+                           bot_name="Test bot", scheduled_at=utcnow() - timedelta(minutes=1))
+        db.add(original)
+        db.commit()
+        previous_id = original.id
+        release_scheduled(db, force=True)
+        fresh = db.scalar(select(Message).where(Message.client_id == "scheduled-regression"))
+        assert fresh is not None and fresh.id != previous_id
+        assert fresh.scheduled_at is None
+        assert fresh.silent and fresh.mention_all
+        assert fresh.topic_id == 37 and fresh.sticker == "bastion/ok"
+        assert fresh.quote_enc == "encrypted-quote"
+        assert fresh.link_preview_enc == "encrypted-preview"
+        assert fresh.bot_name == "Test bot"
+
+
 def test_wallpaper_image():
     img = "data:image/jpeg;base64," + "A" * 1000
     me = client.patch("/api/users/me", json={"wallpaper": "custom", "wallpaper_image": img}, headers=auth("alice")).json()

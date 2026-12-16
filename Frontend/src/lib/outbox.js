@@ -76,7 +76,7 @@ export const flushOutbox = async () => {
         emit('sent', { ...item, saved })
       } catch (e) {
         // Сети всё ещё нет или сеанс истёк — попробуем позже, порядок сохраняется.
-        if (epoch!==generation || !e.status || e.status === 401 || e.status >= 500) break
+        if (epoch!==generation || !e.status || e.status === 401 || e.status === 429 || e.status >= 500) break
         write(read().filter((i) => i.key !== item.key))
         emit('failed', { ...item, error: e.message })
       }
