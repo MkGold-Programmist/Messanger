@@ -329,6 +329,16 @@ const Extra = ({ kind }) => {
 export const BastionSticker = memo(({ name, size = 128, caption = true, className = '' }) => {
   const s = stickerByName[name] || stickerByName.hi
   const body = s.body
+  if (s.comfort) return (
+    <svg viewBox="0 0 180 160" width={size} height={size} role="img" aria-label={s.label}>
+      <path d="M123 47a45 45 0 1 0 1 56" fill="none" stroke="#212438" strokeWidth="35" strokeLinecap="round"/>
+      <path d="M123 44a45 45 0 1 0 1 56" fill="none" stroke={body} strokeWidth="29" strokeLinecap="round"/>
+      <path d="M48 75q0-5 4-5m9 5q0-5 4-5" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round"/>
+      <text x="107" y="85" textAnchor="middle" fontSize="31">{s.emoji}</text>
+      {caption && <g><rect x="2" y="130" width="176" height="27" rx="13" fill="white" stroke={body} strokeWidth="3"/>
+        <text x="90" y="148" textAnchor="middle" fontSize="13" fontWeight="700" fill="#212438">{s.label}</text></g>}
+    </svg>
+  )
   const covered = s.extra === 'shades'
   return (
     <svg viewBox="0 0 160 176" width={size} height={size * 1.1} className={className} role="img" aria-label={`Стикер: ${s.label}`}>

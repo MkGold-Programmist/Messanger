@@ -13,6 +13,7 @@ from ..deps import audit, check_enrollment, get_current_user, get_membership, ge
 import asyncio
 import json
 
+from ..models_work import Commitment
 from ..models_extra import Call, MessageRevision, SavedGif, Sticker
 from ..models import ONE_TO_ONE, Chat, ChatMember, ChatTopic, Checklist, Message, MessageDecision, MessageView, Poll, PollVote, Reaction, StoredFile, User, UserSession, Workspace, utcnow
 from ..schemas import ChatSearchIn, ChecklistItemIn, ChecklistToggleIn, DecisionIn, MessageEdit, MessageIn, ReactionIn, RemindIn, VoteIn
@@ -74,6 +75,19 @@ def _own_message(db: Session, message_id: int, user: User) -> tuple[Message, Cha
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Сообщение не найдено")
     chat, member = get_membership(db, msg.chat_id, user)
     return msg, chat, member
+
+
+@router.post("/messages/{message_id}/agreement")
+def mark_agreement(message_id: int, enabled: bool, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    msg, chat, member = _own_message(db, message_id, user)
+    if (chat.type == "secret" or msg.is_confidential or msg.kind != "text" or msg.scheduled_at
+            or (msg.expires_at and msg.expires_at <= utcnow())):
+        raise HTTPException(404, "Сообщение недоступно")
+    if msg.sender_id != user.id and member.role not in ("owner", "admin"):
+        raise HTTPException(403, "Отметку может изменить автор или администратор чата")
+    msg.is_agreement = enabled
+    db.commit()
+    return {"is_agreement": enabled}
 
 
 @router.get("/chats/{chat_id}/messages")
@@ -1023,7 +1037,12 @@ def find_in_chat(
         .outerjoin(User, User.id == Message.sender_id)
         .outerjoin(StoredFile, StoredFile.id == Message.file_id)
     )
-    if category == "files":
+    if category == "agreements":
+        commitment = select(Commitment.id).where(Commitment.message_id == Message.id,
+            Commitment.status != "dismissed",
+            or_(Commitment.owner_id == user.id, Commitment.counterpart_id == user.id, Commitment.author_id == user.id)).exists()
+        filters.append(or_(Message.is_agreement.is_(True), Message.request_kind.is_not(None), commitment))
+    elif category == "files":
         filters.extend([Message.file_id.is_not(None), Message.kind != "sticker"])
     elif category == "media":
         filters.extend([Message.kind != "sticker", or_(StoredFile.mime.like("image/%"), StoredFile.mime.like("video/%"))])
@@ -1084,6 +1103,11 @@ def find_in_chat(
 def search(
     q: str = Query(..., min_length=1, max_length=100),
     chat_id: str | None = Query(None, description="Искать только в этом чате"),
+    before_id: int | None = Query(None, gt=0, le=2**63-1),
+    author: str | None = Query(None, max_length=64),
+    start: datetime | None = None,
+    end: datetime | None = None,
+    kind: str | None = Query(None, pattern="^(text|poll|checklist)$"),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -1107,32 +1131,43 @@ def search(
         found_chats = []
 
     found_messages = []
+    cursor = previous = None
     if by_id:
-        rows = db.execute(
-            load_messages_query()
-            .where(Message.chat_id.in_(list(by_id)), Message.deleted_at.is_(None), Message.is_confidential.is_(False), Message.kind.in_(["text", "poll", "checklist"]), alive_filter())
-            .order_by(Message.id.desc())
-            .limit(5000)
-        ).scalars()
-        for m in rows:
-            text = decrypt_text(m.text_enc) or ""
-            if is_e2e(text):
-                continue
-            haystack = (text + " " + (m.file.name if m.file else "")).lower()
-            if term in haystack:
-                found_messages.append(
-                    {
-                        "id": m.id,
-                        "chat_id": m.chat_id,
-                        "chat_title": by_id[m.chat_id]["title"],
-                        "chat_avatar": by_id[m.chat_id]["avatar"],
-                        "sender_name": m.sender.display_name if m.sender else None,
-                        "text": text or (m.file.name if m.file else ""),
-                        "created_at": iso(m.created_at),
-                    }
-                )
-                if len(found_messages) >= 30:
+        filters = [Message.chat_id.in_([cid for cid, chat in by_id.items() if chat["type"] != "secret"]),
+                   Message.deleted_at.is_(None), Message.is_confidential.is_(False),
+                   Message.kind.in_(["text", "poll", "checklist"]), alive_filter()]
+        if before_id:
+            filters.append(Message.id < before_id)
+        if author:
+            filters.append(func.lower(User.username) == author.lstrip("@").lower())
+        if start:
+            filters.append(Message.created_at >= start)
+        if end:
+            filters.append(Message.created_at < end)
+        if kind:
+            filters.append(Message.kind == kind)
+        stmt = (select(Message.id, Message.chat_id, Message.text_enc, Message.created_at, Message.kind,
+                       User.display_name, StoredFile.name.label("filename"))
+                .outerjoin(User, User.id == Message.sender_id)
+                .outerjoin(StoredFile, StoredFile.id == Message.file_id)
+                .where(*filters).order_by(Message.id.desc()).limit(5001))
+        with db.execute(stmt.execution_options(yield_per=128)) as rows:
+            for index, row in enumerate(rows):
+                if index == 5000 or len(found_messages) == 30:
+                    cursor = previous
                     break
+                previous = row.id
+                text = decrypt_text(row.text_enc) or ""
+                if is_e2e(text):
+                    continue
+                preview = SPOILER_RE.sub("▒▒▒", special_preview(row.kind, text) or text)
+                if term in (preview + " " + (row.filename or "")).lower():
+                    chat = by_id[row.chat_id]
+                    found_messages.append({
+                        "id": row.id, "chat_id": row.chat_id, "chat_title": chat["title"],
+                        "chat_avatar": chat["avatar"], "sender_name": row.display_name,
+                        "text": preview or row.filename, "created_at": iso(row.created_at),
+                    })
 
     users = [public_user(u) for u in people if u.id != user.id] if chat_id is None else []
-    return {"chats": found_chats, "users": users, "messages": found_messages}
+    return {"chats": found_chats, "users": users, "messages": found_messages, "before_id": cursor}

@@ -26,7 +26,7 @@ def _targets(db: Session, user_ids: list[str]) -> dict[str, list[webpush.Target]
 
 def _chat_title(chat: Chat, sender: User | None) -> str:
     if chat.type in ONE_TO_ONE:
-        return sender.display_name if sender else "CompWork"
+        return sender.display_name if sender else "Comfort"
     return chat.title or "Чат"
 
 
@@ -84,7 +84,7 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
         return []
 
     previews = ws is None or ws.push_previews is not False
-    who = sender.display_name if sender else (msg.bot_name or "CompWork")
+    who = sender.display_name if sender else (msg.bot_name or "Comfort")
     handle = f"@{sender.username}" if sender else ""
     author = f"{who} · {handle}" if handle else who
     if text.startswith("e2e:v1:"):

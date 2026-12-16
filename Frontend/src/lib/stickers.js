@@ -31,7 +31,14 @@ export const BASTION_STICKERS = [
   { name: 'ok', label: 'Окей', emoji: '👌', eyes: 'wink', mouth: 'tongue', pose: 'wave', body: '#7c3aed' },
 ]
 
-export const stickerByName = Object.fromEntries(BASTION_STICKERS.map((s) => [s.name, s]))
+export const COMFORT_STICKERS = [
+  ['on-it','Взял в работу','💼','#5276bd'], ['review','Нужен второй взгляд','🔎','#8059ba'],
+  ['blocked','Есть блокер','🚧','#bd6136'], ['bug','Поймал баг','🐞','#b44b61'],
+  ['ship','Можно выпускать','🚀','#308569'], ['context','Контекст, пожалуйста','🧩','#387e97'],
+  ['focus','Фокус до 15:00','🎧','#6458ae'], ['hero','Ты спас день','🌟','#ac692d'],
+].map(([name,label,emoji,body]) => ({name,label,emoji,body,comfort:true}))
+
+export const stickerByName = Object.fromEntries([...BASTION_STICKERS, ...COMFORT_STICKERS].map((s) => [s.name, s]))
 
 // ---------- общий кэш: наборы компании, избранное, недавние ----------
 

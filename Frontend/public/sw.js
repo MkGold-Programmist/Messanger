@@ -1,5 +1,5 @@
-/* CompWork service worker: push-уведомления и быстрый повторный запуск. */
-const CACHE = 'bastion-shell-v2'
+/* Comfort service worker: push-уведомления и быстрый повторный запуск. */
+const CACHE = 'bastion-shell-v3'
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/icons/icon-192.png', '/icons/badge-72.png'])).catch(() => {}))
@@ -54,7 +54,7 @@ self.addEventListener('push', (event) => {
   try {
     data = event.data ? event.data.json() : {}
   } catch {
-    data = { title: 'CompWork', body: event.data ? event.data.text() : '' }
+    data = { title: 'Comfort', body: event.data ? event.data.text() : '' }
   }
   event.waitUntil(
     (async () => {
@@ -67,7 +67,7 @@ self.addEventListener('push', (event) => {
         visible.forEach((w) => w.postMessage({ type: 'bastion:push', data }))
         return
       }
-      await self.registration.showNotification(data.title || 'CompWork', {
+      await self.registration.showNotification(data.title || 'Comfort', {
         body: data.body || '',
         tag: data.tag || undefined,
         renotify: Boolean(data.tag),

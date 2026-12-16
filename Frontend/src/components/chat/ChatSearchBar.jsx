@@ -9,6 +9,7 @@ import TabArt from '../ui/TabArt'
 
 const filters = [
   ['all', 'Все', 'grid'],
+  ['agreements', 'Договорённости', 'flag'],
   ['popular', 'Топ недели', 'star'],
   ['replies', 'Ответы мне', 'reply'],
   ['reacted', 'Мои реакции', 'heart'],

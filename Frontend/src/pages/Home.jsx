@@ -52,7 +52,7 @@ const Home = () => {
               : <Silk />}
             <div className="relative text-center max-w-[460px]">
               <ConversationArt className="w-[218px] max-w-full max-h-[26vh] mx-auto" />
-              <h1 className="font-display font-semibold text-[clamp(26px,2.5vw,38px)] tracking-tight leading-tight mt-6 break-words">{firstName ? `Здравствуйте, ${firstName}` : workspace?.name || 'CompWork'}</h1>
+              <h1 className="font-display font-semibold text-[clamp(26px,2.5vw,38px)] tracking-tight leading-tight mt-6 break-words">{firstName ? `Здравствуйте, ${firstName}` : workspace?.name || 'Comfort'}</h1>
               <p className="mt-2 text-muted">Выберите чат или начните новый разговор</p>
               <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">
                 <button type="button" className="welcome-action select-grad text-white glow-accent" onClick={() => navigate('/people')}>
@@ -63,6 +63,16 @@ const Home = () => {
                     <Icon name="bookmark" className="text-accent-ink" /> Избранное
                   </button>
                 )}
+              </div>
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                {[
+                  ['mentions', 'mention', 'Упоминания', chats.filter(c => !c.is_archived && c.mentions > 0).length],
+                  ['drafts', 'draft', 'Черновики', chats.filter(c => !c.is_archived && c.type !== 'secret' && c.draft?.trim()).length],
+                ].filter(([, , , count]) => count > 0).map(([action, icon, label, count]) => (
+                  <button key={action} type="button" className="welcome-action bg-panel border border-line" onClick={() => window.dispatchEvent(new CustomEvent('bastion:action', { detail: action }))}>
+                    <Icon name={icon} /> {label} · {count}
+                  </button>
+                ))}
               </div>
               {pending.length > 0 && (
                 <button type="button" onClick={() => openMessage(pending[0].chat_id, pending[0].id)} className="welcome-action mt-3 text-accent-ink bg-accent-soft">

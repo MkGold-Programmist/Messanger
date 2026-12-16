@@ -66,7 +66,7 @@ def test_push(user: User = Depends(get_current_user), db: Session = Depends(get_
     subs = list(db.execute(select(PushSubscription).where(PushSubscription.user_id == user.id)).scalars())
     if not subs:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "На этом аккаунте нет устройств с включёнными уведомлениями")
-    jobs = [(webpush.Target(s.endpoint, s.p256dh, s.auth), {"title": "CompWork", "body": "Уведомления работают ✅", "tag": "test", "url": "/settings"}) for s in subs]
+    jobs = [(webpush.Target(s.endpoint, s.p256dh, s.auth), {"title": "Comfort", "body": "Уведомления работают ✅", "tag": "test", "url": "/settings"}) for s in subs]
     statuses = webpush.send_many(jobs)
     return {"devices": len(subs), "delivered": sum(1 for st in statuses if 200 <= st < 300), "statuses": statuses}
 

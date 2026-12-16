@@ -17,6 +17,7 @@ import HScroll from '../ui/HScroll'
 import { ChatStories, StoryAvatarRing, StoryStack } from '../social/StoryStrip'
 import { inFolder, MUTE_OPTIONS, readAll, setMute } from '../../lib/folders'
 import { loadFuzzy, mergeById, plainSearch, queryVariants } from '../../lib/search'
+import { localDayRange } from '../../lib/messageSearch'
 import { CHAT_FILTERS, filterChats } from '../../lib/chatFilters'
 import { useStable } from '../../lib/useStable'
 
@@ -84,7 +85,7 @@ const ChatRow = memo(function ChatRow({ chat, active, onOpen, meId, onMenu, inde
         onMenu?.(chat, { x: e.clientX, y: e.clientY })
       }}
       aria-current={active ? 'page' : undefined}
-      className={`row-in chat-row relative w-full flex items-center gap-3 px-2.5 py-2 rounded-2xl text-left transition-colors cursor-pointer ${active ? 'select-grad text-select-fg glow-accent' : 'hover:bg-hover'}`}
+      className={`row-in chat-row relative w-full flex items-center gap-3 px-2.5 py-2 rounded-2xl text-left transition-colors cursor-pointer ${active ? 'bg-accent-soft shadow-[inset_3px_0_var(--color-accent)]' : 'hover:bg-hover'}`}
     >
       <StoryAvatarRing userId={chat.type === 'direct' && !chat.is_saved ? chat.peer?.id : null} size={52}>
         <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={52} online={chat.peer?.online} saved={chat.is_saved} group={chat.type === 'group' || chat.type === 'channel'} />
@@ -97,7 +98,7 @@ const ChatRow = memo(function ChatRow({ chat, active, onOpen, meId, onMenu, inde
           {chat.ttl_seconds > 0 && <Icon name="timer" className={`w-3.5 h-3.5 shrink-0 ${active ? '' : 'text-seal'}`} />}
           {chat.is_muted && <Icon name="bellOff" className={`w-3.5 h-3.5 shrink-0 ${active ? '' : 'text-faint'}`} />}
           <span className={`ml-auto flex items-center gap-1 text-xs shrink-0 ${active ? 'opacity-85' : 'text-muted'}`}>
-            {!draft && mine && last.kind !== 'system' && <Icon name={last.is_read ? 'checks' : 'check'} className={`w-4 h-4 ${active ? '' : 'text-accent-ink'}`} strokeWidth={2.2} />}
+            {!draft && mine && last.kind !== 'system' && <span title={last.is_read ? "Прочитано" : "Отправлено"} aria-label={last.is_read ? "Прочитано" : "Отправлено"}><Icon name={last.is_read ? 'checks' : 'check'} className={`w-4 h-4 ${active ? '' : 'text-accent-ink'}`} strokeWidth={2.2} /></span>}
             {listTime((draft && chat.draft_at) || last?.created_at || chat.last_activity_at)}
           </span>
         </span>
@@ -132,6 +133,11 @@ const ChatList = ({ activeId, onOpenMessage }) => {
   const navigate = useNavigate()
   const [folder, setFolder] = useState('all')
   const [query, setQuery] = useState('')
+  const [author, setAuthor] = useState('')
+  const [day, setDay] = useState('')
+  const [kind, setKind] = useState('')
+  const [page, setPage] = useState(null)
+  const [searchError, setSearchError] = useState('')
   const [results, setResults] = useState(null)
   const [searching, setSearching] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -179,32 +185,37 @@ const ChatList = ({ activeId, onOpenMessage }) => {
   useEffect(() => {
     if (!term) {
       setResults(null)
+      setPage(null)
       return
     }
-    let alive = true
+    const key = JSON.stringify([term, author, day, kind])
     const controller = new AbortController()
+    const append = page?.key === key
+    const queries = append ? page.queries : queryVariants(term).map(q => ({ q }))
     setSearching(true)
-    // Сервер добавляет людей и сообщения. Запрос в «не той» раскладке (ghbdtn) ищется в обеих.
-    setResults((r) => r || { chats: [], users: [], messages: [] })
-    const t = setTimeout(() => {
-      Promise.all(queryVariants(term).map((q) => api.get('/api/search', { q }, { signal: controller.signal }).catch(() => null)))
-        .then((all) => {
-          if (!alive) return
-          const ok = all.filter(Boolean)
-          setResults({
-            chats: mergeById(...ok.map((r) => r.chats)),
-            users: mergeById(...ok.map((r) => r.users)),
-            messages: mergeById(...ok.map((r) => r.messages)),
-          })
-        })
-        .finally(() => alive && setSearching(false))
+    setSearchError('')
+    if (!append) setResults(null)
+    const t = setTimeout(async () => {
+      try {
+        const pages = await Promise.all(queries.map(params => api.get('/api/search', {
+          ...params, author: author.trim() || undefined, kind: kind || undefined, ...localDayRange(day),
+        }, { signal: controller.signal })))
+        if (controller.signal.aborted) return
+        setResults(prev => ({
+          key,
+          chats: mergeById(append && prev?.chats, ...pages.map(r => r.chats)),
+          users: mergeById(append && prev?.users, ...pages.map(r => r.users)),
+          messages: mergeById(append && prev?.messages, ...pages.map(r => r.messages)),
+          queries: pages.flatMap((r, i) => r.before_id ? [{q:queries[i].q, before_id:r.before_id}] : []),
+        }))
+      } catch (e) {
+        if (!controller.signal.aborted) setSearchError(e.message)
+      } finally {
+        if (!controller.signal.aborted) setSearching(false)
+      }
     }, 250)
-    return () => {
-      alive = false
-      controller.abort()
-      clearTimeout(t)
-    }
-  }, [term])
+    return () => { controller.abort(); clearTimeout(t) }
+  }, [term, author, day, kind, page])
 
   const foundChats = useMemo(() => mergeById(localChats, results?.chats), [localChats, results])
 
@@ -390,7 +401,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
           <input
             ref={searchRef}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            maxLength={100} onChange={(e) => { setPage(null); setQuery(e.target.value) }}
             onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
             placeholder="Чаты, люди и сообщения"
             className="w-full h-10 pl-10 pr-9 rounded-full field-glass border border-transparent focus:border-accent focus:bg-panel outline-none text-[15px] placeholder:text-faint transition"
@@ -404,6 +415,17 @@ const ChatList = ({ activeId, onOpenMessage }) => {
         </div>
         <StoryStack show={stripOut && !term && folder === 'all'} />
         </div>
+        {term && <details className="mt-2 text-sm">
+          <summary className="cursor-pointer text-muted">Фильтры сообщений</summary>
+          <div className="grid gap-2 mt-2">
+            <input aria-label="Имя пользователя" maxLength={64} placeholder="@username" value={author} onChange={e=>{setPage(null);setAuthor(e.target.value)}} className="bg-raised rounded-lg p-2"/>
+            <input aria-label="Дата сообщения" type="date" value={day} onChange={e=>{setPage(null);setDay(e.target.value)}} className="bg-raised rounded-lg p-2"/>
+            <select aria-label="Тип сообщения" value={kind} onChange={e=>{setPage(null);setKind(e.target.value)}} className="bg-raised rounded-lg p-2">
+              <option value="">Все типы</option><option value="text">Текст</option><option value="poll">Опрос</option><option value="checklist">Чек-лист</option>
+            </select>
+          </div>
+        </details>}
+        {term && searchError && <p role="alert" className="text-sm">{searchError} <button onClick={()=>setPage(p=>({...p}))}>Повторить</button></p>}
         {!term && (
           <HScroll className="mt-2 -mx-1" innerClassName="gap-1 px-1 py-1" role="tablist" label="Папки" activeKey={folder} pill>
             {CHAT_FILTERS.map((f) => {
@@ -517,7 +539,8 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                   ))}
                 </section>
               )}
-              {!searching && !foundChats.length && !results.users.length && !results.messages.length && (
+              {results.queries?.length > 0 && <button type="button" disabled={searching} className="w-full py-3 text-accent-ink" onClick={()=>setPage({key:results.key, queries:results.queries})}>{searching ? 'Ищем…' : 'Искать в более ранних сообщениях'}</button>}
+              {!results.queries?.length && !searching && !foundChats.length && !results.users.length && !results.messages.length && (
                 <Empty icon="search" title="Ничего не найдено" text="Попробуйте другое слово или имя сотрудника." />
               )}
             </div>

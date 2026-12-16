@@ -961,7 +961,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const copySelected = () => {
     const out = selectedMsgs
       .filter((m) => m.text && !(m.is_confidential && m.sender?.id !== user.id))
-      .map((m) => `${m.sender?.display_name || 'CompWork'}, ${timeHM(m.created_at)}:\n${m.text}`)
+      .map((m) => `${m.sender?.display_name || 'Comfort'}, ${timeHM(m.created_at)}:\n${m.text}`)
       .join('\n\n')
     if (!out) return toast('В выбранных сообщениях нет текста', 'error')
     navigator.clipboard?.writeText(out).then(() => toast(`Скопировано: ${selectedMsgs.length}`))
@@ -1008,9 +1008,10 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     if (chat?.can_post && plainText && open && msg.kind !== 'poll')
       list.push({ label: selection ? 'Цитировать выделенное' : 'Цитировать фрагмент', icon: 'quote', run: () => (selection ? quoteReply(msg, selection) : setQuoting(msg)) })
     if (chat?.type === 'group') list.push({ label: msg.reply_count ? 'Открыть обсуждение' : 'Обсудить в ветке', icon: 'chat', run: () => openThread(msg) })
-    if (plainText && (!secure || mine) && canRead)
+    if (plainText && (!secure || mine) && canRead) {
       list.push({ label: 'Копировать текст', icon: 'copy', run: () => navigator.clipboard?.writeText(plainText).then(() => toast('Текст скопирован')) })
       if (canSpeak()) list.push({ label: 'Прочитать вслух', icon: 'speaker', run: () => speak(plainText) })
+    }
     const loc = msg.kind === 'location' ? parseLocation(msg.text) : null
     if (loc) list.push({ label: 'Копировать координаты', icon: 'copy', run: () => navigator.clipboard?.writeText(`${loc.lat}, ${loc.lon}`).then(() => toast('Координаты скопированы')) })
     if (!isSecret) list.push({ label: 'Ссылка на сообщение', icon: 'link', run: () => copyLink(msg) })
@@ -1025,6 +1026,15 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         list.push({ label: 'Это просьба ко мне', icon: 'flag', run: () => markCommitment(msg, user.id) })
         if (msg.sender) list.push({ label: `Обещание: ${msg.sender.display_name.split(' ')[0]}`, icon: 'flag', run: () => markCommitment(msg, msg.sender.id) })
       }
+    }
+    if (open && !msg.pending && msg.kind === 'text' && (mine || ['owner', 'admin'].includes(chat?.my_role))) {
+      list.push({ label: msg.is_agreement ? 'Снять отметку решения' : 'Отметить как решение', icon: 'flag', run: async () => {
+        try {
+          const data = await api.post(`/api/messages/${msg.id}/agreement?enabled=${!msg.is_agreement}`)
+          setMessages(items => items.map(item => item.id === msg.id ? {...item, ...data} : item))
+          toast(data.is_agreement ? 'Добавлено в договорённости чата' : 'Отметка снята')
+        } catch (error) { toast(error.message, 'error') }
+      } })
     }
     if (open && (plainText || (msg.file && msg.kind !== 'round'))) list.push({ label: 'Создать задачу', icon: 'tasks', run: () => setTaskFrom(msg) })
     if (open && (plainText || (msg.file && msg.kind !== 'round')) && !chat?.is_saved) list.push({ label: 'Создать встречу', icon: 'calendar', run: () => meetingFrom(msg) })

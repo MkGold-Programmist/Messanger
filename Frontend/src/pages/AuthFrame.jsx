@@ -1,44 +1,34 @@
-import Silk from '../components/ui/Silk'
-import ConversationArt from '../components/ui/ConversationArt'
 import { Logo } from '../components/ui/kit'
-import Icon from '../components/ui/Icon'
+import './auth.css'
 
-const AuthFrame = ({ workspaceName, title, subtitle, children }) => (
-  <div className="min-h-dvh flex bg-panel">
-    <aside className="auth-cover relative overflow-hidden isolate hidden lg:flex w-[46%] max-w-[720px] flex-col justify-between gap-6 p-12 text-white">
-      <Silk />
-      <div className="flex items-center gap-3">
-        <Logo size={46} inverted />
-        <div>
-          <p className="font-brand font-bold text-lg leading-tight">CompWork</p>
-          <p className="text-sm text-white/85">{workspaceName || 'Корпоративный мессенджер'}</p>
-        </div>
-      </div>
-      <div className="mx-auto max-w-md">
-        <ConversationArt className="mx-auto mb-7 w-[230px] max-h-[26vh] text-white" />
-        <h1 className="font-display font-bold text-[clamp(36px,3.6vw,58px)] leading-[1.07]">Свои разговоры — за своими стенами.</h1>
-        <p className="mt-5 text-[17px] leading-relaxed text-white/85">Обсуждайте проекты, ставьте задачи и согласовывайте решения в чате команды.</p>
-      </div>
-      <div className="flex items-center gap-2 text-sm text-white/90">
-        <Icon name="shield" /> Доступ по приглашению компании
-      </div>
+function Signature({ workspaceName }) {
+  return <div className="comfort-signature">
+    <Logo size={44} />
+    <div><strong>Comfort</strong><span>{workspaceName || 'Корпоративный мессенджер'}</span></div>
+  </div>
+}
+
+export default function AuthFrame({ workspaceName, title, subtitle, children }) {
+  return <main className="comfort-auth">
+    <aside className="comfort-cover">
+      <Signature workspaceName={workspaceName} />
+      <svg className="comfort-print" viewBox="0 0 500 450" aria-hidden="true">
+        <defs><linearGradient id="comfort-ribbon" x1="0" y1="0" x2=".8" y2="1"><stop stopColor="#ecddff"/><stop offset=".48" stopColor="#ba9df6"/><stop offset=".75" stopColor="#8162b4"/><stop offset="1" stopColor="#b4e9d9"/></linearGradient></defs>
+        <g transform="rotate(-12 250 225)">
+          <path d="M375 132C302 34 121 61 98 194c-9 54 10 102 49 132l-16 61 87-34c67 11 129-15 164-72" fill="none" stroke="url(#comfort-ribbon)" strokeWidth="58" strokeLinejoin="round"/>
+          <path d="M361 123C282 47 145 78 119 186" fill="none" stroke="#eee2ff" strokeOpacity=".65" strokeWidth="2"/>
+          <circle className="comfort-dot" cx="383" cy="208" r="26" fill="#9ef0cf"/>
+        </g>
+      </svg>
+      <div className="comfort-caption"><p>Рабочее пространство</p><h2>{workspaceName || 'Команда в Comfort'}</h2></div>
     </aside>
-
-    <section className="auth-stage flex-1 flex items-center justify-center p-4 sm:p-10 relative isolate overflow-hidden">
-      <div className="auth-card w-full max-w-[440px] animate-pop border rounded-[28px] px-6 py-8 sm:px-10 sm:py-10">
-        <div className="lg:hidden flex items-center gap-3 mb-8">
-          <Logo size={44} />
-          <div>
-            <p className="font-brand font-bold text-lg leading-tight">Comp<span className="text-accent-ink">Work</span></p>
-            <p className="text-sm text-muted">{workspaceName || 'Корпоративный мессенджер'}</p>
-          </div>
-        </div>
-        <h2 className="font-display font-bold text-[28px]">{title}</h2>
-        {subtitle && <p className="text-muted mt-2 mb-8">{subtitle}</p>}
+    <section className="comfort-form">
+      <header><Signature workspaceName={workspaceName}/></header>
+      <div className="comfort-fields">
+        <h1>{title}</h1>
+        {subtitle && <p className="comfort-subtitle">{subtitle}</p>}
         {children}
       </div>
     </section>
-  </div>
-)
-
-export default AuthFrame
+  </main>
+}

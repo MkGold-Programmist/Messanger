@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { absoluteUrl, api } from '../../lib/api'
 import { uploadFile } from '../../lib/files'
-import { BASTION_STICKERS, loadStickers, recentStickers } from '../../lib/stickers'
+import { BASTION_STICKERS, COMFORT_STICKERS, stickerByName, loadStickers, recentStickers } from '../../lib/stickers'
 import { loadGifs, setGifs } from '../../lib/extras'
 import { klipySearch, klipyShare } from '../../lib/klipy'
 import { Spinner } from '../ui/kit'
@@ -74,12 +74,13 @@ const StickersTab = ({ onSticker, onError }) => {
     }
   }
   const cell = (ref, title) => <StickerCell key={ref} ref_={ref} file={files[ref]} title={title} onPick={onSticker} onFav={toggleFav} fav={favs.includes(ref)} />
-  const titleOf = (ref) => (ref.startsWith('bastion/') ? BASTION_STICKERS.find((s) => `bastion/${s.name}` === ref)?.label || 'Стикер' : 'Стикер')
+  const titleOf = (ref) => (ref.startsWith('bastion/') ? stickerByName[ref.slice(8)]?.label || 'Стикер' : 'Стикер')
 
   return (
     <div className="max-h-72 overflow-y-auto px-2 pb-2">
       {recent.filter(known).length > 0 && <Section title="Недавние">{recent.filter(known).slice(0, 12).map((r) => cell(r, titleOf(r)))}</Section>}
       {favs.filter(known).length > 0 && <Section title="Избранные">{favs.filter(known).map((r) => cell(r, titleOf(r)))}</Section>}
+      <Section title="Команда Comfort">{COMFORT_STICKERS.map((s) => cell(`bastion/${s.name}`, s.label))}</Section>
       <Section title="Бастик">{BASTION_STICKERS.map((s) => cell(`bastion/${s.name}`, s.label))}</Section>
       {!data ? (
         <div className="py-3 grid place-items-center"><Spinner className="w-5 h-5" /></div>

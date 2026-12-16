@@ -58,7 +58,7 @@ def request(
 ) -> tuple[int, bytes, dict]:
     if check_host:
         check_public_https(url)
-    req = urllib.request.Request(url, data=body, method=method, headers={"User-Agent": "CompWork/2.0", **(headers or {})})
+    req = urllib.request.Request(url, data=body, method=method, headers={"User-Agent": "Comfort/2.0", **(headers or {})})
     try:
         with _opener.open(req, timeout=timeout) as resp:
             data = resp.read(max_bytes + 1)

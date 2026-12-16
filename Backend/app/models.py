@@ -251,6 +251,7 @@ class Message(Base):
     file_id: Mapped[str | None] = mapped_column(ForeignKey("files.id", ondelete="SET NULL"), nullable=True)
     reply_to_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     forwarded_from: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    is_agreement: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     is_confidential: Mapped[bool] = mapped_column(Boolean, default=False)
     # «Виза»: сообщение требует ознакомления (ack) или согласования (approve) от участников чата.
     request_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)

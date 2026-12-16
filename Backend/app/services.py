@@ -510,6 +510,7 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
                 "bot_name": m.bot_name,
                 "forwarded_from": m.forwarded_from,
                 "is_confidential": m.is_confidential,
+                "is_agreement": bool(m.is_agreement) and not deleted,
                 "urgent": bool(m.urgent),
                 "silent": bool(m.silent),
                 "mention_all": bool(m.mention_all),

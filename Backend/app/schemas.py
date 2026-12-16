@@ -229,7 +229,7 @@ class PinIn(BaseModel):
 
 class ChatSearchIn(BaseModel):
     q: str = Field(default="", max_length=100)
-    category: Literal["all", "files", "media", "audio", "poll", "checklist", "replies", "reacted", "popular"] = "all"
+    category: Literal["all", "files", "media", "audio", "poll", "checklist", "replies", "reacted", "popular", "agreements"] = "all"
     sender_id: str | None = Field(default=None, max_length=36)
     start: AwareDatetime | None = None
     end: AwareDatetime | None = None

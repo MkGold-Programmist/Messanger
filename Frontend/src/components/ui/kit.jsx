@@ -1,5 +1,5 @@
 import TabArt from './TabArt'
-/* Базовые элементы интерфейса CompWork. */
+/* Базовые элементы интерфейса Comfort. */
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { avatarColor, initials } from '../../lib/format'
@@ -147,17 +147,6 @@ export const RoleTag = ({ role }) => {
   return null
 }
 
-// Знак CompWork: щит (защита) с облачком сообщения внутри.
-const MARK_PATH = 'M12 2.3 19.8 5.2V11c0 4.7-3.2 8.6-7.8 10.5C7.4 19.6 4.2 15.7 4.2 11V5.2Z M9.6 7.4H14.4A2 2 0 0 1 16.4 9.4V11.6A2 2 0 0 1 14.4 13.6H11.4L8.9 15.6V13.45A2 2 0 0 1 7.6 11.6V9.4A2 2 0 0 1 9.6 7.4Z M9.1 10.5a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0Z M11.2 10.5a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0Z M13.3 10.5a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0Z'
-
-// tone: 'brand' — красная плитка; 'inverted' — белая; 'rail' — по теме навигации (белая на красном, красная на чёрном).
-export const Logo = ({ size = 40, inverted = false, tone, className = '' }) => (
-  <span
-    className={`grid place-items-center shrink-0 ${tone === 'rail' ? 'bg-rail-logo-bg text-rail-logo-fg' : inverted ? 'bg-white text-accent-ink' : 'bg-accent text-white'} ${className}`}
-    style={{ width: size, height: size, borderRadius: size * 0.3 }}
-  >
-    <svg viewBox="0 0 24 24" width={size * 0.62} height={size * 0.62} aria-hidden="true">
-      <path d={MARK_PATH} fill="currentColor" fillRule="evenodd" />
-    </svg>
-  </span>
+export const Logo = ({ size = 40, className = '' }) => (
+  <img src="/favicon.svg" width={size} height={size} alt="Comfort" draggable={false} className={`shrink-0 ${className}`} />
 )

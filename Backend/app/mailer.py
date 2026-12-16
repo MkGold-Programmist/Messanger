@@ -52,7 +52,7 @@ def app_url(ws: Workspace | None) -> str | None:
     return url if url.startswith("https://") or url.startswith("http://localhost") or url.startswith("http://127.0.0.1") else None
 
 
-def send(cfg: MailConfig, to: str, subject: str, text: str, html: str, company: str = "CompWork") -> None:
+def send(cfg: MailConfig, to: str, subject: str, text: str, html: str, company: str = "Comfort") -> None:
     msg = EmailMessage()
     msg["Subject"] = subject
     msg["From"] = formataddr((company, cfg.sender)) if "<" not in cfg.sender else cfg.sender
@@ -88,15 +88,15 @@ def _layout(company: str, title: str, body_html: str, button: tuple[str, str] | 
         label, href = button
         btn = (
             f'<tr><td style="padding:8px 0 24px"><a href="{escape(href)}" '
-            'style="display:inline-block;background:#d71f2b;color:#ffffff;text-decoration:none;font-weight:700;'
+            'style="display:inline-block;background:#49347e;color:#ffffff;text-decoration:none;font-weight:700;'
             f'font-size:15px;padding:14px 26px;border-radius:12px">{escape(label)}</a></td></tr>'
             f'<tr><td style="font-size:12px;color:#8a8a93;padding-bottom:20px;word-break:break-all">Кнопка не работает? Скопируйте ссылку: {escape(href)}</td></tr>'
         )
     return f"""<!doctype html><html lang="ru"><body style="margin:0;background:#f4f4f6;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#17171a">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f6;padding:32px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:20px;padding:32px">
-<tr><td style="padding-bottom:24px"><span style="display:inline-block;width:40px;height:40px;border-radius:12px;background:#d71f2b;color:#fff;font-weight:800;font-size:18px;line-height:40px;text-align:center">C</span>
-<span style="font-weight:800;font-size:18px;vertical-align:middle;margin-left:10px">Comp<span style="color:#d71f2b">Work</span></span></td></tr>
+<tr><td style="padding-bottom:24px"><span style="display:inline-block;width:40px;height:40px;border-radius:12px;background:#49347e;color:#fff;font-weight:800;font-size:18px;line-height:40px;text-align:center">C</span>
+<span style="font-weight:800;font-size:18px;vertical-align:middle;margin-left:10px">Comfort</span></td></tr>
 <tr><td style="font-size:22px;font-weight:800;padding-bottom:12px">{escape(title)}</td></tr>
 <tr><td style="font-size:15px;line-height:1.55;padding-bottom:20px">{body_html}</td></tr>
 {btn}

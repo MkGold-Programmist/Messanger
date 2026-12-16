@@ -636,6 +636,12 @@ const Composer = ({
   }
 
   const onKeyDown = (e) => {
+    const shortcut = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && { KeyB: '**', KeyI: '_' }[e.code]
+    if (shortcut) {
+      e.preventDefault()
+      insertFormat(shortcut)
+      return
+    }
     if (slash !== null && slashItems.length) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
@@ -945,6 +951,10 @@ const Composer = ({
               <Suspense fallback={<div className="h-72 grid place-items-center"><span className="w-6 h-6 rounded-full border-2 border-line border-t-accent animate-spin" /></div>}>
                 <EmojiPanel onPick={insertEmoji} />
               </Suspense>
+            </div>
+          )}
+          {panel === 'format' && (
+            <div role="group" aria-label="Форматирование">
               <div className="flex flex-wrap items-center gap-1 px-2 py-1.5 border-t border-line mt-1">
                 {[['**', 'Ж', 'font-bold'], ['_', 'К', 'italic'], ['~~', 'З', 'line-through'], ['||','Спойлер','text-xs'], ['`', '</>', 'font-mono text-[12px]']].map(([w, l, cls]) => (
                   <button key={w} type="button" onClick={() => insertFormat(w)} className={`h-8 min-w-9 px-2 rounded-lg hover:bg-hover cursor-pointer ${cls}`} title="Форматирование выделенного текста">
@@ -1008,11 +1018,15 @@ const Composer = ({
                 value={text}
                 onChange={change}
                 onKeyDown={onKeyDown}
+                onSelect={e => {
+                  if (e.target.selectionStart !== e.target.selectionEnd) setPanel('format')
+                }}
                 onPaste={onPaste}
                 placeholder={secret ? 'Секретное сообщение' : visa?.kind === 'task' ? 'Что нужно сделать?' : visa ? 'Что нужно согласовать или прочитать?' : confidential ? 'Конфиденциальное сообщение…' : 'Сообщение'}
-                className="flex-1 resize-none bg-transparent outline-none focus-visible:outline-none py-2.5 px-1 text-[15px] leading-[1.38] placeholder:text-faint max-h-[180px]"
+                className="flex-1 min-w-0 resize-none bg-transparent outline-none focus-visible:outline-none py-2.5 px-1 text-[15px] leading-[1.38] placeholder:text-faint max-h-[180px]"
                 aria-label="Текст сообщения"
               />
+              <button type="button" aria-label="Форматирование текста" aria-expanded={panel === 'format'} onMouseDown={e => e.preventDefault()} onClick={() => setPanel(panel === 'format' ? null : 'format')} className="rounded-lg px-2 h-10 text-sm font-semibold text-muted hover:bg-hover">Aa</button>
               <IconButton icon="smile" label={secret ? 'Эмодзи и форматирование' : 'Эмодзи, стикеры и GIF'} active={panel === 'emoji'} onClick={() => setPanel(panel === 'emoji' ? null : 'emoji')} />
               <input
                 ref={fileRef}

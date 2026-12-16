@@ -207,7 +207,7 @@ export const ChatsProvider = ({ children }) => {
   const unreadTotal = useMemo(() => chats.reduce((sum, c) => sum + (c.is_muted || c.is_archived ? 0 : c.unread_count), 0), [chats])
 
   useEffect(() => {
-    document.title = unreadTotal ? `(${unreadTotal}) CompWork` : 'CompWork'
+    document.title = unreadTotal ? `(${unreadTotal}) Comfort` : 'Comfort'
     if ('setAppBadge' in navigator) (unreadTotal ? navigator.setAppBadge(unreadTotal) : navigator.clearAppBadge?.())?.catch?.(() => {})
   }, [unreadTotal])
 

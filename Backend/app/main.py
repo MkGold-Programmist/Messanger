@@ -1,4 +1,4 @@
-"""CompWork — корпоративный мессенджер. FastAPI-бэкенд."""
+"""Comfort — корпоративный мессенджер. FastAPI-бэкенд."""
 from __future__ import annotations
 
 import os
@@ -17,7 +17,7 @@ from .routers import admin, ai, auth, bots, calendar, calls, chats, commitments,
 _PROD = bool(os.getenv("VERCEL")) and not settings.debug
 
 app = FastAPI(
-    title="CompWork Messenger API",
+    title="Comfort Messenger API",
     version="2.0.0",
     description="Закрытый мессенджер для компаний: личные чаты, группы, шифрование данных в базе, журнал аудита.",
     # На проде схема API не публикуется: меньше подсказок для автоматических сканеров.
