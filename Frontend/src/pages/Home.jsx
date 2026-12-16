@@ -8,6 +8,7 @@ import { useChats } from '../context/ChatsContext'
 import { Logo, Spinner } from '../components/ui/kit'
 import Silk from '../components/ui/Silk'
 import ChatBackdrop from '../components/chat/ChatBackdrop'
+import FocusAgenda from '../components/work/FocusAgenda'
 import './welcome.css'
 
 const ChatView = lazy(() => import('../components/chat/ChatView'))
@@ -72,6 +73,7 @@ const Home = () => {
                     {pending.length>0 && <button type="button" onClick={()=>openMessage(pending[0].chat_id,pending[0].id)}><Icon name="stamp"/><span>Ждут вашей визы</span><b>{pending.length}</b></button>}
                   </div>
                 </div>
+                <FocusAgenda />
                 <section className="cw-resume" aria-label="Продолжить общение"><div className="cw-resume-heading"><h2>Продолжить общение</h2><span>{unreadTotal} непрочитанных</span></div>{chats.filter(c => !c.is_archived && !c.is_saved).slice(0,4).map(c => <button type="button" className="cw-resume-row" key={c.id} onClick={() => navigate("/c/" + c.id)}><span className="cw-resume-avatar" aria-hidden="true">{(c.title || "?").slice(0,1)}</span><span className="cw-resume-title">{c.title || "Чат"}</span>{c.unread_count > 0 && <span className="cw-resume-count">{c.unread_count}</span>}</button>)}</section>
 <p className="cw-welcome-hint">{unreadTotal>0?`Непрочитанных сообщений: ${unreadTotal}`:'Выберите чат слева, чтобы продолжить общение.'}</p>
               </div>

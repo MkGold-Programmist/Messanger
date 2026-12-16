@@ -273,7 +273,7 @@ def release_scheduled(db: Session, force: bool = False) -> None:
     if not _due("release", force):
         return
     now = utcnow()
-    due = list(db.execute(select(Message).where(Message.scheduled_at.is_not(None), Message.scheduled_at <= now).order_by(Message.scheduled_at)).scalars())
+    due = list(db.execute(select(Message).where(Message.scheduled_at.is_not(None), Message.scheduled_at <= now).order_by(Message.scheduled_at, Message.id).with_for_update(skip_locked=True)).scalars())
     if not due:
         return
     released: list[Message] = []
@@ -307,6 +307,9 @@ def release_scheduled(db: Session, force: bool = False) -> None:
             updated_at=now,
             expires_at=now + timedelta(seconds=chat.ttl_seconds) if chat and chat.ttl_seconds else None,
         )
+        if old.client_id is not None:
+            old.client_id = None
+            db.flush()
         db.add(fresh)
         db.flush()
         poll = db.execute(select(Poll).where(Poll.message_id == old.id)).scalar_one_or_none()

@@ -285,3 +285,44 @@ def draft_reply(chat_id: str, data: DraftIn, request: Request, user: User = Depe
         + "\n\n<переписка>\n" + text + "\n</переписка>"
     )
     return {"text": _ask(client, prompt, max_tokens=3000)}
+
+
+class MemoryQuestion(BaseModel):
+    question: str = Field(min_length=1, max_length=500)
+
+
+@router.post("/chats/{chat_id}/memory")
+def project_memory(chat_id: str, data: MemoryQuestion, request: Request,
+                   user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    chat, _ = _chat_for_ai(db, chat_id, user)
+    question = data.question.strip()
+    if not question:
+        raise HTTPException(422, "Введите вопрос")
+    rows = db.scalars(select(Message).where(
+        Message.chat_id == chat.id, Message.kind == "text", Message.deleted_at.is_(None),
+        Message.is_confidential.is_(False), alive_filter(),
+    ).order_by(Message.id.desc()).limit(80))
+    excerpts = {}
+    for row in rows:
+        text = decrypt_text(row.text_enc) or ""
+        if text and not is_e2e(text):
+            excerpts[row.id] = {"id": row.id, "sender": row.sender.display_name if row.sender else "Бот",
+                                "excerpt": text[:600]}
+    missing = {"answer": "В последних сообщениях проекта нет подтверждённого ответа.", "sources": []}
+    if not excerpts:
+        return missing
+    schema = {"type": "object", "properties": {"answer": {"type": "string"},
+              "sources": {"type": "array", "items": {"type": "integer"}}},
+              "required": ["answer", "sources"], "additionalProperties": False}
+    prompt = ("Ответь на вопрос только по приведённым сообщениям. В sources укажи ID сообщений, "
+              "подтверждающих ответ. Если данных недостаточно, оставь sources пустым.\n" +
+              json.dumps({"question": question, "messages": list(reversed(excerpts.values()))}, ensure_ascii=False))
+    raw = _ask(_client(db, user, request, "memory"), prompt, schema=schema)
+    try:
+        result = json.loads(raw)
+        ids = list(dict.fromkeys(result["sources"]))
+        if not ids or any(mid not in excerpts for mid in ids):
+            return missing
+        return {"answer": result["answer"], "sources": [excerpts[mid] for mid in ids]}
+    except (ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(502, "Некорректный ответ помощника") from exc

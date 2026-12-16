@@ -120,6 +120,17 @@ def _add_missing_columns() -> None:
         for table in Base.metadata.sorted_tables:
             if table.name not in existing_tables:
                 continue
+            if table.name == "messages" and not any(i["name"] == "uq_messages_client" for i in inspect(conn).get_indexes("messages")):
+                # Preserve duplicate historical rows and their references. Retries resolve to the oldest.
+                conn.execute(text("""
+                    UPDATE messages SET client_id = NULL WHERE id IN (
+                        SELECT id FROM (
+                            SELECT id, ROW_NUMBER() OVER (
+                                PARTITION BY chat_id, sender_id, client_id ORDER BY id
+                            ) AS ordinal FROM messages WHERE client_id IS NOT NULL
+                        ) ranked WHERE ordinal > 1
+                    )
+                """))
             have = {i["name"] for i in inspect(conn).get_indexes(table.name)}
             for index in table.indexes:
                 if index.name and index.name not in have:
