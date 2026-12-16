@@ -1,5 +1,7 @@
 # Зависимости и кэши сборки не храним в репозитории
 node_modules/
+.npm-cache/
+.venv/
 .vite/
 dist/
 __pycache__/

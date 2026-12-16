@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..deps import get_current_user
 from ..models import User, utcnow
-from ..models_work import Deal, Event, EventAttendee, Task, TaskMember, WorkRoutine
+from ..models_work import Deal, Event, EventAttendee, Task, TaskMember, WorkRoutine, PersonalPlanItem
 from .calendar import serialize_events
 from .commitments import list_commitments, tz_of
 from .crm import OPEN_STAGES, serialize_deals
@@ -26,6 +26,57 @@ from ..security import encrypt_text, decrypt_text
 router = APIRouter(prefix="/api", tags=["work"])
 
 STALE_DAYS = 14  # сделка без движения дольше двух недель — «застряла»
+
+
+class PlanIn(BaseModel):
+    text: str = Field(min_length=1, max_length=180)
+
+
+class PlanDone(BaseModel):
+    done: bool
+
+
+def plan_dict(item):
+    return {"id": item.id, "text": decrypt_text(item.text_enc), "done": item.done}
+
+
+@router.get("/work/plan")
+def plan(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return [plan_dict(i) for i in db.scalars(select(PersonalPlanItem)
+            .where(PersonalPlanItem.owner_id == user.id).order_by(PersonalPlanItem.created_at, PersonalPlanItem.id))]
+
+
+@router.post("/work/plan", status_code=201)
+def add_plan(data: PlanIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from uuid import uuid4
+    text = data.text.strip()
+    if not text:
+        raise HTTPException(422, "Введите название дела")
+    item = PersonalPlanItem(id=str(uuid4()), owner_id=user.id, text_enc=encrypt_text(text))
+    db.add(item)
+    db.commit()
+    return plan_dict(item)
+
+
+def owned_plan(db, item_id, user):
+    item = db.get(PersonalPlanItem, item_id)
+    if item is None or item.owner_id != user.id:
+        raise HTTPException(404, "Дело не найдено")
+    return item
+
+
+@router.patch("/work/plan/{item_id}")
+def mark_plan(item_id: str, data: PlanDone, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = owned_plan(db, item_id, user)
+    item.done = data.done
+    db.commit()
+    return plan_dict(item)
+
+
+@router.delete("/work/plan/{item_id}", status_code=204)
+def remove_plan(item_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    db.delete(owned_plan(db, item_id, user))
+    db.commit()
 
 
 @router.get("/work/today")

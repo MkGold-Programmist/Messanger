@@ -326,6 +326,30 @@ def test_scheduled_delivery_preserves_metadata():
         assert fresh.quote_enc == "encrypted-quote"
         assert fresh.link_preview_enc == "encrypted-preview"
         assert fresh.bot_name == "Test bot"
+        # Do not consume another test's per-sender anti-spam allowance.
+        db.delete(fresh)
+        db.commit()
+
+
+def test_private_plan_permissions_and_storage():
+    from app.models_work import PersonalPlanItem
+    assert client.get("/api/work/plan").status_code == 401
+    assert client.post("/api/work/plan", json={"text": "   "}, headers=auth("alice")).status_code == 422
+    created = client.post("/api/work/plan", json={"text": "Private planning note"}, headers=auth("alice"))
+    assert created.status_code == 201, created.text
+    item = created.json()
+    assert item["done"] is False
+    with SessionLocal() as db:
+        stored = db.get(PersonalPlanItem, item["id"])
+        assert stored.text_enc != "Private planning note"
+    assert item in client.get("/api/work/plan", headers=auth("alice")).json()
+    assert item not in client.get("/api/work/plan", headers=auth("bob")).json()
+    url = "/api/work/plan/" + item["id"]
+    assert client.patch(url, json={"done": True}, headers=auth("bob")).status_code == 404
+    assert client.delete(url, headers=auth("bob")).status_code == 404
+    assert client.patch(url, json={"done": True}, headers=auth("alice")).json()["done"] is True
+    assert client.delete(url, headers=auth("alice")).status_code == 204
+    assert client.patch(url, json={"done": False}, headers=auth("alice")).status_code == 404
 
 
 def test_wallpaper_image():
@@ -649,7 +673,8 @@ def test_silent_message_no_push(monkeypatch):
     cid = STATE["direct"]
     m = client.post(f"/api/chats/{cid}/messages", json={"text": "без звука", "silent": True}, headers=auth("alice")).json()
     assert m["silent"] is True and sent == []
-    client.post(f"/api/chats/{cid}/messages", json={"text": "со звуком"}, headers=auth("alice"))
+    response = client.post(f"/api/chats/{cid}/messages", json={"text": "со звуком"}, headers=auth("alice"))
+    assert response.status_code == 201, response.text
     assert sent and sent[-1]["body"] == "со звуком"
     webpush.vapid_private_key.cache_clear()
 
