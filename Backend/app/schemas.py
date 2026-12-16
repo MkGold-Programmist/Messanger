@@ -96,8 +96,8 @@ class ProfileUpdate(BaseModel):
     status_emoji: str | None = Field(default=None, max_length=16)
     avatar: Avatar = None
     theme: str | None = Field(default=None, pattern="^(light|dark|system)$")
-    design: Literal["studio","space","study","office","terminal","garden","ocean","paper","gallery","amber","mono","alpine"] | None = None
-    message_font: Literal["system","serif","mono","human"] | None = None
+    design: Literal["studio","space","study","office","terminal","garden","ocean","paper","gallery","amber","mono","alpine","atelier","noir","fjord","iris"] | None = None
+    message_font: Literal["system","serif","mono","human","editorial","compact","golos"] | None = None
     message_size: int | None = Field(default=None, ge=13, le=22)
     accent: str | None = Field(default=None, max_length=16)
     wallpaper: str | None = Field(default=None, max_length=32)
@@ -371,6 +371,7 @@ class ChecklistToggleIn(BaseModel):
 
 
 class PollIn(BaseModel):
+    closes_at: datetime | None = None
     options: list[str] = Field(min_length=2, max_length=10)
     multiple: bool = False
     anonymous: bool = False

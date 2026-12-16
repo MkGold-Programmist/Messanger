@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { clearOutbox } from '../lib/outbox'
+import { clearOutbox, setOutboxOwner } from '../lib/outbox'
 import { api, refreshSession, tokenStore } from '../lib/api'
 import { disablePush } from '../lib/push'
 import { wipeDeviceKey } from '../lib/e2e'
@@ -34,6 +34,7 @@ export const AppProvider = ({ children }) => {
 
   const acceptAuth = useCallback((data) => {
     tokenStore.set(data.access_token)
+    setOutboxOwner(data.user?.id)
     setUser(data.user)
     setWorkspace(data.workspace)
   }, [])
@@ -41,6 +42,7 @@ export const AppProvider = ({ children }) => {
   // Сеанс истёк или завершён с другого устройства — просто показываем вход.
   const dropSession = useCallback(() => {
     tokenStore.set(null)
+    setOutboxOwner(null)
     setUser(null)
     setWorkspace(null)
   }, [])
@@ -51,6 +53,7 @@ export const AppProvider = ({ children }) => {
     await disablePush().catch(() => {})
     await wipeDeviceKey() // ключи секретных чатов этого устройства уничтожаются
     clearOutbox()
+    setOutboxOwner(null)
     await api.post('/api/auth/logout').catch(() => {})
     tokenStore.set(null)
     window.location.replace('/login')
@@ -72,11 +75,12 @@ export const AppProvider = ({ children }) => {
   }, [acceptAuth, dropSession])
 
   // Продлеваем access-токен заранее, чтобы запросы не упирались в 401.
+  const sessionUserId = user?.id
   useEffect(() => {
-    if (!user) return
+    if (!sessionUserId) return
     const id = setInterval(() => refreshSession().catch(() => {}), 12 * 60 * 1000)
     return () => clearInterval(id)
-  }, [user])
+  }, [sessionUserId])
 
   useEffect(() => {
     const onLogout = () => dropSession()
@@ -86,7 +90,10 @@ export const AppProvider = ({ children }) => {
 
   // Тема «как в системе» реагирует на смену системной темы на лету.
   useEffect(() => {
-    const theme = user?.theme || localStorage.getItem('bastion.theme') || 'system'
+    let theme = user?.theme || 'system'
+    if (!user?.theme) {
+      try { theme = localStorage.getItem('bastion.theme') || 'system' } catch { /* private mode */ }
+    }
     applyAppearance(theme)
     if (theme !== 'system') return
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
@@ -96,7 +103,10 @@ export const AppProvider = ({ children }) => {
   }, [user?.theme])
 
   // Цвет мессенджера: из профиля (на всех устройствах один), до входа — из памяти устройства.
-  useEffect(() => { applyStyle(user) }, [user])
+  const design = user?.design
+  const messageFont = user?.message_font
+  const messageSize = user?.message_size
+  useEffect(() => { applyStyle({ design, message_font: messageFont, message_size: messageSize }) }, [design, messageFont, messageSize])
   const accent = user?.accent
   useEffect(() => {
     if (accent !== undefined) applyAccent(accent)

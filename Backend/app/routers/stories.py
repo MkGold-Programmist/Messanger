@@ -24,7 +24,7 @@ from ..work_common import dec, enc, is_admin, iso, mini_user, users_map
 
 router = APIRouter(prefix="/api/stories", tags=["stories"])
 
-BACKGROUNDS = ("ember", "sunset", "ocean", "mint", "violet", "night", "gold", "rose")
+BACKGROUNDS = ("ember", "sunset", "ocean", "mint", "violet", "night", "gold", "rose", "ink", "jade", "copper", "iris", "bluehour", "berry")
 REACTIONS = ("❤️", "🔥", "👏", "😂", "😮", "🎉", "👍", "🙏")
 DURATIONS = (6, 12, 24, 48, 168)  # часов
 MAX_ACTIVE = 30  # одновременно живых историй у одного автора

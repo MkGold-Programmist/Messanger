@@ -38,6 +38,8 @@ import { Avatar, Spinner, Toggle } from '../ui/kit'
 import Icon from '../ui/Icon'
 import HScroll from '../ui/HScroll'
 import Ring from './StoryRing'
+import { studioSnapshot } from '../../lib/studio'
+import './socialPolish.css'
 
 const MAX_VIDEO_S = 60
 
@@ -83,6 +85,7 @@ const StoryChip = ({ group, label, onOpen, onAdd, mine = false, delay = 0 }) => 
 export const StoriesBar = ({ openAuthor, onOpened }) => {
   const { user } = useApp()
   const data = useStories()
+  const [onlyNew,setOnlyNew] = useState(false)
   const open = (authorId, el) => openStories(authorId, el)
   const setComposer = () => openStoryComposer()
 
@@ -99,6 +102,7 @@ export const StoriesBar = ({ openAuthor, onOpened }) => {
       <div className="px-4 flex items-center gap-2 mb-2">
         <h2 className="font-bold text-[15px]">Истории</h2>
         {data?.unseen > 0 && <span className="h-5 px-1.5 rounded-full bg-accent text-accent-fg text-[11px] font-bold grid place-items-center animate-badge">{data.unseen} новых</span>}
+        <button type="button" aria-pressed={onlyNew} onClick={()=>setOnlyNew(v=>!v)} className="cw-story-filter">Новые</button>
         <button type="button" onClick={() => setComposer(true)} className="ml-auto h-8 pl-2.5 pr-3 rounded-full text-[13px] font-semibold text-accent-ink hover:bg-accent-soft inline-flex items-center gap-1 cursor-pointer transition-colors">
           <Icon name="plus" className="w-4 h-4" strokeWidth={2.4} /> Добавить
         </button>
@@ -112,13 +116,14 @@ export const StoriesBar = ({ openAuthor, onOpened }) => {
               <span className="h-2.5 w-12 rounded-full bg-hover animate-pulse" />
             </div>
           ))}
-        {data?.groups.map((g, i) => (
+        {data?.groups.filter(g=>!onlyNew||g.unseen>0).map((g, i) => (
           <StoryChip key={g.author.id} group={g} label={g.author.display_name.split(' ')[0]} delay={Math.min(i, 10) * 35} onOpen={(el) => open(g.author.id, el)} />
         ))}
-        {data && !data.groups.length && !data.mine && (
+        {onlyNew && data && !data.groups.some(g=>g.unseen>0) && <p className="self-center text-xs text-muted px-3">Все истории просмотрены</p>}
+        {data && !onlyNew && !data.groups.length && !data.mine && (
           <button type="button" onClick={() => setComposer(true)} className="row-in shrink-0 self-center ml-1 mr-3 max-w-[300px] text-left rounded-2xl bg-hover/70 hover:bg-hover px-3.5 py-2.5 cursor-pointer transition-colors">
             <span className="block text-[13.5px] font-bold">Расскажите, что происходит ✨</span>
-            <span className="block text-[12.5px] text-muted">Фото с мероприятия, новость отдела, итоги недели. История исчезнет сама через сутки.</span>
+            <span className="block text-[12.5px] text-muted">Фото с мероприятия, новость отдела, итоги недели. Выберите срок публикации от 6 часов до недели.</span>
           </button>
         )}
       </HScroll>
@@ -213,6 +218,8 @@ const StoryViewer = ({ ids, startGi, origin, onClose, onCreate }) => {
   const [muted, setMuted] = useState(false)
   const [closing, setClosing] = useState(false)
   const [reply, setReply] = useState('')
+  const replyLock = useRef(false)
+  const reactionLock = useRef(false)
   const [bursts, setBursts] = useState([])
   const [now, setNow] = useState(0)
   const ready = story?.kind === 'text' || (story != null && loadedId === story.id)
@@ -275,7 +282,7 @@ const StoryViewer = ({ ids, startGi, origin, onClose, onCreate }) => {
   // Следующее фото — заранее, чтобы листалось без белых вспышек.
   useEffect(() => {
     const n = group?.stories[si + 1] || byId[ids[pos.gi + 1]]?.stories[0]
-    if (n?.kind === 'photo' && n.file && (n.file.parts || 1) <= 1) new Image().src = absoluteUrl(n.file.url)
+    if (!studioSnapshot().performance && n?.kind === 'photo' && n.file && (n.file.parts || 1) <= 1) new Image().src = absoluteUrl(n.file.url)
   }, [group, si, byId, ids, pos.gi])
 
   // ---- таймер и полоска прогресса (без перерисовок React на каждом кадре) ----
@@ -307,7 +314,7 @@ const StoryViewer = ({ ids, startGi, origin, onClose, onCreate }) => {
       if (p >= 1 && story.kind !== 'video') return next()
       raf = requestAnimationFrame(tick)
     }
-    raf = requestAnimationFrame(tick)
+    if (!paused) raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
   }, [story, paused, next])
 
@@ -405,12 +412,15 @@ const StoryViewer = ({ ids, startGi, origin, onClose, onCreate }) => {
     if (el) {
       el.style.transition = ''
       el.style.transform = ''
+      el.parentElement?.style.removeProperty('--dim')
     }
   }
 
   // ---- реакции и ответ ----
   const burstSeq = useRef(0)
   const react = async (emoji) => {
+    if (reactionLock.current) return
+    reactionLock.current = true
     const k = ++burstSeq.current
     setBursts((b) => [...b, { k, emoji, on: story.reaction !== emoji }])
     setTimeout(() => setBursts((b) => b.filter((x) => x.k !== k)), 1300)
@@ -418,20 +428,21 @@ const StoryViewer = ({ ids, startGi, origin, onClose, onCreate }) => {
       await reactStory(story, emoji)
     } catch (e) {
       toast(e.message, 'error')
-    }
+    } finally { reactionLock.current = false }
   }
   const sendReply = async () => {
     const text = reply.trim()
-    if (!text) return
+    if (!text || replyLock.current) return
+    replyLock.current = true
     setReply('')
     document.activeElement?.blur?.()
     try {
       await replyToStory(story, group.author, text)
       toast(`Ответ отправлен в личные сообщения · ${group.author.display_name}`)
     } catch (e) {
-      setReply(text)
+      setReply(current=>current || text)
       toast(e.message, 'error')
-    }
+    } finally { replyLock.current = false }
   }
   const remove = async () => {
     setMenu(false)
@@ -762,9 +773,10 @@ export const StoryComposer = ({ onClose }) => {
 
   const close = useCallback(() => {
     if (busy) return
+    if ((text.trim() || media || caption.trim()) && !window.confirm('Закрыть редактор без публикации?')) return
     setClosing(true)
     setTimeout(onClose, 180)
-  }, [busy, onClose])
+  }, [busy, onClose, text, media, caption])
 
   const take = useCallback(
     async (f) => {
@@ -772,6 +784,7 @@ export const StoryComposer = ({ onClose }) => {
       if (f.type.startsWith('video/')) {
         if (f.size > 50 * 1024 * 1024) return toast('Видео больше 50 МБ', 'error')
         const d = await videoDuration(f)
+        if (!Number.isFinite(d) || d <= 0) return toast('Не удалось прочитать видео', 'error')
         if (d > MAX_VIDEO_S + 0.5) return toast(`Видео длиннее ${MAX_VIDEO_S} секунд — обрежьте его`, 'error')
       } else if (!f.type.startsWith('image/') || f.type === 'image/svg+xml') {
         return toast('Нужна картинка или видео', 'error')
@@ -938,9 +951,12 @@ export const StoryComposer = ({ onClose }) => {
           </div>
 
           {mode === 'text' && (
+            <div className="cw-story-presets"><p>Быстрый старт</p><div>{[['Новости отдела','Новости отдела\n\n'],['Благодарность','Спасибо коллегам!\n\n'],['Итоги недели','Итоги недели\n\n'],['Мероприятие','Приглашаем на мероприятие\n\n']].map(([label,value])=><button key={label} type="button" onClick={()=>{setText(t=>t.trim()?t:value);area.current?.focus()}}>{label}</button>)}</div></div>
+          )}
+          {mode === 'text' && (
             <div>
               <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-white/50 mb-2">Фон</p>
-              <div className="grid grid-cols-8 gap-2 max-w-[340px]">
+              <div className="grid grid-cols-7 gap-2 max-w-[340px]">
                 {BG_KEYS.map((k) => (
                   <button key={k} type="button" onClick={() => setBg(k)} className={`story-swatch w-full aspect-square rounded-full cursor-pointer ${bg === k ? 'is-on' : ''}`} style={{ background: BACKGROUNDS[k] }} aria-label={`Фон ${k}`} aria-pressed={bg === k} />
                 ))}
@@ -979,7 +995,7 @@ export const StoryComposer = ({ onClose }) => {
             {busy ? <Spinner className="w-5 h-5 !border-white !border-t-transparent" /> : <Icon name="send" className="w-5 h-5" />}
             {busy ? (progress < 0.9 && mode === 'media' ? `Загрузка ${Math.round(progress * 100)}%` : 'Публикуем…') : 'Опубликовать'}
           </button>
-          <p className="hidden sm:block text-[12px] text-white/45 -mt-2 text-center">Видят все сотрудники · {DURATIONS.find((d) => d.h === hours)?.label.toLowerCase()}</p>
+          <p className="text-[12px] text-white/65 -mt-2 text-center">Видят все сотрудники · {DURATIONS.find((d) => d.h === hours)?.label.toLowerCase()}</p>
         </div>
       </div>
     </div>,

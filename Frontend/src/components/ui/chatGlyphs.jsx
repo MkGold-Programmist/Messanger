@@ -42,4 +42,20 @@ export const chatGlyphs = {
     <path d="m2 16 6.2-10 3.5 4.7L16 3l6 13.5q.5 2-2 2H12l-6 3.2.5-3.2H3q-2 0-1-2.5Z"/>
     <path d="m13.6 7.4 2.1 2 2.3-1.7M6.3 9.1l2 1.4 1.4-1.2"/>
   </>,
+  'chat-atelier': <>
+    <path d="M5 4h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7l-6 3v-3H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/>
+    <path d="M7 9h10M7 13h7m0 0 3 3"/>
+  </>,
+  'chat-noir': <>
+    <path d="M3 4h18v15h-9l-6 3v-3H3Z"/>
+    <path d="M7 8h10M7 12h6"/>
+  </>,
+  'chat-fjord': <>
+    <path d="M3 12a9 8 0 1 1 9 8l-7 2 1-4a8 8 0 0 1-3-6Z"/>
+    <path d="M6 12q3-5 6 0t6 0"/>
+  </>,
+  'chat-iris': <>
+    <path d="M3 11a9 8 0 1 1 9 8l-6 3v-5a8 8 0 0 1-3-6Z"/>
+    <circle cx="12" cy="11" r="4"/><circle cx="12" cy="11" r="1" fill="currentColor" stroke="none"/>
+  </>,
 }

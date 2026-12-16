@@ -1,11 +1,14 @@
 import { revealAppearance } from '../lib/nav'
+import { StudioSettings } from '../components/layout/ProductivityHub'
+import CollectionPicker from '../components/ui/CollectionPicker'
+import './collections.css'
 import DesignPicker from '../components/ui/DesignPicker'
 import TabArt from '../components/ui/TabArt'
 import { useRef, useState } from 'react'
 import { api } from '../lib/api'
 import { imageToDataUrl, imageToWallpaper } from '../lib/format'
 import { WALLPAPERS, findWallpaper } from '../lib/wallpapers'
-import { ACCENTS, accentOf } from '../lib/accent'
+import AccentPicker from '../components/ui/AccentPicker'
 import ChatBackdrop from '../components/chat/ChatBackdrop'
 import PushSettings from '../components/layout/PushSettings'
 import SessionsList from '../components/layout/SessionsList'
@@ -203,45 +206,25 @@ const Settings = () => {
         </Section>
 
         <Section icon="palette" title="Оформление">
-          <p className="text-sm font-semibold mb-2">Тема</p>
+          <p className="text-sm font-semibold mb-2">Режим интерфейса</p>
           <div className="grid grid-cols-3 gap-2 mb-5">
             {THEMES.map((t) => (
               <button
                 key={t.id}
                 type="button"
+                aria-pressed={user.theme === t.id}
                 onClick={(e) => user.theme !== t.id && revealAppearance(e.currentTarget, () => save({ theme: t.id }, null))}
-                className={`flex flex-col items-center gap-1.5 py-3 rounded-xl border-2 text-sm font-semibold transition cursor-pointer ${user.theme === t.id ? 'border-accent text-accent-ink bg-accent/8' : 'border-line hover:bg-hover'}`}
+                className={`cw-mode-card flex flex-col items-center gap-1.5 py-3 rounded-xl border-2 text-sm font-semibold transition cursor-pointer ${user.theme === t.id ? 'border-accent text-accent-ink bg-accent/8' : 'border-line hover:bg-hover'}`}
               >
                 <TabArt name={t.icon} />
                 {t.label}
               </button>
             ))}
           </div>
+          <StudioSettings />
+          <CollectionPicker user={user} save={save}/>
+          <AccentPicker user={user} save={save} />
           <DesignPicker user={user} save={save} />
-          <p className="text-sm font-semibold mb-1">Цвет мессенджера</p>
-          <p className="text-[13px] text-muted mb-2.5">
-            Кнопки, свои сообщения, меню и фон. В светлой теме — цвет с белым, в тёмной — с чёрным. Видите только вы.
-          </p>
-          <div className="flex flex-wrap gap-2.5 mb-5" role="radiogroup" aria-label="Цвет мессенджера">
-            {ACCENTS.map((a) => {
-              const on = accentOf(user.accent).id === a.id
-              return (
-                <button
-                  key={a.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  aria-label={a.label}
-                  title={a.label}
-                  onClick={(e) => !on && revealAppearance(e.currentTarget, () => save({ accent: a.id }, null))}
-                  style={{ '--sw-l': a.light, '--sw-d': a.dark }}
-                  className={`accent-swatch relative w-11 h-11 rounded-full cursor-pointer transition-transform hover:scale-110 active:scale-95 ${on ? 'ring-2 ring-offset-2 ring-offset-panel ring-fg' : 'ring-1 ring-black/10'}`}
-                >
-                  {on && <Icon name="check" className="absolute inset-0 m-auto w-5 h-5 text-white drop-shadow" strokeWidth={3} />}
-                </button>
-              )
-            })}
-          </div>
           <p className="text-sm font-semibold mb-2">Фон чата</p>
           <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
             {WALLPAPERS.map((w) => {
@@ -250,8 +233,9 @@ const Settings = () => {
                 <button
                   key={w.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => save({ wallpaper: w.id }, null)}
-                  className={`rounded-xl border-2 overflow-hidden cursor-pointer transition text-left ${active ? 'border-accent' : 'border-line hover:border-faint'}`}
+                  className={`cw-wallpaper-card rounded-xl border-2 overflow-hidden cursor-pointer transition text-left ${active ? 'border-accent' : 'border-line hover:border-faint'}`}
                 >
                   <div className="h-24 relative isolate flex flex-col justify-end gap-1 p-2">
                     <ChatBackdrop wallpaper={w.id} className="-z-10" preview />

@@ -7,13 +7,16 @@ import Icon from '../ui/Icon'
 // Создание опроса.
 export const PollModal = ({ open, onClose, onCreate }) => {
   const [question, setQuestion] = useState('')
+  const [closesAt, setClosesAt] = useState('')
+  const [deadlineError, setDeadlineError] = useState('')
   const [options, setOptions] = useState(['', ''])
   const [multiple, setMultiple] = useState(false)
   const [anonymous, setAnonymous] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const filled = options.map((o) => o.trim()).filter(Boolean)
-  const valid = question.trim() && filled.length >= 2
+  const duplicate = new Set(filled.map(o=>o.toLocaleLowerCase('ru'))).size !== filled.length
+  const valid = question.trim() && filled.length >= 2 && !duplicate
 
   const setOption = (i, v) => {
     const next = options.map((o, j) => (j === i ? v : o))
@@ -23,10 +26,17 @@ export const PollModal = ({ open, onClose, onCreate }) => {
   }
 
   const create = async () => {
+    if (!valid || busy) return
+    if (closesAt && !(Date.parse(closesAt) > Date.now())) {
+      setDeadlineError('Выберите срок в будущем.')
+      return
+    }
+    setDeadlineError('')
     setBusy(true)
     try {
-      await onCreate({ question: question.trim(), options: filled, multiple, anonymous })
+      if (await onCreate({ question: question.trim(), options: filled, multiple, anonymous, closes_at: closesAt ? new Date(closesAt).toISOString() : null }) === false) return
       setQuestion('')
+      setClosesAt('')
       setOptions(['', ''])
       setMultiple(false)
       setAnonymous(false)
@@ -48,6 +58,7 @@ export const PollModal = ({ open, onClose, onCreate }) => {
       }
     >
       <div className="space-y-4">
+        <div className="flex flex-wrap gap-2"><Button variant="soft" onClick={()=>{setQuestion("Когда удобно провести встречу?");setOptions(["09:00","11:00","14:00","16:00",""]);setMultiple(true)}}>Время встречи</Button><Button variant="soft" onClick={()=>{setQuestion("Согласуем решение?");setOptions(["За","Против","Нужно обсудить",""]);setMultiple(false)}}>Решение команды</Button><Button variant="soft" onClick={()=>{setQuestion("Как вы оцениваете рабочую нагрузку на этой неделе?");setOptions(["Комфортная","Высокая","Нужна помощь",""]);setMultiple(false);setAnonymous(true)}}>Пульс команды</Button></div>
         <Field label="Вопрос">
           <input className={inputClass} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Когда удобно провести планёрку?" autoFocus maxLength={300} />
         </Field>
@@ -70,7 +81,11 @@ export const PollModal = ({ open, onClose, onCreate }) => {
             ))}
           </div>
           <p className="text-xs text-faint mt-1.5">До 10 вариантов.</p>
+          {duplicate && <p role="alert" className="text-xs text-danger mt-1">Варианты ответа должны отличаться.</p>}
+          <button type="button" disabled={options.length>=10 || options.some(o=>!o.trim())} onClick={()=>setOptions(v=>[...v,''])} className="mt-2 text-sm font-semibold text-accent-ink disabled:opacity-40">+ Добавить вариант</button>
         </div>
+        <Field label="Завершить автоматически (необязательно)"><input type="datetime-local" className={inputClass} value={closesAt} onChange={e=>{setClosesAt(e.target.value);setDeadlineError('')}}/></Field>
+        {deadlineError && <p role="alert" className="text-xs text-danger">{deadlineError}</p>}
         <div className="divide-y divide-line border-y border-line">
           <label className="flex items-center gap-3 py-3 cursor-pointer">
             <span className="flex-1">
@@ -122,7 +137,7 @@ export const ChecklistModal = ({ open, onClose, onCreate }) => {
   const create = async () => {
     setBusy(true)
     try {
-      await onCreate({ title: title.trim(), items: filled, others_mark: othersMark, others_add: othersAdd })
+      if (await onCreate({ title: title.trim(), items: filled, others_mark: othersMark, others_add: othersAdd }) === false) return
       setTitle('')
       setItems(['', ''])
       setOthersMark(true)

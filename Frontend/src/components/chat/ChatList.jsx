@@ -74,6 +74,7 @@ const ChatRow = memo(function ChatRow({ chat, active, onOpen, meId, onMenu, inde
         }, 450)
       }}
       onTouchMove={() => press.current !== 'fired' && clearTimeout(press.current)}
+      onTouchCancel={()=>{clearTimeout(press.current);press.current=null}}
       onTouchEnd={(e) => {
         if (press.current === 'fired') e.preventDefault()
         else clearTimeout(press.current)
@@ -334,8 +335,8 @@ const ChatList = ({ activeId, onOpenMessage }) => {
       upsertChat(chat)
       setQuery('')
       navigate(`/c/${chat.id}`)
-    } catch {
-      /* noop */
+    } catch (e) {
+      toast(e.message,'error')
     }
   }
 

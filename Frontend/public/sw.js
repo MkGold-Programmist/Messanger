@@ -1,5 +1,5 @@
 /* Comfort service worker: push-уведомления и быстрый повторный запуск. */
-const CACHE = 'bastion-shell-v3'
+const CACHE = 'comfort-shell-v5'
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/icons/icon-192.png', '/icons/badge-72.png'])).catch(() => {}))

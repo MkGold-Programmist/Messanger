@@ -9,13 +9,12 @@ export function localDayRange(day) {
 }
 
 export function toggleReaction(reactions, emoji, userId) {
-  if (!reactions.some((r) => r.emoji === emoji)) {
-    return [...reactions, { emoji, count: 1, mine: true, user_ids: [userId] }]
-  }
-  return reactions.flatMap((r) => {
-    if (r.emoji !== emoji) return [r]
-    const count = r.count + (r.mine ? -1 : 1)
-    const others = (r.user_ids || []).filter((id) => id !== userId)
-    return count ? [{ ...r, mine: !r.mine, count, user_ids: r.mine ? others : [...others, userId] }] : []
+  const removeOnly = reactions.some(r=>r.emoji===emoji && r.mine)
+  const next = reactions.flatMap(r=>{
+    const count=r.count-(r.mine?1:0)
+    return count>0?[{...r,count,mine:false,user_ids:(r.user_ids||[]).filter(id=>id!==userId)}]:[]
   })
+  if(removeOnly)return next
+  const target=next.find(r=>r.emoji===emoji)
+  return target?next.map(r=>r===target?{...r,count:r.count+1,mine:true,user_ids:[...r.user_ids,userId]}:r):[...next,{emoji,count:1,mine:true,user_ids:[userId]}]
 }

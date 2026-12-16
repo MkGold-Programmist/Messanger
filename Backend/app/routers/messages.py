@@ -85,6 +85,7 @@ def mark_agreement(message_id: int, enabled: bool, user: User = Depends(get_curr
         raise HTTPException(404, "Сообщение недоступно")
     if msg.sender_id != user.id and member.role not in ("owner", "admin"):
         raise HTTPException(403, "Отметку может изменить автор или администратор чата")
+    msg.updated_at = utcnow()
     msg.is_agreement = enabled
     db.commit()
     return {"is_agreement": enabled}
@@ -402,7 +403,12 @@ def send_message(
         member.draft_at = None
     db.flush()
     if data.poll:
-        db.add(Poll(message_id=msg.id, options_enc=encrypt_text(json.dumps(data.poll.options, ensure_ascii=False)), multiple=data.poll.multiple, anonymous=data.poll.anonymous))
+        closes_at = data.poll.closes_at
+        if closes_at is not None:
+            closes_at = closes_at if closes_at.tzinfo else closes_at.replace(tzinfo=timezone.utc)
+            if closes_at <= (scheduled_at or now) or closes_at > now + timedelta(days=365):
+                raise HTTPException(422, "Некорректный срок завершения опроса")
+        db.add(Poll(closes_at=closes_at, message_id=msg.id, options_enc=encrypt_text(json.dumps(data.poll.options, ensure_ascii=False)), multiple=data.poll.multiple, anonymous=data.poll.anonymous))
     if data.checklist:
         seen: set[str] = set()
         items = []
@@ -576,9 +582,15 @@ def delete_message(message_id: int, request: Request, user: User = Depends(get_c
 @router.post("/messages/{message_id}/reactions")
 def toggle_reaction(message_id: int, data: ReactionIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     msg, chat, _ = _own_message(db, message_id, user)
-    existing = db.execute(select(Reaction).where(Reaction.message_id == msg.id, Reaction.user_id == user.id, Reaction.emoji == data.emoji)).scalar_one_or_none()
-    if existing:
+    # Serialize reaction changes for this message on PostgreSQL; unique index also
+    # enforces the invariant for concurrent clients.
+    if db.bind.dialect.name == "postgresql":
+        db.execute(select(Message.id).where(Message.id == msg.id).with_for_update()).scalar_one()
+    existing = db.execute(select(Reaction).where(Reaction.message_id == msg.id, Reaction.user_id == user.id)).scalar_one_or_none()
+    if existing and existing.emoji == data.emoji:
         db.delete(existing)
+    elif existing:
+        existing.emoji = data.emoji
     else:
         db.add(Reaction(message_id=msg.id, user_id=user.id, emoji=data.emoji))
     msg.updated_at = utcnow()
@@ -871,7 +883,7 @@ def vote(message_id: int, data: VoteIn, user: User = Depends(get_current_user), 
     poll = db.execute(select(Poll).where(Poll.message_id == msg.id)).scalar_one_or_none()
     if poll is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Это не опрос")
-    if poll.closed:
+    if poll.closed or (poll.closes_at is not None and poll.closes_at <= utcnow()):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Опрос завершён")
     count = len(json.loads(decrypt_text(poll.options_enc) or "[]"))
     chosen = sorted(set(data.options))

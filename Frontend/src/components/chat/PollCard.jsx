@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { pollCsv } from '../../lib/pollExport'
 import { Avatar } from '../ui/kit'
 import Icon from '../ui/Icon'
 
@@ -6,9 +7,12 @@ import Icon from '../ui/Icon'
 const PollCard = ({ poll, question, mine, onVote, onClose }) => {
   const [picked, setPicked] = useState([])
   const [busy, setBusy] = useState(false)
+  const [expired,setExpired]=useState(false)
+  useEffect(()=>{if(!poll.closes_at)return;const tick=()=>setExpired(Date.parse(poll.closes_at)<=Date.now());tick();const id=setInterval(tick,1000);return()=>clearInterval(id)},[poll.closes_at])
+  const closed=poll.closed||expired
   const voted = poll.my_votes.length > 0
   // Автор видит результаты сразу — он задал вопрос, а не отвечает на него.
-  const showResults = voted || poll.closed || mine || poll.can_close
+  const showResults = voted || closed || mine || poll.can_close
   const max = Math.max(1, ...poll.options.map((o) => o.count))
 
   const vote = async (options) => {
@@ -31,9 +35,10 @@ const PollCard = ({ poll, question, mine, onVote, onClose }) => {
     <div className="min-w-[250px]">
       <p className="font-semibold text-[15px] leading-snug">{question}</p>
       <p className={`text-[12.5px] mt-0.5 mb-2 ${mine ? 'opacity-75' : 'text-muted'}`}>
-        {poll.closed ? 'Опрос завершён' : poll.anonymous ? 'Анонимный опрос' : 'Открытый опрос'}
+        {closed ? 'Опрос завершён' : poll.anonymous ? 'Анонимный опрос' : 'Открытый опрос'}
         {poll.multiple ? ' · несколько ответов' : ''}
       </p>
+      {poll.closes_at && <p className="text-xs mb-2 opacity-80">До {new Date(poll.closes_at).toLocaleString('ru')}</p>}
       <ul className="space-y-1.5">
         {poll.options.map((o, i) => {
           const pct = poll.total_voters ? Math.round((o.count / poll.total_voters) * 100) : 0
@@ -82,17 +87,18 @@ const PollCard = ({ poll, question, mine, onVote, onClose }) => {
         <span className="flex-1">
           {poll.total_voters ? `Проголосовали: ${poll.total_voters}` : 'Пока никто не проголосовал'}
         </span>
+        {showResults && <button type="button" className="font-semibold hover:underline cursor-pointer" onClick={()=>{const url=URL.createObjectURL(new Blob([pollCsv(question,poll)],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='compwork-poll.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}}>CSV</button>}
         {poll.multiple && !showResults && picked.length > 0 && (
           <button type="button" disabled={busy} onClick={() => vote(picked)} className={`h-7 px-3 rounded-full font-semibold cursor-pointer ${mine ? 'bg-white text-accent' : 'bg-accent text-accent-fg'}`}>
             Голосовать
           </button>
         )}
-        {voted && !poll.closed && (
+        {voted && !closed && (
           <button type="button" disabled={busy} onClick={() => vote([])} className="font-semibold hover:underline cursor-pointer">
             Отменить голос
           </button>
         )}
-        {poll.can_close && (
+        {poll.can_close && !closed && (
           <button type="button" onClick={onClose} className="font-semibold hover:underline cursor-pointer">
             Завершить
           </button>

@@ -37,3 +37,23 @@ jobs:
       - run: npm test
       - run: npm run lint
       - run: npm run build
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pip install -r Backend/requirements.txt playwright==1.55.0
+      - run: python -m playwright install --with-deps chromium
+      - run: npm ci --prefix Frontend
+      - name: Test invitation, offline delivery and search privacy
+        run: |
+          (cd Backend && DATABASE_URL=sqlite:////tmp/comfort-browser.db python -m uvicorn app.main:app --port 8000) &
+          npm --prefix Frontend run dev -- --host 127.0.0.1 --port 4173 --strictPort &
+          curl --retry 30 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:4173/api/health
+          python tests/browser_smoke.py

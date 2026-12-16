@@ -1,6 +1,6 @@
 import TabArt from './TabArt'
 /* Базовые элементы интерфейса Comfort. */
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { avatarColor, initials } from '../../lib/format'
 import { absoluteUrl } from '../../lib/api'
@@ -89,16 +89,32 @@ export const Toggle = ({ checked, onChange, disabled }) => (
 
 // Модальное окно: на телефоне — нижний «лист», на десктопе — диалог по центру.
 export const Modal = ({ open, onClose, title, children, footer, wide = false }) => {
+  const dialogRef = useRef(null)
+  const closeRef = useRef(onClose)
+  useEffect(()=>{closeRef.current=onClose},[onClose])
   useEffect(() => {
     if (!open) return
-    const onKey = (e) => e.key === 'Escape' && onClose?.()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+    const previous = document.activeElement
+    const node = dialogRef.current
+    const controls = () => [...(node?.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),a[href],[tabindex="0"]') || [])].filter(el=>el.getClientRects().length)
+    const frame = requestAnimationFrame(()=>{if(!node?.contains(document.activeElement))(controls()[0]||node)?.focus()})
+    const onKey = e => {
+      if(document.querySelectorAll('[aria-modal="true"]')[document.querySelectorAll('[aria-modal="true"]').length-1] !== node) return
+      if(e.key==='Escape'){e.preventDefault();closeRef.current?.()}
+      if(e.key==='Tab'){
+        const items=controls(), first=items[0], last=items.at(-1)
+        if(!first){e.preventDefault();node?.focus();return}
+        if(e.shiftKey&&(document.activeElement===first||!node.contains(document.activeElement))){e.preventDefault();last.focus()}
+        else if(!e.shiftKey&&(document.activeElement===last||!node.contains(document.activeElement))){e.preventDefault();first.focus()}
+      }
+    }
+    document.addEventListener('keydown',onKey)
+    return ()=>{cancelAnimationFrame(frame);document.removeEventListener('keydown',onKey);if(previous?.isConnected)previous.focus()}
+  }, [open])
   if (!open) return null
   // Портал в <body>: окно всегда поверх всего, какой бы стековый контекст ни был у родителя.
   return createPortal(
-    <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label={title}>
+    <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 bg-black/40 backdrop-blur-[3px] animate-fade" onClick={onClose} />
       <div
         className={`relative w-full ${wide ? 'sm:max-w-xl' : 'sm:max-w-md'} max-h-[88dvh] flex flex-col glass-strong sm:rounded-3xl rounded-t-3xl border border-glass animate-sheet sm:animate-pop safe-bottom`}

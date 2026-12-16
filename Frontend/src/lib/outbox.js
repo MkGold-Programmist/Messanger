@@ -4,7 +4,10 @@
 import { useSyncExternalStore } from 'react'
 import { api } from './api'
 
-const KEY = 'bastion.outbox'
+const PREFIX = 'bastion.outbox'
+let owner = null
+let generation = 0
+const keyFor = () => owner ? PREFIX+'.'+owner : null
 const listeners = new Set()
 let cache = null
 let running = false
@@ -12,8 +15,9 @@ let started = false
 
 const read = () => {
   if (cache) return cache
+  if (!owner) return EMPTY
   try {
-    const list = JSON.parse(localStorage.getItem(KEY) || '[]')
+    const list = JSON.parse(localStorage.getItem(keyFor()) || '[]')
     cache = Array.isArray(list) ? list : []
   } catch {
     cache = []
@@ -24,8 +28,9 @@ const read = () => {
 const write = (list) => {
   cache = list
   try {
-    if (list.length) localStorage.setItem(KEY, JSON.stringify(list))
-    else localStorage.removeItem(KEY)
+    const key = keyFor()
+    if (key && list.length) localStorage.setItem(key, JSON.stringify(list))
+    else if (key) localStorage.removeItem(key)
   } catch {
     /* приватный режим: очередь живёт до закрытия вкладки */
   }
@@ -48,19 +53,30 @@ export const enqueue = (item) => {
 
 // Выход из аккаунта: чужие неотправленные сообщения не должны уйти от имени следующего пользователя.
 export const clearOutbox = () => write([])
+export const setOutboxOwner = id => {
+  if ((id || null) === owner) return
+  owner = id || null
+  generation++
+  cache = null
+  listeners.forEach(fn=>fn())
+  if (owner) flushOutbox()
+}
 
 export const flushOutbox = async () => {
-  if (running || !read().length) return
+  if (!owner || running || !read().length) return
+  const epoch = generation
   running = true
   try {
     for (const item of [...read()]) {
+      if(epoch!==generation) break
       try {
         const saved = await api.post(`/api/chats/${item.chatId}/messages`, item.body)
+        if(epoch!==generation) break
         write(read().filter((i) => i.key !== item.key))
         emit('sent', { ...item, saved })
       } catch (e) {
         // Сети всё ещё нет или сеанс истёк — попробуем позже, порядок сохраняется.
-        if (!e.status || e.status === 401 || e.status >= 500) break
+        if (epoch!==generation || !e.status || e.status === 401 || e.status >= 500) break
         write(read().filter((i) => i.key !== item.key))
         emit('failed', { ...item, error: e.message })
       }
@@ -80,7 +96,7 @@ export const startOutbox = () => {
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && kick())
   setInterval(() => read().length && kick(), 15000)
   window.addEventListener('storage', (e) => {
-    if (e.key === KEY) {
+    if (e.key === keyFor()) {
       cache = null
       listeners.forEach((fn) => fn())
     }

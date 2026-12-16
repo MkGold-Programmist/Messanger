@@ -119,6 +119,10 @@ def test_messages_flow_and_encryption():
 
     r = client.post(f"/api/messages/{msg['id']}/reactions", json={"emoji": "👍"}, headers=auth("bob")).json()
     assert r["reactions"][0]["count"] == 1
+    r = client.post(f"/api/messages/{msg['id']}/reactions", json={"emoji": "❤️"}, headers=auth("bob")).json()
+    assert [(x["emoji"], x["count"]) for x in r["reactions"]] == [("❤️", 1)]
+    r = client.post(f"/api/messages/{msg['id']}/reactions", json={"emoji": "❤️"}, headers=auth("bob")).json()
+    assert r["reactions"] == []
     assert client.patch(f"/api/messages/{msg['id']}", json={"text": "x"}, headers=auth("bob")).status_code == 403
     edited = client.patch(f"/api/messages/{msg['id']}", json={"text": "Отчёт v2"}, headers=auth("alice")).json()
     assert edited["edited_at"] and edited["text"] == "Отчёт v2"
@@ -368,6 +372,16 @@ def test_search_and_profile():
     assert client.patch("/api/users/me", json={"username": "alice"}, headers=auth("bob")).status_code == 409
     people = client.get("/api/users", params={"q": "cfo"}, headers=auth("alice")).json()
     assert [u["username"] for u in people] == ["bob"]
+
+
+def test_new_appearance_preferences():
+    for design in ("atelier", "noir", "fjord", "iris"):
+        response = client.patch("/api/users/me", json={"design": design, "accent": "jade", "wallpaper": "linen"}, headers=auth("bob"))
+        assert response.status_code == 200
+        me = response.json()
+        assert (me["design"], me["accent"], me["wallpaper"]) == (design, "jade", "linen")
+    assert client.patch("/api/users/me", json={"design": "unknown"}, headers=auth("bob")).status_code == 422
+    client.patch("/api/users/me", json={"design": "studio", "accent": "prism", "wallpaper": "silk"}, headers=auth("bob"))
 
 
 def test_sync():
@@ -1037,6 +1051,13 @@ def test_stickers_gifs_quick_replies():
     gid = STATE["menu_group"]
     st = _send("bob", gid, sticker="bastion/thumbs").json()
     assert st["kind"] == "sticker" and st["sticker"] == "bastion/thumbs"
+    cw_ref = "bastion/cw-work-done"
+    new_sticker = _send("bob", gid, sticker=cw_ref)
+    assert new_sticker.status_code in (200, 201)
+    assert new_sticker.json()["sticker"] == cw_ref
+    assert client.post("/api/stickers/favorites", json={"ref": cw_ref}, headers=auth("bob")).json()["favorite"] is True
+    assert cw_ref in client.get("/api/stickers", headers=auth("bob")).json()["favorites"]
+    assert client.post("/api/stickers/favorites", json={"ref": cw_ref}, headers=auth("bob")).json()["favorite"] is False
     assert _send("bob", gid, sticker="../evil").status_code == 422
     # Корпоративный набор: создаёт админ
     png = b"\x89PNG\r\n\x1a\n" + b"0" * 100
@@ -1812,7 +1833,7 @@ def test_filtered_chat_search():
         for field in ({"is_confidential": True}, {"scheduled_at": now}, {"deleted_at": now},
                       {"expires_at": now}, {"kind": "system"}):
             add("Невидимое", **field)
-        for mid, uid, emoji in ((old, alice, "👍"), (poll, bob, "👍"), (poll, bob, "❤️"),
+        for mid, uid, emoji in ((old, alice, "👍"), (poll, bob, "❤️"),
                                 (answer, bob, "👍"), (answer, alice, "❤️"), (post, alice, "👍")):
             db.add(Reaction(message_id=mid, user_id=uid, emoji=emoji))
         files = []
@@ -1858,3 +1879,49 @@ def test_filtered_chat_search():
     assert history["has_newer"] and pages[3] in [m["id"] for m in history["messages"]]
     latest = client.get(f"/api/chats/{direct}/messages", headers=auth("alice"), params={"limit": 10}).json()
     assert not latest["has_newer"] and latest["messages"][-1]["id"] == pages[-1]
+
+
+def test_personal_work_routines():
+    rule = client.post("/api/work/routines", headers=auth("bob"), json={"title": "Еженедельная проверка", "interval_days": 7})
+    assert rule.status_code == 201
+    rid = rule.json()["id"]
+    assert client.delete(f"/api/work/routines/{rid}", headers=auth("alice")).status_code == 404
+    assert all(r["id"] != rid for r in client.get("/api/work/routines", headers=auth("alice")).json())
+    assert client.post("/api/work/routines/sync", headers=auth("bob")).json()["created"] == 1
+    assert client.post("/api/work/routines/sync", headers=auth("bob")).json()["created"] == 0
+    assert any(t["title"] == "Еженедельная проверка" for t in client.get("/api/tasks", headers=auth("bob")).json())
+    assert client.delete(f"/api/work/routines/{rid}", headers=auth("bob")).status_code == 204
+
+
+def test_agreement_visibility_and_deep_global_search():
+    from sqlalchemy import insert
+    from app.models import Chat, ChatMember
+    from app.security import encrypt_text
+
+    with SessionLocal() as db:
+        chat = Chat(type="group")
+        db.add(chat)
+        db.flush()
+        cid = chat.id
+        alice = STATE["alice"]["id"]
+        for actor in ("alice", "bob"):
+            db.add(ChatMember(chat_id=cid, user_id=STATE[actor]["id"]))
+        msg = Message(chat_id=cid, sender_id=alice, text_enc=encrypt_text("cursor needle ||private word||"))
+        db.add(msg)
+        db.flush()
+        mid = msg.id
+        db.execute(insert(Message), [{"chat_id": cid, "sender_id": alice}] * 5000)
+        db.commit()
+
+    mark = f"/api/messages/{mid}/agreement?enabled=true"
+    assert client.post(mark, headers=auth("carol")).status_code == 404
+    assert client.post(mark, headers=auth("bob")).status_code == 403
+    assert client.post(mark, headers=auth("alice")).status_code == 200
+    agreements = client.post(f"/api/chats/{cid}/find", headers=auth("bob"), json={"category": "agreements"})
+    assert [m["id"] for m in agreements.json()["messages"]] == [mid]
+    params = {"q": "cursor needle", "chat_id": cid, "author": "@alice", "kind": "text"}
+    page = client.get("/api/search", params=params, headers=auth("bob")).json()
+    assert not page["messages"] and page["before_id"]
+    older = client.get("/api/search", params={**params, "before_id": page["before_id"]}, headers=auth("bob")).json()
+    assert [m["id"] for m in older["messages"]] == [mid]
+    assert "private word" not in older["messages"][0]["text"]

@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, absoluteUrl } from '../lib/api'
+import { focusActive } from '../lib/studio'
 import { prefetchMany } from '../lib/chatCache'
 import { startOutbox } from '../lib/outbox'
 import { currentSubscription, playMessageSound, refreshPushSubscription, registerServiceWorker } from '../lib/push'
@@ -53,7 +54,7 @@ export const ChatsProvider = ({ children }) => {
       if (messageId && notified.current.has(messageId)) return
       if (messageId) notified.current.add(messageId)
       const looking = document.visibilityState === 'visible' && active.current?.id === chatId
-      if (looking || muted) return
+      if (looking || muted || (document.visibilityState === 'visible' && focusActive())) return
       if (document.visibilityState === 'visible') {
         playMessageSound()
         showBanner({ chatId, title, body, avatar, avatarId })

@@ -294,3 +294,15 @@ class Commitment(Base):
     reminder_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
     done_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
+
+
+class WorkRoutine(Base):
+    """Personal recurring task rule. Materialized only for its authenticated owner."""
+    __tablename__ = "work_routines"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title_enc: Mapped[str] = mapped_column(Text)
+    interval_days: Mapped[int] = mapped_column(Integer)
+    next_at: Mapped[datetime] = mapped_column(TZDateTime(), index=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)

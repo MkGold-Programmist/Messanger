@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext'
 import { api } from '../lib/api'
 import { Button, Field, inputClass } from '../components/ui/kit'
 import AuthFrame from './AuthFrame'
+import Icon from '../components/ui/Icon'
 
 const Register = () => {
   const { acceptAuth } = useApp()
@@ -21,6 +22,7 @@ const Register = () => {
   })
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
 
   useEffect(() => {
@@ -50,7 +52,7 @@ const Register = () => {
 
   if (ws && !setup && !ws.registration_open) {
     return (
-      <AuthFrame workspaceName={ws.name} title="Регистрация закрыта" subtitle="Новые учётные записи сейчас создаёт только администратор компании.">
+      <AuthFrame workspaceName={ws.name} mode="register" title="Регистрация закрыта" subtitle="Новые учётные записи сейчас создаёт только администратор компании.">
         <Link to="/login" className="font-semibold text-accent-ink hover:underline">Перейти ко входу</Link>
       </AuthFrame>
     )
@@ -59,6 +61,7 @@ const Register = () => {
   return (
     <AuthFrame
       workspaceName={ws?.name}
+      mode="register"
       title={setup ? 'Создание компании' : 'Новая учётная запись'}
       subtitle={setup ? 'Вы первый пользователь — станете владельцем и получите код приглашения для коллег.' : form.invite_code && params.get('invite') === form.invite_code ? 'Код из приглашения уже заполнен. Укажите имя, по которому вас узнают коллеги.' : 'Код приглашения выдаёт администратор компании.'}
     >
@@ -82,7 +85,7 @@ const Register = () => {
         <Field label="Имя и фамилия">
           <input className={inputClass} value={form.display_name} onChange={set('display_name')} placeholder="Анна Смирнова" autoComplete="name" />
         </Field>
-        <div className="grid sm:grid-cols-2 gap-4">
+        <div className="grid sm:grid-cols-2 gap-4 min-w-0">
           <Field label="Логин" hint="Латиница, цифры, «_» и «.»">
             <input className={inputClass} value={form.username} onChange={set('username')} placeholder="anna.smirnova" autoComplete="username" />
           </Field>
@@ -91,15 +94,21 @@ const Register = () => {
           </Field>
         </div>
         <Field label="Пароль" hint="Не короче 8 символов.">
-          <input className={inputClass} type="password" value={form.password} onChange={set('password')} autoComplete="new-password" />
+          <div className="relative">
+            <input className={`${inputClass} pr-11`} type={showPassword ? 'text' : 'password'} value={form.password} onChange={set('password')} autoComplete="new-password" placeholder="Придумайте пароль" aria-label="Пароль" />
+            <button type="button" onClick={() => setShowPassword((v) => !v)} className="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 grid place-items-center text-muted hover:text-fg cursor-pointer" aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'} aria-pressed={showPassword}>
+              <Icon name={showPassword ? 'eyeOff' : 'eye'} className="w-[18px] h-[18px]" />
+            </button>
+          </div>
+          <span className="cw-password-progress" aria-hidden="true"><span style={{ width: `${Math.min(form.password.length / 8, 1) * 100}%` }} /></span>
         </Field>
-        {error && <p className="text-sm text-danger bg-danger/8 border border-danger/25 rounded-xl px-3.5 py-2.5">{error}</p>}
+        {error && <p role="alert" className="text-sm text-danger bg-danger/8 border border-danger/25 rounded-xl px-3.5 py-2.5">{error}</p>}
         <Button type="submit" className="w-full h-11" loading={loading}>
           {setup ? 'Создать компанию' : 'Создать учётную запись'}
         </Button>
       </form>
       {!setup && (
-        <p className="text-sm text-muted mt-6">
+        <p className="cw-auth-switch text-sm text-muted mt-6">
           Уже есть учётная запись?{' '}
           <Link to="/login" className="font-semibold text-accent-ink hover:underline">Войти</Link>
         </p>
