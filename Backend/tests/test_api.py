@@ -644,6 +644,7 @@ def test_push_notifications(monkeypatch):
 
 
 def test_silent_message_no_push(monkeypatch):
+    _cool_down()
     from app import webpush
 
     private, _ = webpush.generate_vapid_keys()
@@ -656,7 +657,8 @@ def test_silent_message_no_push(monkeypatch):
     cid = STATE["direct"]
     m = client.post(f"/api/chats/{cid}/messages", json={"text": "без звука", "silent": True}, headers=auth("alice")).json()
     assert m["silent"] is True and sent == []
-    client.post(f"/api/chats/{cid}/messages", json={"text": "со звуком"}, headers=auth("alice"))
+    delivery = client.post(f"/api/chats/{cid}/messages", json={"text": "со звуком"}, headers=auth("alice"))
+    assert delivery.status_code == 201, delivery.text
     assert sent and sent[-1]["body"] == "со звуком"
     webpush.vapid_private_key.cache_clear()
 
@@ -1932,3 +1934,25 @@ def test_personal_work_routines():
     assert client.post("/api/work/routines/sync", headers=auth("bob")).json()["created"] == 0
     assert any(t["title"] == "Еженедельная проверка" for t in client.get("/api/tasks", headers=auth("bob")).json())
     assert client.delete(f"/api/work/routines/{rid}", headers=auth("bob")).status_code == 204
+
+
+def test_project_approval_creates_one_task():
+    gid = _group("Project workflow", "bob")
+    url = f"/api/projects/{gid}/flows"
+    template = {"name": "Purchase", "action": "task", "approvers": [STATE["bob"]["id"]]}
+    assert client.post(url + "/templates", json=template, headers=auth("bob")).status_code == 403
+    assert client.get(url, headers=auth("carol")).status_code == 404
+    res = client.post(url + "/templates", json=template, headers=auth("alice"))
+    assert res.status_code == 201, res.text
+    payload = {"template_id": res.json()["id"], "description": "Buy a monitor"}
+    res = client.post(url + "/runs", json=payload, headers=auth("alice"))
+    assert res.status_code == 201, res.text
+    vote = url + f"/runs/{res.json()['id']}/decision"
+    body = {"step": 0, "approve": True}
+    assert client.post(vote, json=body, headers=auth("alice")).status_code == 403
+    assert client.post(vote, json=body, headers=auth("bob")).json()["state"] == "approved"
+    assert client.post(vote, json=body, headers=auth("bob")).status_code == 409
+    run = client.get(url, headers=auth("alice")).json()["runs"][0]
+    assert len(run["history"]) == 1 and run["message_id"]
+    task = client.get(f"/api/tasks/{run['task_id']}", headers=auth("alice")).json()
+    assert task["title"] == payload["description"]

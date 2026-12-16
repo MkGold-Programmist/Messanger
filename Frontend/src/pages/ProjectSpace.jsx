@@ -4,7 +4,9 @@ import { api } from '../lib/api'
 import { TASK_STATUS } from '../lib/work'
 import { Spinner } from '../components/ui/kit'
 
-const tabs = { tasks: 'Задачи', files: 'Документы', events: 'Календарь', members: 'Участники', memory: 'Память проекта' }
+import ProjectFlows from '../components/work/ProjectFlows'
+
+const tabs = { tasks: 'Задачи', files: 'Документы', events: 'Календарь', members: 'Участники', flows: 'Согласования', memory: 'Память проекта' }
 
 function Memory({ id }) {
   const [question, setQuestion] = useState('')
@@ -69,7 +71,7 @@ function Space({ id }) {
       <div><label htmlFor="project-progress">Выполнено задач · {done} из {tasks.length}</label><progress id="project-progress" className="block w-full mt-2" value={done} max={tasks.length || 1}/></div>
       <nav aria-label="Разделы проекта" className="flex gap-2 flex-wrap">{Object.entries(tabs).map(([key, title]) => <button key={key} type="button" aria-pressed={tab === key} className={'border border-line rounded-lg px-3 py-2 ' + (tab === key ? 'bg-accent-soft text-accent-ink' : 'bg-panel')} onClick={() => setParams({tab: key})}>{title}</button>)}</nav>
       <section className="bg-panel border border-line rounded-2xl p-4 grid gap-3">
-        {tab === 'memory' ? <Memory id={id}/> : <>
+        {tab === 'flows' ? <ProjectFlows chat={chat}/> : tab === 'memory' ? <Memory id={id}/> : <>
           {tab === 'events' && <p className="text-muted">Ваши встречи проекта на ближайшие семь дней</p>}
           {tab === 'tasks' && <Link className="text-accent-ink" to={'/tasks?project=' + id + '&title=' + encodeURIComponent(chat.title)}>Открыть доску задач →</Link>}
           {!rows[tab].length && <p className="text-muted">Пока нет записей.</p>}
