@@ -39,7 +39,8 @@ jobs:
       - run: npm run build
 
   browser:
-    runs-on: ubuntu-latest
+    # Playwright 1.55 supports Ubuntu 24.04, not the newer ubuntu-latest image.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -48,7 +49,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: pip install -r Backend/requirements.txt playwright==1.55.0
+      - run: pip install -r Backend/requirements-dev.txt playwright==1.55.0
       - run: python -m playwright install --with-deps chromium
       - run: npm ci --prefix Frontend
       - name: Test invitation, offline delivery and search privacy
