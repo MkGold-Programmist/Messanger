@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import dlp, gifs, linkpreview, notify, realtime
@@ -386,7 +387,17 @@ def send_message(
     if member.draft_enc:
         member.draft_enc = None  # отправили — черновик больше не нужен ни на одном устройстве
         member.draft_at = None
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        if data.client_id:
+            existing = db.scalar(load_messages_query().where(
+                Message.chat_id == chat_id, Message.sender_id == user.id, Message.client_id == data.client_id
+            ))
+            if existing is not None:
+                return serialize_messages(db, [existing], user, _members(db, chat_id))[0]
+        raise
     if data.poll:
         closes_at = data.poll.closes_at
         if closes_at is not None:
@@ -1123,7 +1134,7 @@ def search(
             load_messages_query()
             .where(Message.chat_id.in_(list(by_id)), Message.deleted_at.is_(None), Message.is_confidential.is_(False), Message.kind.in_(["text", "poll", "checklist"]), alive_filter())
             .order_by(Message.id.desc())
-            .limit(5000)
+            .execution_options(yield_per=128)
         ).scalars()
         for m in rows:
             text = decrypt_text(m.text_enc) or ""

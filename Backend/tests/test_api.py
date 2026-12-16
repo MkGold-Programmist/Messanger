@@ -36,6 +36,13 @@ def test_health():
     assert client.get("/api/health").json()["status"] == "ok"
 
 
+def test_readiness_reports_database_failure(monkeypatch):
+    from app import main
+    assert client.get("/api/ready").status_code == 200
+    monkeypatch.setattr(main, "health", lambda: {"status": "degraded", "database": "error"})
+    assert client.get("/api/ready").status_code == 503
+
+
 def test_setup_and_invites():
     pub = client.get("/api/workspace/public").json()
     assert pub["needs_setup"] is True
@@ -1251,6 +1258,15 @@ def test_ai_assistant(monkeypatch):
     s = client.post(f"/api/ai/chats/{gid}/summary", json={"scope": "recent"}, headers=auth("bob"))
     assert s.status_code == 200, s.text
     assert "Секрет" not in prompts[-1] and "Отчёт будет" in prompts[-1]
+    from unittest.mock import patch
+    import json
+    def answer(_client, prompt, **kwargs):
+        payload = json.loads(prompt.split("\n", 1)[1])
+        assert all("Секрет" not in item["excerpt"] for item in payload["messages"])
+        return json.dumps({"answer": "Ответ", "sources": [payload["messages"][0]["id"]]})
+    with patch.object(ai_mod, "_ask", answer):
+        memory = client.post(f"/api/ai/chats/{gid}/memory", json={"question": "Что решили?"}, headers=auth("bob"))
+        assert memory.status_code == 200 and memory.json()["sources"][0]["id"]
     t = client.post(f"/api/ai/chats/{gid}/tasks", headers=auth("bob")).json()
     assert t["tasks"][0]["responsible"]["id"] == STATE["bob"]["id"]
     assert client.post("/api/ai/translate", json={"text": "Hello", "lang": "ru"}, headers=auth("bob")).json()["text"] == "Готово"

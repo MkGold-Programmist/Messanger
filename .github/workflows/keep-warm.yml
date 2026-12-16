@@ -19,4 +19,4 @@ jobs:
     steps:
       - name: Ping API
         run: |
-          curl -fsS --max-time 30 -o /dev/null -w "api %{http_code} %{time_total}s\n" https://messanger-api-tan.vercel.app/api/health || true
+          curl -fsS --max-time 30 -o /dev/null -w "api %{http_code} %{time_total}s\n" https://messanger-api-tan.vercel.app/api/ready

@@ -146,7 +146,7 @@ cd Frontend && npm install && npm run dev
 | `messanger-company` | `Frontend` | https://messanger-company.vercel.app |
 
 1. **Backend** — переменные `DATABASE_URL` (Postgres), `SECRET_KEY`, `ENCRYPTION_KEY`, `SETUP_CODE`. Подробности — в [Backend/README.md](Backend/README.md).
-2. **Frontend** — переменные не нужны: `Frontend/vercel.json` проксирует `/api/*` на `messanger-api-tan.vercel.app`, поэтому браузер ходит на тот же домен (нет проблем с CORS). Если бэкенд живёт по другому адресу — поменяйте его в `Frontend/vercel.json` или задайте `VITE_API_URL`.
+2. **Frontend** — переменные не нужны: `Frontend/vercel.json` проксирует `/api/*` на `messanger-api-tan.vercel.app`, поэтому браузер ходит на тот же домен (нет проблем с CORS). Прокси работает только на указанном production-домене. Для staging добавьте отдельное правило с точным host и адресом staging API перед SPA fallback в `Frontend/vercel.json`. Для собственного домена явно добавьте его в правила.
 3. Проверка: https://messanger-company.vercel.app/api/health должен вернуть `{"status":"ok", …}`.
 
 ## Документация

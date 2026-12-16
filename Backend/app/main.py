@@ -100,5 +100,11 @@ def health():
     }
 
 
+@app.get("/api/ready")
+def readiness():
+    report = health()
+    return JSONResponse(report, status_code=200 if report["status"] == "ok" else 503)
+
+
 for module in (auth, users, chats, messages, files, media, push, admin, tasks, crm, commitments, work, calendar, timeman, extras, social, stories, bots, calls, ai, topics, recovery, vitals):
     app.include_router(module.router)
