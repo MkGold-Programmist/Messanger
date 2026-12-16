@@ -3,6 +3,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
+      "has": [{ "type": "host", "value": "messanger-company.vercel.app" }],
       "destination": "https://messanger-api-tan.vercel.app/api/:path*"
     },
     {

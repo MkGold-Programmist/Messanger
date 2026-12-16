@@ -315,3 +315,28 @@ class WorkRoutine(Base):
     interval_days: Mapped[int] = mapped_column(Integer)
     next_at: Mapped[datetime] = mapped_column(TZDateTime(), index=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class FlowTemplate(Base):
+    __tablename__ = "flow_templates"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    chat_id: Mapped[str] = mapped_column(ForeignKey("chats.id", ondelete="CASCADE"), index=True)
+    name_enc: Mapped[str] = mapped_column(Text)
+    approvers: Mapped[str] = mapped_column(Text)
+    action: Mapped[str] = mapped_column(String(16))
+
+
+class FlowRun(Base):
+    __tablename__ = "flow_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    template_id: Mapped[int] = mapped_column(ForeignKey("flow_templates.id", ondelete="CASCADE"), index=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    text_enc: Mapped[str] = mapped_column(Text)
+    step: Mapped[int] = mapped_column(default=0)
+    state: Mapped[str] = mapped_column(String(16), default="pending")
+    starts_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
+    ends_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
+    message_id: Mapped[int | None] = mapped_column(ForeignKey("messages.id", ondelete="SET NULL"))
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"))
+    event_id: Mapped[int | None] = mapped_column(ForeignKey("events.id", ondelete="SET NULL"))
+    history_enc: Mapped[str] = mapped_column(Text)

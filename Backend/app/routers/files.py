@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..database import get_db
 from ..deps import audit, get_current_user
-from ..models import ChatMember, FileChunk, Message, StoredFile, User
+from ..models import ChatMember, FileChunk, Message, StoredFile, User, utcnow
 from ..security import decrypt_bytes, encrypt_bytes, verify_file_link
 from ..services import alive_filter, file_dict
 
@@ -126,7 +126,7 @@ def can_view_file(db: Session, f: StoredFile, viewer_id: str) -> bool:
         return True
     if db.execute(select(FeedPost.id).where(FeedPost.file_id == f.id).limit(1)).first():
         return True
-    if db.execute(select(Story.id).where(Story.file_id == f.id).limit(1)).first():
+    if db.execute(select(Story.id).where(Story.file_id == f.id, Story.expires_at > utcnow()).limit(1)).first():
         return True
     return db.execute(select(SavedGif.id).where(SavedGif.file_id == f.id, SavedGif.user_id == viewer_id).limit(1)).first() is not None
 

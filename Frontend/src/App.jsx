@@ -13,6 +13,7 @@ import RouteError from './components/layout/RouteError'
 import { ROUTES } from './lib/nav'
 // Редкие экраны грузятся отдельно — первый запуск чатов быстрее. Загрузчики общие
 // с предзагрузкой (lib/nav): код раздела подгружается ещё при наведении на пункт меню.
+const ProjectSpace = lazy(() => import('./pages/ProjectSpace'))
 const Settings = lazy(ROUTES['/settings'])
 const People = lazy(ROUTES['/people'])
 const Admin = lazy(ROUTES['/admin'])
@@ -66,6 +67,7 @@ const router = createBrowserRouter([
         children: [
           { index: true, element: <Home /> },
           { path: 'c/:chatId', element: <Home /> },
+          { path: 'spaces/:id', element: <Page><ProjectSpace /></Page> },
           { path: 'work', element: <Page><Work /></Page> },
           { path: 'tasks/:taskId?', element: <Page><Tasks /></Page> },
           { path: 'crm/:dealId?', element: <Page><Crm /></Page> },

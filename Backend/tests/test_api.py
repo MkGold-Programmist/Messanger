@@ -36,6 +36,13 @@ def test_health():
     assert client.get("/api/health").json()["status"] == "ok"
 
 
+def test_readiness_reports_database_failure(monkeypatch):
+    from app import main
+    assert client.get("/api/ready").status_code == 200
+    monkeypatch.setattr(main, "health", lambda: {"status": "degraded", "database": "error"})
+    assert client.get("/api/ready").status_code == 503
+
+
 def test_setup_and_invites():
     pub = client.get("/api/workspace/public").json()
     assert pub["needs_setup"] is True
@@ -661,6 +668,7 @@ def test_push_notifications(monkeypatch):
 
 
 def test_silent_message_no_push(monkeypatch):
+    _cool_down()
     from app import webpush
 
     private, _ = webpush.generate_vapid_keys()
@@ -1276,6 +1284,15 @@ def test_ai_assistant(monkeypatch):
     s = client.post(f"/api/ai/chats/{gid}/summary", json={"scope": "recent"}, headers=auth("bob"))
     assert s.status_code == 200, s.text
     assert "Секрет" not in prompts[-1] and "Отчёт будет" in prompts[-1]
+    from unittest.mock import patch
+    import json
+    def answer(_client, prompt, **kwargs):
+        payload = json.loads(prompt.split("\n", 1)[1])
+        assert all("Секрет" not in item["excerpt"] for item in payload["messages"])
+        return json.dumps({"answer": "Ответ", "sources": [payload["messages"][0]["id"]]})
+    with patch.object(ai_mod, "_ask", answer):
+        memory = client.post(f"/api/ai/chats/{gid}/memory", json={"question": "Что решили?"}, headers=auth("bob"))
+        assert memory.status_code == 200 and memory.json()["sources"][0]["id"]
     t = client.post(f"/api/ai/chats/{gid}/tasks", headers=auth("bob")).json()
     assert t["tasks"][0]["responsible"]["id"] == STATE["bob"]["id"]
     assert client.post("/api/ai/translate", json={"text": "Hello", "lang": "ru"}, headers=auth("bob")).json()["text"] == "Готово"
@@ -1941,3 +1958,25 @@ def test_personal_work_routines():
     assert client.post("/api/work/routines/sync", headers=auth("bob")).json()["created"] == 0
     assert any(t["title"] == "Еженедельная проверка" for t in client.get("/api/tasks", headers=auth("bob")).json())
     assert client.delete(f"/api/work/routines/{rid}", headers=auth("bob")).status_code == 204
+
+
+def test_project_approval_creates_one_task():
+    gid = _group("Project workflow", "bob")
+    url = f"/api/projects/{gid}/flows"
+    template = {"name": "Purchase", "action": "task", "approvers": [STATE["bob"]["id"]]}
+    assert client.post(url + "/templates", json=template, headers=auth("bob")).status_code == 403
+    assert client.get(url, headers=auth("carol")).status_code == 404
+    res = client.post(url + "/templates", json=template, headers=auth("alice"))
+    assert res.status_code == 201, res.text
+    payload = {"template_id": res.json()["id"], "description": "Buy a monitor"}
+    res = client.post(url + "/runs", json=payload, headers=auth("alice"))
+    assert res.status_code == 201, res.text
+    vote = url + f"/runs/{res.json()['id']}/decision"
+    body = {"step": 0, "approve": True}
+    assert client.post(vote, json=body, headers=auth("alice")).status_code == 403
+    assert client.post(vote, json=body, headers=auth("bob")).json()["state"] == "approved"
+    assert client.post(vote, json=body, headers=auth("bob")).status_code == 409
+    run = client.get(url, headers=auth("alice")).json()["runs"][0]
+    assert len(run["history"]) == 1 and run["message_id"]
+    task = client.get(f"/api/tasks/{run['task_id']}", headers=auth("alice")).json()
+    assert task["title"] == payload["description"]

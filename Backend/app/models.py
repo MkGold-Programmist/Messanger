@@ -237,6 +237,7 @@ class StoredFile(Base):
 class Message(Base):
     __tablename__ = "messages"
     __table_args__ = (
+        Index("uq_messages_client", "chat_id", "sender_id", "client_id", unique=True),
         Index("ix_messages_chat_id_id", "chat_id", "id"),
         # Счётчик ответов (треды) и «Мои визы» — без них Postgres читал бы всю таблицу сообщений.
         Index("ix_messages_reply_to_id", "reply_to_id"),
