@@ -1,4 +1,15 @@
-/* Empty chat canvas: keep the selected wallpaper and original Silk illustration. */
+/* Personal landing surface, using the existing theme tokens. */
+.cw-resume{width:min(100%,540px);background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px;text-align:left}
+.cw-resume-heading{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-bottom:12px}
+.cw-resume-heading h2{font-size:15px;font-weight:650}
+.cw-resume-heading>span,.cw-resume>p{color:var(--muted);font-size:12px}
+.cw-resume-row{width:100%;display:flex;align-items:center;gap:12px;padding:12px 8px;border-radius:12px;cursor:pointer;text-align:left;transition:background .15s}
+.cw-resume-row:hover{background:var(--hover)}
+.cw-resume-row:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cw-resume-avatar{display:grid;place-items:center;width:36px;height:36px;flex-shrink:0;border-radius:12px;background:var(--accent-soft);color:var(--accent-ink);font-weight:700}
+.cw-resume-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.cw-resume-count{border-radius:20px;background:var(--accent);color:white;font-size:12px;padding:2px 8px}
+.cw-resume-row>svg{width:16px;color:var(--muted)}
 .welcome.cw-welcome{padding:0;display:flex;align-items:stretch}
 .welcome.cw-welcome::before{background:radial-gradient(ellipse at 50% 44%,color-mix(in srgb,var(--panel) 75%,transparent),transparent 76%);pointer-events:none}
 .cw-welcome-inner{position:relative;display:flex;flex-direction:column;min-width:0;width:100%;min-height:100%;padding:clamp(14px,2vw,28px);gap:18px}

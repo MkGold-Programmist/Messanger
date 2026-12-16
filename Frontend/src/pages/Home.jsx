@@ -66,11 +66,14 @@ const Home = () => {
                     {saved && <button type="button" className="welcome-action bg-panel border border-line" onClick={()=>navigate('/c/'+saved.id)}><Icon name="bookmark" className="text-accent-ink"/> Избранное</button>}
                   </div>
                   <div className="cw-welcome-links">
+<button type="button" onClick={() => navigate("/work")}><Icon name="briefcase"/><span>Мой рабочий день</span></button>
+<button type="button" onClick={() => navigate("/calendar")}><Icon name="calendar"/><span>Встречи и календарь</span></button>
                     <button type="button" onClick={()=>window.dispatchEvent(new Event('bastion:palette'))}><Icon name="search"/><span>Быстрый поиск</span><kbd>Ctrl K</kbd></button>
                     {pending.length>0 && <button type="button" onClick={()=>openMessage(pending[0].chat_id,pending[0].id)}><Icon name="stamp"/><span>Ждут вашей визы</span><b>{pending.length}</b></button>}
                   </div>
                 </div>
-                <p className="cw-welcome-hint">{unreadTotal>0?`Непрочитанных сообщений: ${unreadTotal}`:'Выберите чат слева, чтобы продолжить общение.'}</p>
+                <section className="cw-resume" aria-label="Продолжить общение"><div className="cw-resume-heading"><h2>Продолжить общение</h2><span>{unreadTotal} непрочитанных</span></div>{chats.filter(c => !c.is_archived && !c.is_saved).slice(0,4).map(c => <button type="button" className="cw-resume-row" key={c.id} onClick={() => navigate("/c/" + c.id)}><span className="cw-resume-avatar" aria-hidden="true">{(c.title || "?").slice(0,1)}</span><span className="cw-resume-title">{c.title || "Чат"}</span>{c.unread_count > 0 && <span className="cw-resume-count">{c.unread_count}</span>}</button>)}</section>
+<p className="cw-welcome-hint">{unreadTotal>0?`Непрочитанных сообщений: ${unreadTotal}`:'Выберите чат слева, чтобы продолжить общение.'}</p>
               </div>
               <footer className="cw-welcome-footer">
                 {workspace?.secure_mode ? <><Icon name="shield"/> Защитный режим включён</> : <><Icon name="chat"/> Корпоративное общение</>}
