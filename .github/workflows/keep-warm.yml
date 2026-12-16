@@ -19,4 +19,5 @@ jobs:
     steps:
       - name: Ping API
         run: |
-          curl -fsS --max-time 30 -o /dev/null -w "api %{http_code} %{time_total}s\n" https://messanger-api-tan.vercel.app/api/health || true
+          curl -fsS --retry 2 --max-time 30 https://messanger-api-tan.vercel.app/api/health > health.json
+          python -c "import json; d=json.load(open('health.json')); assert d.get('status') == 'ok' and d.get('database') == 'ok', d"

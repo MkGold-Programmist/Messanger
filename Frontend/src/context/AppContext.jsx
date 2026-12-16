@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { clearOutbox, setOutboxOwner } from '../lib/outbox'
+import { clearChatCache } from '../lib/chatCache'
 import { api, refreshSession, tokenStore } from '../lib/api'
 import { disablePush } from '../lib/push'
 import { wipeDeviceKey } from '../lib/e2e'
@@ -41,6 +42,7 @@ export const AppProvider = ({ children }) => {
 
   // Сеанс истёк или завершён с другого устройства — просто показываем вход.
   const dropSession = useCallback(() => {
+    clearChatCache()
     tokenStore.set(null)
     setOutboxOwner(null)
     setUser(null)

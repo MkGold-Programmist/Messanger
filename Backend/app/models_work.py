@@ -296,6 +296,15 @@ class Commitment(Base):
     done_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
 
 
+class PersonalPlanItem(Base):
+    __tablename__ = "personal_plan_items"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    text_enc: Mapped[str] = mapped_column(Text)
+    done: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+
+
 class WorkRoutine(Base):
     """Personal recurring task rule. Materialized only for its authenticated owner."""
     __tablename__ = "work_routines"
