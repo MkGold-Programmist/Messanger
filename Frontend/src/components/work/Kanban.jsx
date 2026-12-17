@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useRef, useState } from 'react'
 
 /**
@@ -42,7 +43,7 @@ const Kanban = ({ columns, renderCard, onMove, getId = (x) => x.id, empty = 'П�
             <header className="shrink-0 px-3 pt-3 pb-2">
               {col.steps ? (
                 // Этапы воронки — шкала: сколько шагов пройдено до финального счёта.
-                <div className="flex gap-1 mb-2.5" role="img" aria-label={`Этап ${col.step} из ${col.steps}`}>
+                <div className="flex gap-1 mb-2.5" role="img" aria-label={tr("Этап {value0} из {value1}", { value0: col.step, value1: col.steps })}>
                   {Array.from({ length: col.steps }, (_, i) => (
                     <span key={i} className="h-1 flex-1 rounded-full" style={{ background: i < col.step ? col.color : 'var(--line)' }} />
                   ))}

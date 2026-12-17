@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from urllib.parse import quote
 
+from ..i18n import Phrase
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
@@ -30,7 +31,7 @@ async def upload(request: Request, file: UploadFile = File(...), user: User = De
     limit = int(settings.max_file_mb * 1024 * 1024)
     data = await file.read(limit + 1)
     if len(data) > limit:
-        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, f"Файл больше {settings.max_file_mb:g} МБ")
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, Phrase("Файл больше {value} МБ", value=format(settings.max_file_mb, "g")))
     if not data:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Пустой файл")
     mime = (file.content_type or "application/octet-stream")[:120]
@@ -63,7 +64,7 @@ def init_upload(data: UploadInit, user: User = Depends(get_current_user), db: Se
     name, _ = _clean_name(data.name)
     limit = int(settings.max_upload_mb * 1024 * 1024)
     if data.size > limit:
-        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, f"Файл больше {settings.max_upload_mb:g} МБ")
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, Phrase("Файл больше {value} МБ", value=format(settings.max_upload_mb, "g")))
     mime = "application/octet-stream" if data.mime == "image/svg+xml" else data.mime
     parts = -(-data.size // settings.chunk_bytes)
     stored = StoredFile(owner_id=user.id, name=name, mime=mime, size=data.size, data=b"", parts=parts, complete=False)
@@ -153,7 +154,7 @@ def download(
     if f.parts and f.parts > 1:
         # Большой файл: отдаём по частям (ответ функции Vercel ограничен 4,5 МБ).
         if part is None or part >= f.parts:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Файл состоит из {f.parts} частей: укажите part")
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, Phrase("Файл состоит из {value} частей: укажите part", value=f.parts))
         chunk = db.query(FileChunk).filter(FileChunk.file_id == f.id, FileChunk.idx == part).one_or_none()
         if chunk is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Часть не найдена")

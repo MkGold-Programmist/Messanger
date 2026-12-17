@@ -18,7 +18,7 @@ export const useStartSecretChat = () => {
   const navigate = useNavigate()
   return async (userId) => {
     if (!e2eSupported()) {
-      toast('Браузер не поддерживает шифрование WebCrypto', 'error')
+      toast(tr("Браузер не поддерживает шифрование WebCrypto"), 'error')
       return
     }
     try {

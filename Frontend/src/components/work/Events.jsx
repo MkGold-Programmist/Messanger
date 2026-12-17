@@ -93,8 +93,8 @@ export const EventForm = ({ open, onClose, initial = {}, event = null, onSaved }
   }
 
   const save = async () => {
-    if (!title.trim()) return toast('Назовите встречу', 'error')
-    if (end <= start) return toast('Окончание должно быть позже начала', 'error')
+    if (!title.trim()) return toast(tr("Назовите встречу"), 'error')
+    if (end <= start) return toast(tr("Окончание должно быть позже начала"), 'error')
     setSaving(true)
     const body = {
       title: title.trim(),
@@ -110,7 +110,7 @@ export const EventForm = ({ open, onClose, initial = {}, event = null, onSaved }
       const saved = editing
         ? await api.patch(`/api/calendar/events/${event.id}`, body)
         : await api.post('/api/calendar/events', { ...body, chat_id: initial.chat_id || null, deal_id: initial.deal_id || null })
-      toast(editing ? 'Встреча обновлена' : saved.attendees.length ? `Приглашения отправлены: ${saved.attendees.length}` : 'Встреча добавлена')
+      toast(editing ? tr("Встреча обновлена") : saved.attendees.length ? tr("Приглашения отправлены: {value0}", { value0: saved.attendees.length }) : tr("Встреча добавлена"))
       workChanged()
       onSaved?.(saved)
       onClose()
@@ -126,7 +126,7 @@ export const EventForm = ({ open, onClose, initial = {}, event = null, onSaved }
       open={open}
       onClose={onClose}
       wide
-      title={editing ? 'Изменить встречу' : 'Новая встреча'}
+      title={editing ? tr("Изменить встречу") : tr("Новая встреча")}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>{tr("Отмена")}</Button>
@@ -191,7 +191,7 @@ export const EventForm = ({ open, onClose, initial = {}, event = null, onSaved }
                 key={id}
                 type="button"
                 onClick={() => setColor(id)}
-                aria-label={`Цвет ${id}`}
+                aria-label={tr("Цвет {value0}", { value0: id })}
                 className={`w-8 h-8 rounded-full cursor-pointer transition ${color === id ? 'ring-2 ring-offset-2 ring-offset-panel' : ''}`}
                 style={{ background: c, '--tw-ring-color': c }}
               />
@@ -224,7 +224,7 @@ export const EventCard = ({ event, onClose, onChanged }) => {
     }
   }
   const cancel = async () => {
-    if (!window.confirm('Отменить встречу? Участники получат уведомление.')) return
+    if (!window.confirm(tr("Отменить встречу? Участники получат уведомление."))) return
     try {
       apply(await api.post(`/api/calendar/events/${ev.id}/cancel`))
     } catch (e) {
@@ -232,7 +232,7 @@ export const EventCard = ({ event, onClose, onChanged }) => {
     }
   }
   const remove = async () => {
-    if (!window.confirm('Удалить встречу из календаря?')) return
+    if (!window.confirm(tr("Удалить встречу из календаря?"))) return
     try {
       await api.del(`/api/calendar/events/${ev.id}`)
       onChanged?.(null, ev.id)

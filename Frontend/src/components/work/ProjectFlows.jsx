@@ -81,7 +81,7 @@ export default function ProjectFlows({ chat }) {
       return <article key={r.id} className="grid gap-2 p-3 border border-line rounded-xl">
         <h3 className="font-bold">{r.description}</h3><p>{t.name} · {states[r.state]} · {person(r.owner_id)}</p>
         {r.state === 'pending' && <p>{tr("Ожидает решения ·")} {person(next)}</p>}
-        {r.history.map((h, i) => <p key={i}>{new Date(h.at).toLocaleString(getLocale())} · {person(h.user_id)} · {h.approved ? 'Согласовано' : 'Отклонено'} {h.reason}</p>)}
+        {r.history.map((h, i) => <p key={i}>{new Date(h.at).toLocaleString(getLocale())} · {person(h.user_id)} · {h.approved ? tr("Согласовано") : tr("Отклонено")} {h.reason}</p>)}
         {r.message_id && <Link className="underline" to={'/c/' + chat.id + '?m=' + r.message_id}>{tr("Исходная заявка")}</Link>}
         {r.task_id && <Link className="underline" to={'/tasks/' + r.task_id}>{tr("Созданная задача")}</Link>}
         {r.event_id && <Link className="underline" to="/calendar" state={{openEvent: r.event_id}}>{tr("Событие в календаре")}</Link>}

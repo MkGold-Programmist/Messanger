@@ -76,6 +76,7 @@ def get_session_user(
         raise unauthorized
     request.state.require_2fa = bool(require_2fa)
     request.state.session = session
+    request.state.language = user.language
     if now - session.last_used_at > timedelta(minutes=2):
         session.last_used_at = now
         session.ip = client_ip(request)

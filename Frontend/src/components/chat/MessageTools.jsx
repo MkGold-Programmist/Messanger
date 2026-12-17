@@ -38,7 +38,7 @@ export const HistoryModal = ({ messageId, onClose }) => {
             <li key={i} className="pl-4 relative">
               <span className={`absolute -left-[7px] top-1 w-3 h-3 rounded-full border-2 border-panel ${v.current ? 'bg-accent' : 'bg-faint'}`} />
               <p className="text-[12px] font-semibold text-muted mb-1">
-                {v.current ? 'Сейчас' : i === data.length - 1 ? 'Исходный текст' : 'Версия'} · {dayLabel(v.at)}, {timeHM(v.at)}
+                {v.current ? tr("Сейчас") : i === data.length - 1 ? tr("Исходный текст") : tr("Версия")} · {dayLabel(v.at)}, {timeHM(v.at)}
               </p>
               <p className={`text-[14px] whitespace-pre-wrap break-words rounded-xl px-3 py-2 ${v.current ? 'bg-accent-soft' : 'bg-hover'}`}>{v.text || '—'}</p>
             </li>
@@ -233,8 +233,8 @@ export const AiModal = ({ open, chat, onClose, onInsert, toast }) => {
                         <span className="block font-semibold text-[14px]">{t.title}</span>
                         {t.description && <span className="block text-[13px] text-muted line-clamp-2">{t.description}</span>}
                         <span className="block text-[12px] text-faint mt-0.5">
-                          {t.responsible ? `→ ${t.responsible.display_name}` : 'Исполнитель не указан'}
-                          {t.deadline ? ` · до ${t.deadline.replace('T', ' ')}` : ''}
+                          {t.responsible ? `→ ${t.responsible.display_name}` : tr("Исполнитель не указан")}
+                          {t.deadline ? tr(" · до {value0}", { value0: t.deadline.replace('T', ' ') }) : ''}
                         </span>
                       </span>
                       {created[i] ? (

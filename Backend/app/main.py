@@ -7,10 +7,12 @@ import time
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.exceptions import HTTPException
 from starlette.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
 from .config import settings
+from .i18n import Phrase, language_for, render, tr
 from . import realtime  # noqa: F401  регистрирует события мгновенного пробуждения
 from .routers import admin, ai, auth, bots, calendar, calls, chats, commitments, crm, work, extras, files, flows, media, messages, push, recovery, social, stories, tasks, timeman, topics, users, vitals
 
@@ -62,11 +64,43 @@ async def security_headers(request: Request, call_next):
     return response
 
 
+_ERROR_CODES = {
+    "Ссылка недействительна или устарела. Запросите новую.": "invalid_reset_link",
+    "Вход устарел. Введите пароль ещё раз.": "login_expired",
+}
+
+
+@app.exception_handler(HTTPException)
+async def http_error(request: Request, exc: HTTPException):
+    language = language_for(request)
+    detail = exc.detail
+    content = {}
+    if isinstance(detail, Phrase):
+        detail = render(language, detail)
+    elif isinstance(detail, str):
+        if detail in _ERROR_CODES:
+            content["code"] = _ERROR_CODES[detail]
+        detail = tr(language, detail)
+    elif isinstance(detail, dict) and isinstance(detail.get("message"), str):
+        detail = {**detail, "message": tr(language, detail["message"])}
+    return JSONResponse({"detail": detail, **content}, status_code=exc.status_code, headers=exc.headers)
+
+
 @app.exception_handler(RequestValidationError)
-async def validation_handler(_: Request, exc: RequestValidationError):
+async def validation_handler(request: Request, exc: RequestValidationError):
     # Отдаём понятное сообщение для интерфейса вместо сырого списка ошибок.
     first = exc.errors()[0] if exc.errors() else {}
     msg = str(first.get("msg", "Некорректные данные")).removeprefix("Value error, ")
+    kind = first.get("type")
+    language = language_for(request)
+    ctx = first.get("ctx", {})
+    if kind == "value_error":
+        msg = tr(language, msg)
+    elif kind in ("string_too_short", "string_too_long"):
+        short = kind == "string_too_short"
+        msg = tr(language, "Минимальная длина: {n}" if short else "Максимальная длина: {n}", n=ctx.get("min_length" if short else "max_length"))
+    else:
+        msg = tr(language, "Обязательное поле" if kind == "missing" else "Недопустимое значение")
     field = ".".join(str(p) for p in first.get("loc", [])[1:])
     return JSONResponse(status_code=422, content={"detail": msg, "field": field})
 

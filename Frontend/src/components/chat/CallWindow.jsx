@@ -243,7 +243,7 @@ const CallWindow = ({ call, onEnd }) => {
 
   const toggleMic = () => {
     const tracks = rt.current?.local?.getAudioTracks() || []
-    if (!tracks.length) return toast('Микрофон недоступен', 'error')
+    if (!tracks.length) return toast(tr("Микрофон недоступен"), 'error')
     const next = !micOn
     tracks.forEach((t) => (t.enabled = next))
     setMicOn(next)
@@ -266,7 +266,7 @@ const CallWindow = ({ call, onEnd }) => {
       sendMedia({ muted: !micOn, video: next || sharing })
       attach()
     } catch {
-      toast('Нет доступа к камере', 'error')
+      toast(tr("Нет доступа к камере"), 'error')
     }
   }
 
@@ -294,7 +294,7 @@ const CallWindow = ({ call, onEnd }) => {
       sendMedia({ muted: !micOn, video: true })
       attach()
     } catch (e) {
-      if (e?.name !== 'NotAllowedError') toast('Не удалось начать демонстрацию экрана', 'error')
+      if (e?.name !== 'NotAllowedError') toast(tr("Не удалось начать демонстрацию экрана"), 'error')
     }
   }
 
@@ -329,7 +329,7 @@ const CallWindow = ({ call, onEnd }) => {
               <span className="block text-[11.5px] text-white/70 tabular-nums">{statusText}</span>
             </span>
           </button>
-          <button type="button" onClick={toggleMic} className={`w-9 h-9 rounded-full grid place-items-center cursor-pointer ${micOn ? 'bg-white/15' : 'bg-white text-[#111]'}`} aria-label={micOn ? 'Выключить микрофон' : 'Включить микрофон'}>
+          <button type="button" onClick={toggleMic} className={`w-9 h-9 rounded-full grid place-items-center cursor-pointer ${micOn ? 'bg-white/15' : 'bg-white text-[#111]'}`} aria-label={micOn ? tr("Выключить микрофон") : tr("Включить микрофон")}>
             <Icon name={micOn ? 'mic' : 'micOff'} className="w-[18px] h-[18px]" />
           </button>
           <button type="button" onClick={hangup} className="w-9 h-9 rounded-full grid place-items-center bg-[#e5484d] cursor-pointer" aria-label={tr("Завершить звонок")}>
@@ -341,7 +341,7 @@ const CallWindow = ({ call, onEnd }) => {
   }
 
   return (
-    <div className="fixed inset-0 z-[90] bg-[#0f1115] text-white flex flex-col animate-fade" role="dialog" aria-label={`Звонок: ${call.peer.display_name}`}>
+    <div className="fixed inset-0 z-[90] bg-[#0f1115] text-white flex flex-col animate-fade" role="dialog" aria-label={tr("Звонок: {value0}", { value0: call.peer.display_name })}>
       <audio ref={audioEl} autoPlay />
       <div className="absolute inset-0 overflow-hidden">
         <video ref={remoteEl} autoPlay playsInline muted className={`w-full h-full object-contain bg-black transition-opacity ${showRemoteVideo ? 'opacity-100' : 'opacity-0'}`} />
@@ -387,9 +387,9 @@ const CallWindow = ({ call, onEnd }) => {
       )}
 
       <div className="relative mt-auto flex items-center justify-center gap-3 sm:gap-4 p-6 pb-8 safe-bottom bg-gradient-to-t from-black/70 to-transparent">
-        <RoundButton icon={micOn ? 'mic' : 'micOff'} label={micOn ? 'Выключить микрофон' : 'Включить микрофон'} active={micOn} onClick={toggleMic} />
-        <RoundButton icon={camOn ? 'video' : 'videoOff'} label={camOn ? 'Выключить камеру' : 'Включить камеру'} active={camOn} onClick={toggleCam} />
-        {canShare && <RoundButton icon="screen" label={sharing ? 'Остановить демонстрацию' : 'Показать экран'} active={!sharing} onClick={toggleShare} />}
+        <RoundButton icon={micOn ? 'mic' : 'micOff'} label={micOn ? tr("Выключить микрофон") : tr("Включить микрофон")} active={micOn} onClick={toggleMic} />
+        <RoundButton icon={camOn ? 'video' : 'videoOff'} label={camOn ? tr("Выключить камеру") : tr("Включить камеру")} active={camOn} onClick={toggleCam} />
+        {canShare && <RoundButton icon="screen" label={sharing ? tr("Остановить демонстрацию") : tr("Показать экран")} active={!sharing} onClick={toggleShare} />}
         <RoundButton icon="hangup" label={tr("Завершить звонок")} danger onClick={hangup} />
       </div>
     </div>
@@ -405,7 +405,7 @@ const IncomingCall = ({ call, onAccept, onDecline }) => {
   }, [])
   return (
     <div className="fixed z-[91] inset-x-0 top-0 flex justify-center p-3 safe-top pointer-events-none">
-      <div className="pointer-events-auto w-full max-w-sm rounded-3xl bg-[#1b1d22] text-white shadow-2xl p-4 animate-pop" role="alertdialog" aria-label={`Входящий звонок: ${call.peer.display_name}`}>
+      <div className="pointer-events-auto w-full max-w-sm rounded-3xl bg-[#1b1d22] text-white shadow-2xl p-4 animate-pop" role="alertdialog" aria-label={tr("Входящий звонок: {value0}", { value0: call.peer.display_name })}>
         <div className="flex items-center gap-3">
           <span className="rounded-full ring-4 ring-white/10 animate-pulse">
             <Avatar src={call.peer.avatar} name={call.peer.display_name} id={call.peer.id} size={52} />
@@ -414,7 +414,7 @@ const IncomingCall = ({ call, onAccept, onDecline }) => {
             <p className="font-bold text-[16px] truncate">{call.peer.display_name}</p>
             <p className="text-[13px] text-white/70 flex items-center gap-1">
               <Icon name={call.video ? 'video' : 'phone'} className="w-3.5 h-3.5" />
-              {call.video ? 'Входящий видеозвонок' : 'Входящий звонок'}
+              {call.video ? tr("Входящий видеозвонок") : tr("Входящий звонок")}
             </p>
           </div>
         </div>
@@ -440,7 +440,7 @@ const CallLayer = () => {
 
   const accept = async () => {
     setDismissed(incoming.id)
-    if (!window.RTCPeerConnection) return toast('Этот браузер не поддерживает звонки', 'error')
+    if (!window.RTCPeerConnection) return toast(tr("Этот браузер не поддерживает звонки"), 'error')
     try {
       setActiveCall(await api.post(`/api/calls/${incoming.id}/answer`))
     } catch (e) {

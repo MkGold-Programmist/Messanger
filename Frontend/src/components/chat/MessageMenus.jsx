@@ -152,7 +152,7 @@ export const ContextMenu = ({ state, actions, onReact, onClose }) => {
   const pill = onReact && (
     <div ref={pillRef} role="group" aria-label={tr("Реакции")} style={focus && lay ? { position: 'absolute', top: lay.pillTop, left: lay.pillLeft, transformOrigin: `${lay.origin} bottom` } : undefined} className={`flex justify-between gap-0.5 p-1.5 rounded-full border border-glass ${focus ? 'ctx-pill ctx-panel w-max' : 'glass-strong mb-1.5'}`} onClick={(e) => e.stopPropagation()}>
       {QUICK_REACTIONS.map((e, i) => (
-        <button key={e} type="button" aria-label={`Реакция ${e}`} onClick={() => { onReact(e); onClose() }} style={{ animationDelay: `${40 + i * 28}ms` }} className="w-9 h-9 rounded-full text-xl hover:bg-hover hover:scale-125 active:scale-90 transition pop-stagger cursor-pointer">
+        <button key={e} type="button" aria-label={tr("Реакция {value0}", { value0: e })} onClick={() => { onReact(e); onClose() }} style={{ animationDelay: `${40 + i * 28}ms` }} className="w-9 h-9 rounded-full text-xl hover:bg-hover hover:scale-125 active:scale-90 transition pop-stagger cursor-pointer">
           {e}
         </button>
       ))}
@@ -289,7 +289,7 @@ export const ForwardModal = ({ message, onClose, onDone }) => {
   }
 
   return (
-    <Modal open={items.length > 0} onClose={onClose} title={items.length > 1 ? `Переслать ${items.length} в…` : 'Переслать в…'}>
+    <Modal open={items.length > 0} onClose={onClose} title={items.length > 1 ? tr("Переслать {value0} в…", { value0: items.length }) : tr("Переслать в…")}>
       <input
         className="w-full h-10 px-3.5 mb-2 rounded-xl bg-raised border border-line outline-none focus:border-accent"
         placeholder={tr("Поиск чата")}

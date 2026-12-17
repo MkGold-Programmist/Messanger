@@ -109,9 +109,9 @@ const Admin = () => {
   }
 
   const rotate = async () => {
-    if (!window.confirm('Старый код перестанет работать. Выпустить новый?')) return
+    if (!window.confirm(tr("Старый код перестанет работать. Выпустить новый?"))) return
     setWorkspace(await api.post('/api/admin/workspace/invite/rotate'))
-    toast('Новый код приглашения выпущен')
+    toast(tr("Новый код приглашения выпущен"))
   }
 
   const inviteLink = `${window.location.origin}/register?invite=${workspace?.invite_code}`
@@ -120,14 +120,14 @@ const Admin = () => {
     try {
       const updated = await api.patch(`/api/admin/users/${u.id}`, patch)
       setUsers((list) => list.map((x) => (x.id === u.id ? { ...x, ...updated } : x)))
-      toast('Сохранено')
+      toast(tr("Сохранено"))
     } catch (e) {
       toast(e.message, 'error')
     }
   }
 
   const issueResetLink = async (u) => {
-    if (!window.confirm(`Выдать ${u.display_name} ссылку для смены пароля? Она сработает один раз в течение суток.`)) return
+    if (!window.confirm(tr("Выдать {value0} ссылку для смены пароля? Она сработает один раз в течение суток.", { value0: u.display_name }))) return
     try {
       const r = await api.post(`/api/admin/users/${u.id}/reset-link`)
       setResetLink({ name: u.display_name, link: r.link || `${window.location.origin}${r.path}`, hours: r.hours })
@@ -137,10 +137,10 @@ const Admin = () => {
   }
 
   const revoke = async (u) => {
-    if (!window.confirm(`Завершить все сеансы ${u.display_name}?`)) return
+    if (!window.confirm(tr("Завершить все сеансы {value0}?", { value0: u.display_name }))) return
     try {
       await api.post(`/api/admin/users/${u.id}/revoke-sessions`)
-      toast('Сеансы завершены')
+      toast(tr("Сеансы завершены"))
     } catch (e) {
       toast(e.message, 'error')
     }
@@ -187,12 +187,12 @@ const Admin = () => {
                 <p className="text-sm text-muted mb-4">{tr("Без этого кода зарегистрироваться нельзя. Передавайте его только по внутренним каналам.")}</p>
                 <div className="flex items-center gap-2 mb-3">
                   <code className="flex-1 min-w-0 h-12 grid place-items-center rounded-xl bg-raised border border-line text-lg sm:text-xl font-extrabold tracking-[0.12em] sm:tracking-[0.25em] truncate">{workspace?.invite_code}</code>
-                  <Button variant="soft" className="h-12 shrink-0" aria-label={tr("Скопировать код")} onClick={() => navigator.clipboard?.writeText(workspace.invite_code).then(() => toast('Код скопирован'))}>
+                  <Button variant="soft" className="h-12 shrink-0" aria-label={tr("Скопировать код")} onClick={() => navigator.clipboard?.writeText(workspace.invite_code).then(() => toast(tr("Код скопирован")))}>
                     <Icon name="copy" className="w-4 h-4" />
                   </Button>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="soft" onClick={() => navigator.clipboard?.writeText(inviteLink).then(() => toast('Ссылка скопирована'))}>
+                  <Button variant="soft" onClick={() => navigator.clipboard?.writeText(inviteLink).then(() => toast(tr("Ссылка скопирована")))}>
                     <Icon name="forward" className="w-4 h-4" /> {tr("Ссылка-приглашение")}
                   </Button>
                   <Button variant="soft" onClick={rotate}><Icon name="refresh" className="w-4 h-4" /> {tr("Выпустить новый")}</Button>
@@ -281,7 +281,7 @@ const Admin = () => {
                     {tr("Передайте ссылку")} <b className="text-fg">{resetLink.name}</b> {tr("лично или в мессенджере. Она сработает один раз в течение")} {resetLink.hours} {tr("ч; после смены пароля все устройства сотрудника выйдут из аккаунта.")}
                   </p>
                   <input className={`${inputClass} text-[13px] font-mono`} readOnly value={resetLink.link} onFocus={(e) => e.target.select()} aria-label={tr("Ссылка для смены пароля")} />
-                  <Button className="w-full" onClick={() => navigator.clipboard?.writeText(resetLink.link).then(() => toast('Ссылка скопирована'), () => toast('Скопируйте ссылку вручную', 'error'))}>
+                  <Button className="w-full" onClick={() => navigator.clipboard?.writeText(resetLink.link).then(() => toast(tr("Ссылка скопирована")), () => toast(tr("Скопируйте ссылку вручную"), 'error'))}>
                     <Icon name="copy" className="w-4 h-4" /> {tr("Скопировать")}
                   </Button>
                 </div>
@@ -311,7 +311,7 @@ const Admin = () => {
                           max={new Date().toISOString().slice(0, 10)}
                           onBlur={(e) => e.target.value !== (u.hired_at || '') && updateUser(u, { hired_at: e.target.value })}
                           className="h-8 px-2 rounded-lg bg-raised border border-line text-[13px] outline-none"
-                          aria-label={`Дата приёма: ${u.display_name}`}
+                          aria-label={tr("Дата приёма: {value0}", { value0: u.display_name })}
                         />
                       </label>
                       {editable && (
@@ -328,7 +328,7 @@ const Admin = () => {
                             </select>
                           )}
                           {u.is_active && (
-                            <Button variant="soft" className="h-9 px-3" onClick={() => issueResetLink(u)} title={tr("Ссылка для сброса пароля")} aria-label={`Сброс пароля: ${u.display_name}`}>
+                            <Button variant="soft" className="h-9 px-3" onClick={() => issueResetLink(u)} title={tr("Ссылка для сброса пароля")} aria-label={tr("Сброс пароля: {value0}", { value0: u.display_name })}>
                               <Icon name="key" className="w-4 h-4" />
                             </Button>
                           )}
@@ -336,7 +336,7 @@ const Admin = () => {
                             <Icon name="logout" className="w-4 h-4" />
                           </Button>
                           <Button variant={u.is_active ? 'danger' : 'soft'} className="h-9 px-3" onClick={() => updateUser(u, { is_active: !u.is_active })}>
-                            {u.is_active ? 'Заблокировать' : 'Разблокировать'}
+                            {u.is_active ? tr("Заблокировать") : tr("Разблокировать")}
                           </Button>
                         </div>
                       )}
@@ -375,7 +375,7 @@ const Admin = () => {
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-semibold">{label}</p>
                           <p className="text-[13px] text-muted truncate">
-                            {a.actor_name || 'Неизвестный'}{a.target ? ` → ${a.target}` : ''}
+                            {a.actor_name || tr("Неизвестный")}{a.target ? ` → ${a.target}` : ''}
                           </p>
                         </div>
                         <div className="text-right shrink-0">

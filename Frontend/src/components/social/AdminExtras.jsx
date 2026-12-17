@@ -27,7 +27,7 @@ const KeyField = ({ label, isSet, placeholder, onSave, help }) => {
       <div className="flex items-center gap-2 mt-2">
         <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-ok/12 text-ok text-[13px] font-semibold"><Icon name="key" className="w-3.5 h-3.5" />{label} {tr("задан")}</span>
         <button type="button" onClick={() => setEditing(true)} className="text-[13px] font-semibold text-accent-ink cursor-pointer hover:underline">{tr("Заменить")}</button>
-        <button type="button" onClick={() => window.confirm(`Удалить ${label.toLowerCase()}?`) && onSave('')} className="text-[13px] font-semibold text-danger cursor-pointer hover:underline">{tr("Удалить")}</button>
+        <button type="button" onClick={() => window.confirm(tr("Удалить {value0}?", { value0: label.toLowerCase() })) && onSave('')} className="text-[13px] font-semibold text-danger cursor-pointer hover:underline">{tr("Удалить")}</button>
       </div>
     )
   return (
@@ -91,7 +91,7 @@ export const AssistantSettings = ({ updateWs }) => {
               isSet={workspace?.ai_key_set}
               placeholder="sk-ant-…"
               onSave={saveKey('ai_key', 'Ключ Anthropic API')}
-              help="Создайте ключ в консоли Anthropic (console.anthropic.com → API Keys). Ключ хранится зашифрованным и не показывается повторно."
+              help={tr("Создайте ключ в консоли Anthropic (console.anthropic.com → API Keys). Ключ хранится зашифрованным и не показывается повторно.")}
             />
           </>
         }
@@ -118,14 +118,14 @@ export const AssistantSettings = ({ updateWs }) => {
               ))}
             </span>
             <KeyField
-              label={workspace?.gif_provider === 'giphy' ? 'Ключ GIPHY API' : 'Ключ Klipy API'}
+              label={workspace?.gif_provider === 'giphy' ? tr("Ключ GIPHY API") : tr("Ключ Klipy API")}
               isSet={workspace?.gif_key_set}
               placeholder={tr("Вставьте ключ")}
               onSave={saveKey('gif_key', 'Ключ каталога GIF')}
               help={
                 workspace?.gif_provider === 'giphy'
-                  ? 'developers.giphy.com → Create an App → API → скопируйте API Key. Бесплатный ключ ограничен по числу запросов; для работы всей компании подайте заявку на production-ключ.'
-                  : 'klipy.com → раздел для разработчиков (API) → зарегистрируйтесь и создайте приложение, затем скопируйте API key. При смене каталога вставьте ключ нового каталога.'
+                  ? tr("developers.giphy.com → Create an App → API → скопируйте API Key. Бесплатный ключ ограничен по числу запросов; для работы всей компании подайте заявку на production-ключ.")
+                  : tr("klipy.com → раздел для разработчиков (API) → зарегистрируйтесь и создайте приложение, затем скопируйте API key. При смене каталога вставьте ключ нового каталога.")
               }
             />
           </>
@@ -168,7 +168,7 @@ export const StickerPacks = () => {
     }
   }
   const rename = async (p) => {
-    const t = window.prompt('Название набора', p.title)
+    const t = window.prompt(tr("Название набора"), p.title)
     if (!t?.trim()) return
     try {
       await api.patch(`/api/stickers/packs/${p.id}`, { title: t.trim() })
@@ -178,7 +178,7 @@ export const StickerPacks = () => {
     }
   }
   const removePack = async (p) => {
-    if (!window.confirm(`Удалить набор «${p.title}» со всеми стикерами?`)) return
+    if (!window.confirm(tr("Удалить набор «{value0}» со всеми стикерами?", { value0: p.title }))) return
     try {
       await api.del(`/api/stickers/packs/${p.id}`)
       reload()
@@ -201,11 +201,11 @@ export const StickerPacks = () => {
     try {
       for (const f of files) {
         if (!/^image\/(png|webp|gif|jpeg)$/.test(f.type)) {
-          toast(`${f.name}: нужна картинка PNG, WEBP, GIF или JPEG`, 'error')
+          toast(tr("{value0}: нужна картинка PNG, WEBP, GIF или JPEG", { value0: f.name }), 'error')
           continue
         }
         if (f.size > 1024 * 1024) {
-          toast(`${f.name}: больше 1 МБ`, 'error')
+          toast(tr("{value0}: больше 1 МБ", { value0: f.name }), 'error')
           continue
         }
         const up = await uploadFile(f)
@@ -293,7 +293,7 @@ export const MailSettings = ({ updateWs }) => {
     setTesting(true)
     try {
       const r = await api.post('/api/admin/mail/test')
-      toast(`Письмо отправлено на ${r.to}`)
+      toast(tr("Письмо отправлено на {value0}", { value0: r.to }))
     } catch (e) {
       toast(e.message, 'error')
     } finally {
@@ -310,7 +310,7 @@ export const MailSettings = ({ updateWs }) => {
             {tr("С этого ящика сотрудники получат ссылку «Задать новый пароль». Пока почта не настроена, ссылку выдаёт администратор — кнопка «Сброс пароля» у сотрудника.")}
           </p>
         </div>
-        <span className={`shrink-0 h-7 px-2.5 rounded-full text-[12px] font-bold inline-flex items-center ${ready ? 'bg-ok/12 text-ok' : 'bg-hover text-muted'}`}>{ready ? 'работает' : 'не настроена'}</span>
+        <span className={`shrink-0 h-7 px-2.5 rounded-full text-[12px] font-bold inline-flex items-center ${ready ? 'bg-ok/12 text-ok' : 'bg-hover text-muted'}`}>{ready ? tr("работает") : tr("не настроена")}</span>
       </div>
       {m.from_env ? (
         <p className="text-sm mt-4 bg-hover rounded-xl px-3.5 py-2.5">{tr("Почта задана переменными окружения сервера (SMTP_HOST и др.) — меняется там же.")}</p>
@@ -338,7 +338,7 @@ export const MailSettings = ({ updateWs }) => {
             isSet={m.password_set}
             placeholder={tr("Пароль приложения")}
             onSave={async (v) => updateWs({ smtp_password: v }, v ? 'Пароль почты сохранён' : 'Пароль почты удалён')}
-            help="Для Яндекса, Mail.ru и Gmail нужен «пароль приложения» из настроек безопасности ящика, а не обычный пароль. Хранится зашифрованным."
+            help={tr("Для Яндекса, Mail.ru и Gmail нужен «пароль приложения» из настроек безопасности ящика, а не обычный пароль. Хранится зашифрованным.")}
           />
           <div className="flex flex-wrap gap-2 mt-4">
             <Button variant="soft" className="h-9" disabled={!dirty || !form.host.trim()} onClick={save}>{tr("Сохранить")}</Button>

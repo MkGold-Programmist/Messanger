@@ -14,6 +14,7 @@ from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
 from html import escape
 
+from .i18n import LANGUAGES, tr
 from .models import Workspace
 from .security import decrypt_text
 
@@ -82,7 +83,7 @@ def send(cfg: MailConfig, to: str, subject: str, text: str, html: str, company: 
         raise MailError(f"Не удалось отправить письмо: {exc}") from exc
 
 
-def _layout(company: str, title: str, body_html: str, button: tuple[str, str] | None, footer: str) -> str:
+def _layout(company: str, title: str, body_html: str, button: tuple[str, str] | None, footer: str, language: str) -> str:
     btn = ""
     if button:
         label, href = button
@@ -90,9 +91,9 @@ def _layout(company: str, title: str, body_html: str, button: tuple[str, str] | 
             f'<tr><td style="padding:8px 0 24px"><a href="{escape(href)}" '
             'style="display:inline-block;background:#d71f2b;color:#ffffff;text-decoration:none;font-weight:700;'
             f'font-size:15px;padding:14px 26px;border-radius:12px">{escape(label)}</a></td></tr>'
-            f'<tr><td style="font-size:12px;color:#8a8a93;padding-bottom:20px;word-break:break-all">Кнопка не работает? Скопируйте ссылку: {escape(href)}</td></tr>'
+            f'<tr><td style="font-size:12px;color:#8a8a93;padding-bottom:20px;word-break:break-all">{escape(tr(language, "Кнопка не работает? Скопируйте ссылку:"))} {escape(href)}</td></tr>'
         )
-    return f"""<!doctype html><html lang="ru"><body style="margin:0;background:#f4f4f6;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#17171a">
+    return f"""<!doctype html><html lang="{language}"><body style="margin:0;background:#f4f4f6;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#17171a">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f6;padding:32px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:20px;padding:32px">
 <tr><td style="padding-bottom:24px"><span style="display:inline-block;width:40px;height:40px;border-radius:12px;background:#d71f2b;color:#fff;font-weight:800;font-size:18px;line-height:40px;text-align:center">C</span>
@@ -100,64 +101,47 @@ def _layout(company: str, title: str, body_html: str, button: tuple[str, str] | 
 <tr><td style="font-size:22px;font-weight:800;padding-bottom:12px">{escape(title)}</td></tr>
 <tr><td style="font-size:15px;line-height:1.55;padding-bottom:20px">{body_html}</td></tr>
 {btn}
-<tr><td style="font-size:12px;line-height:1.5;color:#8a8a93;border-top:1px solid #ececf0;padding-top:16px">{escape(footer)}<br>{escape(company)} · защищённый мессенджер компании</td></tr>
+<tr><td style="font-size:12px;line-height:1.5;color:#8a8a93;border-top:1px solid #ececf0;padding-top:16px">{escape(footer)}<br>{escape(company)} · {escape(tr(language, "защищённый мессенджер компании"))}</td></tr>
 </table></td></tr></table></body></html>"""
 
 
-def reset_email(company: str, name: str, link: str, minutes: int) -> tuple[str, str, str]:
-    subject = f"Восстановление пароля — {company}"
-    text = (
-        f"Здравствуйте, {name}!\n\nКто-то (надеемся, вы) запросил восстановление пароля в {company}.\n"
-        f"Чтобы задать новый пароль, откройте ссылку (действует {minutes} минут, сработает один раз):\n{link}\n\n"
-        "Если вы не запрашивали восстановление — просто проигнорируйте это письмо, пароль не изменится."
-    )
-    html = _layout(
-        company,
-        "Восстановление пароля",
-        f"Здравствуйте, {escape(name)}!<br><br>Кто-то (надеемся, вы) запросил восстановление пароля. "
-        f"Нажмите кнопку, чтобы задать новый. Ссылка действует <b>{minutes} минут</b> и сработает один раз.",
-        ("Задать новый пароль", link),
-        "Если вы не запрашивали восстановление — просто проигнорируйте письмо: пароль не изменится.",
-    )
-    return subject, text, html
+def _email(language, company, title, paragraphs, footer, button=None):
+    language = language if language in LANGUAGES else "ru"
+    title = tr(language, title)
+    footer = tr(language, footer)
+    action = (tr(language, button[0]), button[1]) if button else None
+    lines = list(paragraphs)
+    if action:
+        lines.append(f"{action[0]}:\n{action[1]}")
+    lines.append(footer)
+    html = _layout(company, title, "<br><br>".join(escape(line) for line in paragraphs), action, footer, language)
+    return f"{title} — {company}", "\n\n".join(lines), html
 
 
-def changed_email(company: str, name: str, ip: str | None) -> tuple[str, str, str]:
-    where = f" (адрес {ip})" if ip else ""
-    subject = f"Пароль изменён — {company}"
-    text = f"Здравствуйте, {name}!\n\nПароль вашей учётной записи только что изменён{where}. Все устройства вышли из аккаунта.\nЕсли это были не вы — срочно сообщите администратору."
-    html = _layout(
-        company,
-        "Пароль изменён",
-        f"Здравствуйте, {escape(name)}!<br><br>Пароль вашей учётной записи только что изменён{escape(where)}. "
-        "Все устройства вышли из аккаунта — войдите заново с новым паролем.",
-        None,
-        "Если это были не вы — срочно сообщите администратору компании.",
-    )
-    return subject, text, html
+def reset_email(company, name, link, minutes, language="ru"):
+    paragraphs = [tr(language, "Здравствуйте, {name}!", name=name),
+                  tr(language, "Чтобы задать новый пароль, откройте ссылку. Она действует один раз в течение {minutes} минут.", minutes=minutes)]
+    return _email(language, company, "Восстановление пароля", paragraphs,
+                  "Если вы не запрашивали восстановление, проигнорируйте письмо. Ваш пароль не изменится.", ("Задать новый пароль", link))
 
 
-def new_login_email(company: str, name: str, device: str, ip: str | None, link: str) -> tuple[str, str, str]:
-    where = f" · IP {ip}" if ip else ""
-    subject = f"Новый вход в аккаунт — {company}"
-    text = (
-        f"Здравствуйте, {name}!\n\nВ ваш аккаунт только что вошли: {device}{where}.\n"
-        f"Если это были вы — ничего делать не нужно.\nЕсли нет — откройте ссылку, и мы сразу завершим этот сеанс:\n{link}\n\n"
-        "После этого смените пароль и включите двухфакторную защиту."
-    )
-    html = _layout(
-        company,
-        "Новый вход в аккаунт",
-        f"Здравствуйте, {escape(name)}!<br><br>В ваш аккаунт только что вошли: <b>{escape(device + where)}</b>.<br>"
-        "Если это были вы — ничего делать не нужно.",
-        ("Это не я — завершить сеанс", link),
-        "После завершения сеанса смените пароль и включите двухфакторную защиту.",
-    )
-    return subject, text, html
+def changed_email(company, name, ip, language="ru"):
+    paragraphs = [tr(language, "Здравствуйте, {name}!", name=name),
+                  tr(language, "Пароль вашей учётной записи изменён. Все устройства вышли из аккаунта.")]
+    if ip:
+        paragraphs.append(f"IP: {ip}")
+    return _email(language, company, "Пароль изменён", paragraphs, "Если это были не вы, немедленно сообщите администратору.")
 
 
-def test_email(company: str) -> tuple[str, str, str]:
-    subject = f"Проверка почты — {company}"
-    text = "Почта настроена: письма для восстановления пароля будут доходить."
-    html = _layout(company, "Почта работает ✅", "Письма для восстановления пароля будут приходить с этого адреса.", None, "Это проверочное письмо из «Защиты».")
-    return subject, text, html
+def new_login_email(company, name, device, ip, link, language="ru"):
+    paragraphs = [tr(language, "Здравствуйте, {name}!", name=name),
+                  tr(language, "В ваш аккаунт вошли с устройства {device}. Если это были вы, ничего делать не нужно.", device=device)]
+    if ip:
+        paragraphs.append(f"IP: {ip}")
+    return _email(language, company, "Новый вход в аккаунт", paragraphs,
+                  "Если это были не вы, завершите сеанс по ссылке, смените пароль и включите двухэтапную проверку.", ("Это не я — завершить сеанс", link))
+
+
+def test_email(company, language="ru"):
+    return _email(language, company, "Проверка почты", [tr(language, "Почта настроена: письма для восстановления пароля будут приходить с этого адреса.")],
+                  "Это проверочное письмо из настроек безопасности.")

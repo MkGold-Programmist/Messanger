@@ -57,7 +57,7 @@ const StoryChip = ({ group, label, onOpen, onAdd, mine = false, delay = 0 }) => 
         onClick={(e) => (has ? onOpen(e.currentTarget) : onAdd())}
         className="story-hit relative grid place-items-center cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent"
         style={{ width: RING, height: RING }}
-        aria-label={has ? `Истории: ${a?.display_name}${unseen ? `, новых ${group.unseen}` : ''}` : 'Добавить историю'}
+        aria-label={has ? tr("Истории: {value0}{value1}", { value0: a?.display_name, value1: unseen ? `, новых ${group.unseen}` : '' }) : tr("Добавить историю")}
       >
         {has && <Ring stories={group.stories} size={RING} mine={mine} />}
         {!has && <span className="absolute inset-0 rounded-full border-2 border-dashed border-faint opacity-70" />}
@@ -439,7 +439,7 @@ const StoryViewer = ({ ids, startGi, origin, onClose, onCreate }) => {
     document.activeElement?.blur?.()
     try {
       await replyToStory(story, group.author, text)
-      toast(`Ответ отправлен в личные сообщения · ${group.author.display_name}`)
+      toast(tr("Ответ отправлен в личные сообщения · {value0}", { value0: group.author.display_name }))
     } catch (e) {
       setReply(current=>current || text)
       toast(e.message, 'error')
@@ -447,10 +447,10 @@ const StoryViewer = ({ ids, startGi, origin, onClose, onCreate }) => {
   }
   const remove = async () => {
     setMenu(false)
-    if (!window.confirm('Удалить историю? Её больше никто не увидит.')) return
+    if (!window.confirm(tr("Удалить историю? Её больше никто не увидит."))) return
     try {
       await deleteStory(story)
-      toast('История удалена')
+      toast(tr("История удалена"))
     } catch (e) {
       toast(e.message, 'error')
     }
@@ -469,7 +469,7 @@ const StoryViewer = ({ ids, startGi, origin, onClose, onCreate }) => {
   const stats = story.stats
 
   return createPortal(
-    <div className={`story-viewer fixed inset-0 z-[90] ${closing ? 'is-closing' : ''}`} role="dialog" aria-modal="true" aria-label={`История: ${author.display_name}`}>
+    <div className={`story-viewer fixed inset-0 z-[90] ${closing ? 'is-closing' : ''}`} role="dialog" aria-modal="true" aria-label={tr("История: {value0}", { value0: author.display_name })}>
       <div className="story-dim absolute inset-0" onClick={close} />
       {/* Размытая копия фото — живой фон вокруг карточки на компьютере */}
       {story.kind === 'photo' && <StoryBackdrop file={story.file} />}
@@ -531,7 +531,7 @@ const StoryViewer = ({ ids, startGi, origin, onClose, onCreate }) => {
               <span className="flex items-center gap-2.5 min-w-0">
                 <Avatar src={author.avatar} name={author.display_name} id={author.id} size={36} />
                 <span className="min-w-0">
-                  <span className="block font-bold text-[14.5px] leading-tight truncate [text-shadow:0_1px_6px_rgba(0,0,0,0.35)]">{isMine ? 'Моя история' : author.display_name}</span>
+                  <span className="block font-bold text-[14.5px] leading-tight truncate [text-shadow:0_1px_6px_rgba(0,0,0,0.35)]">{isMine ? tr("Моя история") : author.display_name}</span>
                   <span className="block text-[12px] text-white/75 leading-tight">
                     {ago(story.created_at, now || undefined)}
                     {story.important && <span className="ml-1.5 px-1.5 py-px rounded-full bg-white/20 font-bold text-[10.5px] uppercase tracking-wide">{tr("Важное")}</span>}
@@ -540,11 +540,11 @@ const StoryViewer = ({ ids, startGi, origin, onClose, onCreate }) => {
               </span>
               <span className="ml-auto flex items-center">
                 {story.kind === 'video' && (
-                  <button type="button" onClick={() => setMuted((m) => !m)} className="story-icon grid place-items-center" aria-label={muted ? 'Включить звук' : 'Выключить звук'}>
+                  <button type="button" onClick={() => setMuted((m) => !m)} className="story-icon grid place-items-center" aria-label={muted ? tr("Включить звук") : tr("Выключить звук")}>
                     <Icon name={muted ? 'volumeOff' : 'volume'} className="w-[22px] h-[22px]" />
                   </button>
                 )}
-                <button type="button" onClick={() => setUserPaused((v) => !v)} className="story-icon grid place-items-center" aria-label={userPaused ? 'Продолжить' : 'Пауза'}>
+                <button type="button" onClick={() => setUserPaused((v) => !v)} className="story-icon grid place-items-center" aria-label={userPaused ? tr("Продолжить") : tr("Пауза")}>
                   <Icon name={userPaused ? 'play' : 'pause'} className="w-[22px] h-[22px]" />
                 </button>
                 {story.can_delete && (
@@ -627,7 +627,7 @@ const StoryViewer = ({ ids, startGi, origin, onClose, onCreate }) => {
                       type="button"
                       onClick={() => react(e)}
                       className={`story-react w-10 h-10 rounded-full grid place-items-center text-[24px] cursor-pointer ${story.reaction === e ? 'is-on' : ''}`}
-                      aria-label={`Реакция ${e}`}
+                      aria-label={tr("Реакция {value0}", { value0: e })}
                       aria-pressed={story.reaction === e}
                     >
                       {e}
@@ -774,7 +774,7 @@ export const StoryComposer = ({ onClose }) => {
 
   const close = useCallback(() => {
     if (busy) return
-    if ((text.trim() || media || caption.trim()) && !window.confirm('Закрыть редактор без публикации?')) return
+    if ((text.trim() || media || caption.trim()) && !window.confirm(tr("Закрыть редактор без публикации?"))) return
     setClosing(true)
     setTimeout(onClose, 180)
   }, [busy, onClose, text, media, caption])
@@ -783,12 +783,12 @@ export const StoryComposer = ({ onClose }) => {
     async (f) => {
       if (!f) return
       if (f.type.startsWith('video/')) {
-        if (f.size > 50 * 1024 * 1024) return toast('Видео больше 50 МБ', 'error')
+        if (f.size > 50 * 1024 * 1024) return toast(tr("Видео больше 50 МБ"), 'error')
         const d = await videoDuration(f)
-        if (!Number.isFinite(d) || d <= 0) return toast('Не удалось прочитать видео', 'error')
-        if (d > MAX_VIDEO_S + 0.5) return toast(`Видео длиннее ${MAX_VIDEO_S} секунд — обрежьте его`, 'error')
+        if (!Number.isFinite(d) || d <= 0) return toast(tr("Не удалось прочитать видео"), 'error')
+        if (d > MAX_VIDEO_S + 0.5) return toast(tr("Видео длиннее {value0} секунд — обрежьте его", { value0: MAX_VIDEO_S }), 'error')
       } else if (!f.type.startsWith('image/') || f.type === 'image/svg+xml') {
-        return toast('Нужна картинка или видео', 'error')
+        return toast(tr("Нужна картинка или видео"), 'error')
       }
       setFile(f)
       setMode('media')
@@ -840,7 +840,7 @@ export const StoryComposer = ({ onClose }) => {
       const story = await api.post('/api/stories', { ...body, hours, important: isAdmin && important })
       setProgress(1)
       addMyStory(story, user)
-      toast(important ? 'Важная история опубликована — все получат уведомление' : 'История опубликована ✨')
+      toast(important ? tr("Важная история опубликована — все получат уведомление") : tr("История опубликована ✨"))
       setBusy(false)
       setClosing(true)
       setTimeout(onClose, 180)
@@ -959,7 +959,7 @@ export const StoryComposer = ({ onClose }) => {
               <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-white/50 mb-2">{tr("Фон")}</p>
               <div className="grid grid-cols-7 gap-2 max-w-[340px]">
                 {BG_KEYS.map((k) => (
-                  <button key={k} type="button" onClick={() => setBg(k)} className={`story-swatch w-full aspect-square rounded-full cursor-pointer ${bg === k ? 'is-on' : ''}`} style={{ background: BACKGROUNDS[k] }} aria-label={`Фон ${k}`} aria-pressed={bg === k} />
+                  <button key={k} type="button" onClick={() => setBg(k)} className={`story-swatch w-full aspect-square rounded-full cursor-pointer ${bg === k ? 'is-on' : ''}`} style={{ background: BACKGROUNDS[k] }} aria-label={tr("Фон {value0}", { value0: k })} aria-pressed={bg === k} />
                 ))}
               </div>
             </div>
@@ -994,7 +994,7 @@ export const StoryComposer = ({ onClose }) => {
             className="story-publish mt-auto h-12 rounded-full bg-accent text-accent-fg font-bold text-[15px] inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-default"
           >
             {busy ? <Spinner className="w-5 h-5 !border-white !border-t-transparent" /> : <Icon name="send" className="w-5 h-5" />}
-            {busy ? (progress < 0.9 && mode === 'media' ? `Загрузка ${Math.round(progress * 100)}%` : 'Публикуем…') : 'Опубликовать'}
+            {busy ? (progress < 0.9 && mode === 'media' ? tr("Загрузка {value0}%", { value0: Math.round(progress * 100) }) : tr("Публикуем…")) : tr("Опубликовать")}
           </button>
           <p className="text-[12px] text-white/65 -mt-2 text-center">{tr("Видят все сотрудники ·")} {DURATIONS.find((d) => d.h === hours)?.label.toLowerCase()}</p>
         </div>

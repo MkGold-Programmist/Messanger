@@ -43,7 +43,7 @@ export default function CommitmentChip({ c, mine, onAction }) {
         onClick={(e) => { e.stopPropagation(); setOpen((v) => !v) }}
         aria-expanded={open}
         className={`pact ${tone} ${mine ? 'pact-mine' : ''}`}
-        title={c.can_act ? 'Договорённость: нажмите, чтобы отметить' : 'Договорённость'}
+        title={c.can_act ? tr("Договорённость: нажмите, чтобы отметить") : tr("Договорённость")}
       >
         <span aria-hidden>{done ? '✅' : c.kind === 'promise' ? '🤝' : '📌'}</span>
         <span className="truncate">{label}</span>

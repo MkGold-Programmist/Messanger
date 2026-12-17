@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+from ..i18n import Phrase, language_for, tr
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -186,7 +187,7 @@ def send_message(
             if wait > 0:
                 raise HTTPException(
                     status.HTTP_429_TOO_MANY_REQUESTS,
-                    f"Медленный режим: следующее сообщение через {wait} с",
+                    Phrase("Медленный режим: следующее сообщение через {wait} с", wait=wait),
                     headers={"Retry-After": str(wait)},
                 )
 
@@ -287,7 +288,8 @@ def send_message(
         if mode == "block":
             raise HTTPException(
                 422,
-                f"Политика компании: в сообщении {labels}. Отправьте его как конфиденциальное или в секретном чате.",
+                Phrase("Политика компании: в сообщении {labels}. Отправьте его как конфиденциальное или в секретном чате.",
+                       labels=", ".join(tr(language_for(request), dlp.LABELS[f]) for f in findings)),
             )
         if mode == "warn":
             audit(db, request, user, "dlp.sent_anyway" if data.dlp_ack else "dlp.detected", f"{labels} · чат {chat.title or chat.id}")
@@ -692,11 +694,12 @@ def change_version(db: Session, user_id: str) -> str:
             select(func.max(Message.updated_at)).where(Message.chat_id.in_(mine)).scalar_subquery(),
             select(func.max(ChatMember.updated_at)).where(ChatMember.chat_id.in_(mine)).scalar_subquery(),
             select(func.count(ChatMember.id)).where(ChatMember.user_id == user_id).scalar_subquery(),
+            select(User.language).where(User.id == user_id).scalar_subquery(),
             # Входящий звонок: появился или перестал звонить.
             select(func.max(Call.id)).where(Call.callee_id == user_id, Call.status == "ringing").scalar_subquery(),
         )
     ).one()
-    return f"{row[0]}|{row[1]}|{row[2]}|{row[3]}"
+    return "|".join(str(value) for value in row)
 
 
 def _sync_payload(user_id: str, session_id: str, chat_id: str | None, since: str | None) -> dict:
@@ -717,7 +720,7 @@ def _sync_payload(user_id: str, session_id: str, chat_id: str | None, since: str
         release_scheduled(db)
         kick_digest()
         chats = summarize_chats(db, user)
-        result = {"chats": chats, "pending": pending_for(db, user, {c["id"]: c for c in chats}), "chat": None}
+        result = {"language": user.language, "chats": chats, "pending": pending_for(db, user, {c["id"]: c for c in chats}), "chat": None}
         if chat_id and since:
             try:
                 result["chat"] = chat_updates(chat_id=chat_id, since=since, user=user, db=db)

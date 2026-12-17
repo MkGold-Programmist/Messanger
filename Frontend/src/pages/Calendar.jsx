@@ -198,7 +198,7 @@ const Agenda = ({ days, events, now, onOpen, onCreate }) => (
                   onCreate(s)
                 }}
                 className="ml-auto text-faint hover:text-accent-ink cursor-pointer normal-case font-semibold"
-                aria-label={`Встреча на ${dayMonth(d)}`}
+                aria-label={tr("Встреча на {value0}", { value0: dayMonth(d) })}
               >
                 +
               </button>
@@ -217,7 +217,7 @@ const Agenda = ({ days, events, now, onOpen, onCreate }) => (
                         <span className="flex-1 min-w-0">
                           <span className={`block font-semibold truncate ${e.cancelled ? 'line-through text-muted' : ''}`}>{e.title}</span>
                           <span className="block text-[12.5px] text-muted truncate">
-                            {e.all_day ? '' : `до ${hm(e.ends_at)} · `}
+                            {e.all_day ? '' : tr("до {value0} · ", { value0: hm(e.ends_at) })}
                             {e.attendees.length + 1} {tr("участн.")}{e.location ? ` · ${e.location}` : ''}
                           </span>
                         </span>

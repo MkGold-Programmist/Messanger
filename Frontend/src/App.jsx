@@ -1,3 +1,4 @@
+import { useLocale } from './lib/useLocale'
 import { tr } from './lib/i18n.js'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { createBrowserRouter, Navigate, RouterProvider, useLocation } from 'react-router-dom'
@@ -25,9 +26,10 @@ const Calendar = lazy(ROUTES['/calendar'])
 const Feed = lazy(ROUTES['/feed'])
 const Wiki = lazy(ROUTES['/wiki'])
 
-const Page = ({ children }) => (
-  <Suspense fallback={<div className="flex-1 grid place-items-center"><Spinner /></div>}>{children}</Suspense>
-)
+const Page = ({ screen: Screen }) => {
+  useLocale()
+  return <Suspense fallback={<div className="flex-1 grid place-items-center"><Spinner /></div>}><Screen /></Suspense>
+}
 
 // Без входа — на страницу входа, а после входа обратно туда, куда шли
 // (например, ссылка на задачу из письма).
@@ -66,18 +68,18 @@ const router = createBrowserRouter([
         // Ошибка внутри раздела не роняет всё приложение: боковая панель остаётся.
         errorElement: <RouteError inline />,
         children: [
-          { index: true, element: <Home /> },
-          { path: 'c/:chatId', element: <Home /> },
-          { path: 'spaces/:id', element: <Page><ProjectSpace /></Page> },
-          { path: 'work', element: <Page><Work /></Page> },
-          { path: 'tasks/:taskId?', element: <Page><Tasks /></Page> },
-          { path: 'crm/:dealId?', element: <Page><Crm /></Page> },
-          { path: 'calendar', element: <Page><Calendar /></Page> },
-          { path: 'feed', element: <Page><Feed /></Page> },
-          { path: 'wiki/:pageId?', element: <Page><Wiki /></Page> },
-          { path: 'people', element: <Page><People /></Page> },
-          { path: 'settings', element: <Page><Settings /></Page> },
-          { path: 'admin', element: <AdminOnly><Page><Admin /></Page></AdminOnly> },
+          { index: true, element: <Page screen={Home} /> },
+          { path: 'c/:chatId', element: <Page screen={Home} /> },
+          { path: 'spaces/:id', element: <Page screen={ProjectSpace} /> },
+          { path: 'work', element: <Page screen={Work} /> },
+          { path: 'tasks/:taskId?', element: <Page screen={Tasks} /> },
+          { path: 'crm/:dealId?', element: <Page screen={Crm} /> },
+          { path: 'calendar', element: <Page screen={Calendar} /> },
+          { path: 'feed', element: <Page screen={Feed} /> },
+          { path: 'wiki/:pageId?', element: <Page screen={Wiki} /> },
+          { path: 'people', element: <Page screen={People} /> },
+          { path: 'settings', element: <Page screen={Settings} /> },
+          { path: 'admin', element: <AdminOnly><Page screen={Admin} /></AdminOnly> },
         ],
       },
     ],

@@ -53,12 +53,12 @@ const VisaCard = ({ request, mine, onDecide }) => {
       )}
       <p className={`flex items-center gap-1.5 font-semibold ${stamp ? 'pr-32' : ''}`}>
         <Icon name={isTask ? 'check' : 'stamp'} className="w-4 h-4 text-accent-ink" />
-        {isTask ? `Поручение${request.assignee ? ` → ${request.assignee.display_name}` : ''}` : isApprove ? 'Нужно согласовать' : 'Нужно ознакомиться'}
+        {isTask ? tr("Поручение{value0}", { value0: request.assignee ? ` → ${request.assignee.display_name}` : '' }) : isApprove ? tr("Нужно согласовать") : tr("Нужно ознакомиться")}
       </p>
       {request.deadline && (
         <p className={`mt-0.5 text-[13px] flex items-center gap-1 ${request.overdue ? 'text-danger font-semibold' : 'text-muted'}`}>
           <Icon name="calendar" className="w-3.5 h-3.5" />
-          {request.overdue ? 'срок истёк · ' : ''}
+          {request.overdue ? tr("срок истёк · ") : ''}
           {deadlineLabel(request.deadline)}
         </p>
       )}
@@ -69,7 +69,7 @@ const VisaCard = ({ request, mine, onDecide }) => {
         ))}
       </div>
       <button type="button" onClick={() => setOpen((v) => !v)} className="mt-1.5 text-[13px] text-muted hover:text-fg cursor-pointer flex items-center gap-1">
-        {isTask ? (request.status === 'done' ? tr("Выполнено") : tr("В работе")) : `${done} из ${request.required} ${isApprove ? 'поставили визу' : 'ознакомились'}`}
+        {isTask ? (request.status === 'done' ? tr("Выполнено") : tr("В работе")) : tr("{value0} из {value1} {value2}", { value0: done, value1: request.required, value2: isApprove ? 'поставили визу' : 'ознакомились' })}
         <Icon name="chevron" className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-90' : ''}`} />
       </button>
 

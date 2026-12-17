@@ -30,7 +30,7 @@ const VisaPicker = ({ initialKind, members, isGroup, meId, onPick, onClose }) =>
   return (
     <div className="px-3 pt-3 pb-1 border-b border-line animate-fade">
       <div className="flex items-center justify-between mb-2">
-        <p className="text-[13px] font-bold">{kind === 'task' ? tr('Поручение') : 'Виза на сообщение'}</p>
+        <p className="text-[13px] font-bold">{kind === 'task' ? tr('Поручение') : tr("Виза на сообщение")}</p>
         <button type="button" onClick={onClose} className="text-[13px] text-muted hover:text-fg cursor-pointer">{tr("Закрыть")}</button>
       </div>
       <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-raised mb-2.5" role="radiogroup">
@@ -65,7 +65,7 @@ const VisaPicker = ({ initialKind, members, isGroup, meId, onPick, onClose }) =>
           </HScroll>
         </>
       )}
-      <p className="text-[12px] text-muted mb-1.5">{needAssignee && !assignee ? 'Сначала выберите исполнителя' : 'Срок'}</p>
+      <p className="text-[12px] text-muted mb-1.5">{needAssignee && !assignee ? tr("Сначала выберите исполнителя") : tr("Срок")}</p>
       <div className="flex flex-wrap gap-1.5 mb-2">
         {deadlinePresets().map((p) => (
           <button
@@ -275,7 +275,7 @@ const MentionList = ({ items, active, onPick }) => (
         )}
         <span className="min-w-0">
           <span className="block text-[14px] font-semibold truncate">{u.display_name}</span>
-          <span className="block text-[12px] text-muted truncate">{u.all ? 'уведомит каждого, даже без звука' : `@${u.username}`}</span>
+          <span className="block text-[12px] text-muted truncate">{u.all ? tr("уведомит каждого, даже без звука") : `@${u.username}`}</span>
         </span>
       </button>
     ))}
@@ -808,7 +808,7 @@ const Composer = ({
             items={slashItems}
             active={Math.min(slashIdx, Math.max(0, slashItems.length - 1))}
             onPick={pickReply}
-            empty={replies.length ? 'Нет совпадений' : 'Пока пусто — добавьте шаблоны в Настройках → Быстрые ответы'}
+            empty={replies.length ? tr("Нет совпадений") : tr("Пока пусто — добавьте шаблоны в Настройках → Быстрые ответы")}
           />
         )}
         {!panel && mentionItems.length > 0 && <MentionList items={mentionItems} active={Math.min(mentionIdx, mentionItems.length - 1)} onPick={pickMention} />}
@@ -833,7 +833,7 @@ const Composer = ({
               <Icon name={editing ? 'edit' : 'reply'} className="w-5 h-5 text-accent-ink shrink-0" />
               <div className="flex-1 min-w-0 border-l-2 border-accent pl-2.5">
                 <p className="text-[13px] font-bold text-accent-ink truncate">
-                  {editing ? 'Редактирование' : banner._fromChat ? `Лично · ${banner.sender?.display_name || ''} в «${banner._fromChat}»` : `${banner._quote ? tr("Цитата") : tr("Ответ")} ${banner.sender?.display_name || ''}`}
+                  {editing ? tr("Редактирование") : banner._fromChat ? tr("Лично · {value0} в «{value1}»", { value0: banner.sender?.display_name || '', value1: banner._fromChat }) : `${banner._quote ? tr("Цитата") : tr("Ответ")} ${banner.sender?.display_name || ''}`}
                 </p>
                 <p className="text-[13px] text-muted truncate">{banner._quote ? `«${banner._quote}»` : shortPreview(banner)}</p>
               </div>
@@ -865,7 +865,7 @@ const Composer = ({
               <span>🌙</span>
               <span className="flex-1">{peerAway.name} {tr("сейчас не работает (до")} {peerAway.back}{tr(") — уведомление не придёт до начала рабочего дня.")}</span>
               {peerAway.at && hasContent && !attachFile && (
-                <button type="button" onClick={() => submit(new Date(peerAway.at))} className="font-semibold text-accent-ink hover:underline cursor-pointer shrink-0" title={`Отправить ${scheduleLabel(peerAway.at)}`}>
+                <button type="button" onClick={() => submit(new Date(peerAway.at))} className="font-semibold text-accent-ink hover:underline cursor-pointer shrink-0" title={tr("Отправить {value0}", { value0: scheduleLabel(peerAway.at) })}>
                   {tr("🌅 К началу дня")}
                 </button>
               )}
@@ -879,8 +879,8 @@ const Composer = ({
                 <span>
                   <b>{tr("Похоже, в сообщении")} {dlp.findings.map((f) => DLP_LABELS[f]).join(', ')}.</b>{' '}
                   {dlpMode === 'block'
-                    ? 'Политика компании разрешает отправить такое только как конфиденциальное.'
-                    : 'Отправьте его как конфиденциальное: оно откроется по нажатию, его нельзя переслать, а каждое открытие попадёт в журнал.'}
+                    ? tr("Политика компании разрешает отправить такое только как конфиденциальное.")
+                    : tr("Отправьте его как конфиденциальное: оно откроется по нажатию, его нельзя переслать, а каждое открытие попадёт в журнал.")}
                 </span>
               </p>
               <div className="flex flex-wrap gap-2 mt-2.5">
@@ -1048,7 +1048,7 @@ const Composer = ({
                 className="flex-1 resize-none bg-transparent outline-none focus-visible:outline-none py-2.5 px-1 text-[15px] leading-[1.38] placeholder:text-faint max-h-[180px]"
                 aria-label={tr("Текст сообщения")}
               />
-              <IconButton icon="smile" label={secret ? 'Эмодзи и форматирование' : tr("Эмодзи, стикеры и GIF")} active={panel === 'emoji'} onClick={() => setPanel(panel === 'emoji' ? null : 'emoji')} />
+              <IconButton icon="smile" label={secret ? tr("Эмодзи и форматирование") : tr("Эмодзи, стикеры и GIF")} active={panel === 'emoji'} onClick={() => setPanel(panel === 'emoji' ? null : 'emoji')} />
               <input
                 ref={fileRef}
                 type="file"

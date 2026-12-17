@@ -80,7 +80,7 @@ const BigFile = ({ file, mine }) => {
       <span className="min-w-0 flex-1">
         <span className="block font-semibold text-[14px] truncate max-w-[220px]">{file.name}</span>
         <span className="block text-xs opacity-70">
-          {state.error || (state.busy ? `Скачивание… ${Math.round(state.progress * 100)}%` : `${fileSize(file.size)}${isMedia ? ' · нажмите, чтобы открыть' : ''}`)}
+          {state.error || (state.busy ? tr("Скачивание… {value0}%", { value0: Math.round(state.progress * 100) }) : `${fileSize(file.size)}${isMedia ? ' · нажмите, чтобы открыть' : ''}`)}
         </span>
         {state.busy && <Progress value={state.progress} mine={mine} />}
       </span>
@@ -388,7 +388,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
             <Icon name="refresh" className="w-3 h-3" /> {tr("Повторить")}
           </button>
         ) : (
-          <span className="cw-delivery-status" data-state={readCount > 0 ? 'read' : 'sent'} role="img" aria-label={readCount > 0 ? 'Прочитано' : 'Отправлено'}><Icon name={readCount > 0 ? 'checks' : 'check'} className={`w-4 h-4 ${readCount > 0 ? 'text-bubble-out-fg' : ''}`} strokeWidth={2.2} /></span>
+          <span className="cw-delivery-status" data-state={readCount > 0 ? 'read' : 'sent'} role="img" aria-label={readCount > 0 ? tr("Прочитано") : tr("Отправлено")}><Icon name={readCount > 0 ? 'checks' : 'check'} className={`w-4 h-4 ${readCount > 0 ? 'text-bubble-out-fg' : ''}`} strokeWidth={2.2} /></span>
         )
       )}
     </span>
@@ -492,7 +492,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
           <>
             {msg.is_confidential && (
               <p className={`flex items-center gap-1 text-[12px] font-bold mb-0.5 ${mine ? 'opacity-90' : 'text-seal'}`}>
-                <Icon name="lock" className="w-3.5 h-3.5" /> {tr("Только для глаз")}{mine ? '' : ' · закроется через 20 с'}
+                <Icon name="lock" className="w-3.5 h-3.5" /> {tr("Только для глаз")}{mine ? '' : tr(" · закроется через 20 с")}
               </p>
             )}
             {msg.file && <FileBlock file={msg.file} mine={mine} progress={msg.uploadProgress} />}
@@ -538,7 +538,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
         {translation && !msg.deleted && !sealed && (
           <div className={`mt-1.5 pt-1.5 border-t clear-both ${mine ? 'border-white/25' : 'border-line'}`}>
             <p className={`flex items-center gap-1 text-[11.5px] font-bold mb-0.5 ${mine ? 'opacity-80' : 'text-accent-ink'}`}>
-              🌐 {translation.loading ? 'Перевожу…' : translation.error ? 'Не удалось перевести' : `Перевод · ${translation.label}`}
+              🌐 {translation.loading ? tr("Перевожу…") : translation.error ? tr("Не удалось перевести") : tr("Перевод · {value0}", { value0: translation.label })}
               <button type="button" onClick={(e) => { e.stopPropagation(); onCloseTranslation?.(msg) }} className="ml-auto opacity-70 hover:opacity-100 cursor-pointer" aria-label={tr("Скрыть перевод")}>
                 <Icon name="x" className="w-3.5 h-3.5" />
               </button>

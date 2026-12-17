@@ -72,7 +72,7 @@ export const PollModal = ({ open, onClose, onCreate }) => {
                   className={inputClass}
                   value={o}
                   onChange={(e) => setOption(i, e.target.value)}
-                  placeholder={`Вариант ${i + 1}`}
+                  placeholder={tr("Вариант {value0}", { value0: i + 1 })}
                   maxLength={100}
                 />
                 {options.length > 2 && (
@@ -175,7 +175,7 @@ export const ChecklistModal = ({ open, onClose, onCreate }) => {
                   value={o}
                   onChange={(e) => setItem(i, e.target.value)}
                   onPaste={(e) => paste(i, e)}
-                  placeholder={`Пункт ${i + 1}`}
+                  placeholder={tr("Пункт {value0}", { value0: i + 1 })}
                   maxLength={200}
                 />
                 {items.length > 1 && o && (
@@ -241,7 +241,7 @@ export const ScheduledModal = ({ open, chatId, onClose, onChanged, toast }) => {
               <p className="text-[12.5px] font-semibold text-accent-ink flex items-center gap-1">
                 <Icon name="timer" className="w-3.5 h-3.5" /> {scheduleLabel(m.scheduled_at)}
               </p>
-              <p className="text-[14.5px] mt-1 line-clamp-3 whitespace-pre-wrap">{m.text || m.file?.name || 'Вложение'}</p>
+              <p className="text-[14.5px] mt-1 line-clamp-3 whitespace-pre-wrap">{m.text || m.file?.name || tr("Вложение")}</p>
               <div className="flex gap-2 mt-2">
                 <Button variant="soft" className="h-8 text-[13px]" onClick={() => act(() => api.post(`/api/messages/${m.id}/send-now`), 'Отправлено')}>
                   <Icon name="send" className="w-4 h-4" /> {tr("Отправить сейчас")}
@@ -266,7 +266,7 @@ export const RemindModal = ({ message, onClose, toast }) => {
     setBusy(true)
     try {
       const r = await api.post(`/api/messages/${message.id}/remind`, { at: when.toISOString() })
-      toast(`Напомним ${scheduleLabel(r.at)} в «Избранном»`)
+      toast(tr("Напомним {value0} в «Избранном»", { value0: scheduleLabel(r.at) }))
       onClose()
     } catch (e) {
       toast(e.message, 'error')

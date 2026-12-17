@@ -36,8 +36,8 @@ const PollCard = ({ poll, question, mine, onVote, onClose }) => {
     <div className="min-w-[250px]">
       <p className="font-semibold text-[15px] leading-snug">{question}</p>
       <p className={`text-[12.5px] mt-0.5 mb-2 ${mine ? 'opacity-75' : 'text-muted'}`}>
-        {closed ? 'Опрос завершён' : poll.anonymous ? 'Анонимный опрос' : 'Открытый опрос'}
-        {poll.multiple ? ' · несколько ответов' : ''}
+        {closed ? tr("Опрос завершён") : poll.anonymous ? tr("Анонимный опрос") : tr("Открытый опрос")}
+        {poll.multiple ? tr(" · несколько ответов") : ''}
       </p>
       {poll.closes_at && <p className="text-xs mb-2 opacity-80">{tr("До")} {new Date(poll.closes_at).toLocaleString(getLocale())}</p>}
       <ul className="space-y-1.5">
@@ -86,7 +86,7 @@ const PollCard = ({ poll, question, mine, onVote, onClose }) => {
       </ul>
       <div className={`flex items-center gap-2 mt-2 text-[12.5px] ${mine ? 'opacity-85' : 'text-muted'}`}>
         <span className="flex-1">
-          {poll.total_voters ? `Проголосовали: ${poll.total_voters}` : 'Пока никто не проголосовал'}
+          {poll.total_voters ? tr("Проголосовали: {value0}", { value0: poll.total_voters }) : tr("Пока никто не проголосовал")}
         </span>
         {showResults && <button type="button" className="font-semibold hover:underline cursor-pointer" onClick={()=>{const url=URL.createObjectURL(new Blob([pollCsv(question,poll)],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='compwork-poll.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}}>CSV</button>}
         {poll.multiple && !showResults && picked.length > 0 && (

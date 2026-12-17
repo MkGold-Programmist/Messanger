@@ -21,7 +21,7 @@ const Chip = ({ group, label, mine, delay, onAdd }) => {
         onClick={(e) => (has ? openStories(a.id, e.currentTarget) : onAdd())}
         className="story-hit relative grid place-items-center rounded-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-accent"
         style={{ width: SIZE, height: SIZE }}
-        aria-label={has ? `Истории: ${a?.display_name}${unseen ? `, новых ${group.unseen}` : ''}` : 'Добавить историю'}
+        aria-label={has ? tr("Истории: {value0}{value1}", { value0: a?.display_name, value1: unseen ? `, новых ${group.unseen}` : '' }) : tr("Добавить историю")}
       >
         {has ? <Ring stories={group.stories} size={SIZE} mine={mine} /> : <span className="absolute inset-0 rounded-full border-2 border-dashed border-faint opacity-70" />}
         <span className="story-face block rounded-full overflow-hidden">
@@ -53,7 +53,7 @@ export const ChatStories = () => {
   return (
     <section className="chat-stories pb-1.5 mb-1 border-b border-line/70" aria-label={tr("Истории")}>
       <HScroll innerClassName="flex gap-0.5 px-1 pt-1" label={tr("Истории")}>
-        <Chip group={data.mine || { author: user, stories: [], unseen: 0 }} label={data.mine ? 'Моя история' : tr("Добавить")} mine delay={0} onAdd={openStoryComposer} />
+        <Chip group={data.mine || { author: user, stories: [], unseen: 0 }} label={data.mine ? tr("Моя история") : tr("Добавить")} mine delay={0} onAdd={openStoryComposer} />
         {data.groups.map((g, i) => (
           <Chip key={g.author.id} group={g} label={g.author.display_name.split(' ')[0]} delay={Math.min(i + 1, 10) * 30} />
         ))}
@@ -73,7 +73,7 @@ export const StoryStack = ({ show }) => {
       type="button"
       onClick={(e) => openStories(top[0].author.id, e.currentTarget)}
       className={`story-stack shrink-0 h-9 pl-1 pr-2.5 rounded-full inline-flex items-center gap-1.5 hover:bg-hover cursor-pointer ${show ? 'is-on' : ''}`}
-      aria-label={`Истории${data.unseen ? `, новых ${data.unseen}` : ''}`}
+      aria-label={tr("Истории{value0}", { value0: data.unseen ? `, новых ${data.unseen}` : '' })}
       tabIndex={show ? 0 : -1}
       aria-hidden={!show}
     >
@@ -101,7 +101,7 @@ export const StoryAvatarRing = ({ userId, size, children }) => {
     <span
       role="button"
       tabIndex={-1}
-      aria-label={`Истории: ${g.author.display_name}`}
+      aria-label={tr("Истории: {value0}", { value0: g.author.display_name })}
       onClick={(e) => {
         e.stopPropagation()
         e.preventDefault()

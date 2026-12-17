@@ -8,6 +8,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from ..i18n import language_for, tr, Phrase
 from .. import totp
 from ..config import settings
 from ..database import get_db
@@ -126,7 +127,7 @@ def register(data: RegisterIn, request: Request, response: Response, db: Session
         if not hmac.compare_digest(code, ws.invite_code.upper()):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Неверный код приглашения компании")
         if ws.allowed_email_domain and not data.email.endswith("@" + ws.allowed_email_domain.lower().lstrip("@")):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, f"Разрешены только адреса @{ws.allowed_email_domain}")
+            raise HTTPException(status.HTTP_403_FORBIDDEN, Phrase("Разрешены только адреса @{value}", value=ws.allowed_email_domain))
 
     weak = password_problem(data.password, data.username, data.email, data.display_name)
     if weak:
@@ -140,6 +141,7 @@ def register(data: RegisterIn, request: Request, response: Response, db: Session
         username=data.username,
         email=data.email,
         display_name=data.display_name,
+        language=language_for(request),
         password_hash=hash_password(data.password),
         role="owner" if is_first else "member",
         last_seen_at=utcnow(),
@@ -183,7 +185,7 @@ def login(data: LoginIn, request: Request, response: Response, background: Backg
     now = utcnow()
     if user.locked_until and user.locked_until > now:
         minutes = max(1, int((user.locked_until - now).total_seconds() // 60) + 1)
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, f"Слишком много попыток. Попробуйте через {minutes} мин.")
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, Phrase("Слишком много попыток. Попробуйте через {value} мин.", value=minutes))
 
     if not verify_password(data.password, user.password_hash):
         user.failed_logins += 1
@@ -249,18 +251,19 @@ def _login_alert(db: Session, request: Request, user: User, session: UserSession
     base = mailer.app_url(ws) or ""
     link = f"{base}/not-me?t={sign_not_me(user.id, session.id)}"
     where = f" · IP {session.ip}" if session.ip else ""
-    text = (
-        f"🔐 Новый вход в ваш аккаунт: {label}{where}.\n"
-        f"Если это были вы — ничего делать не нужно.\n"
-        f"Если нет — нажмите «Это не я», мы сразу завершим этот сеанс: {link}"
-    )
+    label = ", ".join(tr(user.language, part) for part in label.split(", "))
+    text = "\n".join([
+        tr(user.language, "🔐 Новый вход в ваш аккаунт: {device}.", device=label + where),
+        tr(user.language, "Если это были вы — ничего делать не нужно."),
+        tr(user.language, "Если нет — нажмите «Это не я», мы сразу завершим этот сеанс: {link}", link=link),
+    ])
     saved = db.execute(select(Chat).where(Chat.direct_key == f"{user.id}:{user.id}")).scalar_one_or_none()
     if saved is not None:
         msg = add_system_message(db, saved, text)
         msg.kind = "text"
-        msg.bot_name = "Безопасность"
+        msg.bot_name = tr(user.language, "Безопасность")
     audit(db, request, user, "auth.new_device", f"{label}{where}")
-    return {"label": label, "ip": session.ip, "link": link, "email": user.email, "name": user.display_name, "company": ws.name}
+    return {"label": label, "ip": session.ip, "link": link, "email": user.email, "name": user.display_name, "company": ws.name, "language": user.language}
 
 
 def _send_login_alert(user_id: str, alert: dict) -> None:
@@ -268,14 +271,14 @@ def _send_login_alert(user_id: str, alert: dict) -> None:
     from ..database import SessionLocal
 
     try:
-        notify.deliver_simple(SessionLocal, [user_id], {"title": "Новый вход в аккаунт", "body": f"{alert['label']}{' · ' + alert['ip'] if alert['ip'] else ''}. Не вы? Откройте «Избранное».", "url": "/settings", "tag": "login-alert"})
+        notify.deliver_simple(SessionLocal, [user_id], {"title": Phrase("Новый вход в аккаунт"), "body": Phrase("{device}. Не вы? Откройте «Избранное».", device=alert["label"] + (" · " + alert["ip"] if alert["ip"] else "")), "url": "/settings", "tag": "login-alert"})
     except Exception:  # noqa: BLE001 — оповещение не должно ломать вход
         pass
     with SessionLocal() as db:
         cfg = mailer.config(get_workspace(db))
     if cfg is not None and alert["link"].startswith("http"):
         try:
-            subject, text, html = mailer.new_login_email(alert["company"], alert["name"], alert["label"], alert["ip"], alert["link"])
+            subject, text, html = mailer.new_login_email(alert["company"], alert["name"], alert["label"], alert["ip"], alert["link"], alert["language"])
             mailer.send(cfg, alert["email"], subject, text, html, alert["company"])
         except Exception:  # noqa: BLE001
             pass

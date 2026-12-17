@@ -341,7 +341,7 @@ export const BastionSticker = memo(({ name, size = 128, caption = true, classNam
   const body = s.body
   const covered = s.extra === 'shades'
   return (
-    <svg viewBox="0 0 160 176" width={size} height={size * 1.1} className={className} role="img" aria-label={`Стикер: ${s.label}`}>
+    <svg viewBox="0 0 160 176" width={size} height={size * 1.1} className={className} role="img" aria-label={tr("Стикер: {value0}", { value0: s.label })}>
       <ellipse cx="80" cy="150" rx="44" ry="7" fill="#000" opacity=".12" />
       <Arms pose={s.pose} color={body} />
       {/* Зубцы башенки */}
@@ -431,7 +431,7 @@ export const CompWorkSticker = memo(function CompWorkSticker({ name, size=128, c
   const fontSize=Math.min(17, 204 / Math.max(1,s.label.length))
   const titleWidth=Math.min(148,Math.max(64,s.label.length*fontSize*.6+18))
   return (
-    <svg viewBox="0 0 160 180" width={size} height={size*1.125} role="img" aria-label={`Стикер: ${s.label}`} className={className}>
+    <svg viewBox="0 0 160 180" width={size} height={size*1.125} role="img" aria-label={tr("Стикер: {value0}", { value0: s.label })} className={className}>
       <defs><linearGradient id={id+'-body'} x1="0" y1="0" x2=".8" y2="1"><stop stopColor={s.body}/><stop offset="1" stopColor={s.body} stopOpacity=".83"/></linearGradient></defs>
       <ellipse cx="80" cy="150" rx="47" ry="5" fill="#161423" opacity=".14"/>
       {s.pack==='manga'?<Chibi s={s} paint={paint}/>:s.pack==='meme'?<Comic s={s} paint={paint}/>:<Mascot s={s} paint={paint}/>}

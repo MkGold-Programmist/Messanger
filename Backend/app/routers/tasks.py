@@ -6,6 +6,8 @@ deferred — отложена. Каждое действие пишется в �
 """
 from __future__ import annotations
 
+from ..i18n import Phrase
+
 from collections import defaultdict
 from datetime import datetime, timedelta
 
@@ -339,7 +341,7 @@ def create_task(data: TaskIn, background: BackgroundTasks, user: User = Depends(
     if data.deal_id is not None:
         db.add(DealActivity(deal_id=data.deal_id, author_id=user.id, kind="task", text_enc=enc(f"Задача: {data.title}")))
     db.commit()
-    _push(background, [responsible.id, *accomplices], user, "📋 Новая задача", f"{user.display_name}: {data.title}", task)
+    _push(background, [responsible.id, *accomplices], user, Phrase("📋 Новая задача"), f"{user.display_name}: {data.title}", task)
     return full_task(db, task, user)
 
 
@@ -400,7 +402,7 @@ def update_task(task_id: int, data: TaskPatch, background: BackgroundTasks, user
     task.updated_at = utcnow()
     db.commit()
     if notify_ids:
-        _push(background, notify_ids, user, "📋 Вам поручена задача", f"{user.display_name}: {dec(task.title_enc)}", task)
+        _push(background, notify_ids, user, Phrase("📋 Вам поручена задача"), f"{user.display_name}: {dec(task.title_enc)}", task)
     return full_task(db, task, user)
 
 
@@ -444,21 +446,21 @@ def change_status(task_id: int, data: StatusIn, background: BackgroundTasks, use
         if task.require_review and user.id != task.creator_id:
             task.status = "review"
             _log(db, task, f"{who} завершил(а) задачу и отправил(а) на контроль{note}", user)
-            _push(background, [task.creator_id], user, "✅ Задача ждёт вашей проверки", f"{who}: {title}", task)
+            _push(background, [task.creator_id], user, Phrase("✅ Задача ждёт вашей проверки"), f"{who}: {title}", task)
         else:
             task.status = "done"
             task.closed_at = now
             _log(db, task, f"{who} завершил(а) задачу{note}", user)
-            _push(background, [task.creator_id], user, "✅ Задача выполнена", f"{who}: {title}", task)
+            _push(background, [task.creator_id], user, Phrase("✅ Задача выполнена"), f"{who}: {title}", task)
     elif action == "approve":
         task.status = "done"
         task.closed_at = now
         _log(db, task, f"{who} принял(а) работу{note}", user)
-        _push(background, [task.responsible_id, *members["accomplice"]], user, "👍 Работа принята", title, task)
+        _push(background, [task.responsible_id, *members["accomplice"]], user, Phrase("👍 Работа принята"), title, task)
     elif action == "return":
         task.status = "in_progress"
         _log(db, task, f"{who} вернул(а) задачу на доработку{note}", user)
-        _push(background, [task.responsible_id, *members["accomplice"]], user, "↩️ Задача возвращена на доработку", f"{title}{note}", task)
+        _push(background, [task.responsible_id, *members["accomplice"]], user, Phrase("↩️ Задача возвращена на доработку"), f"{title}{note}", task)
     elif action == "defer":
         task.status = "deferred"
         _stop_timer(task)

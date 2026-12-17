@@ -80,7 +80,7 @@ export const VoicePlayer = ({ src, name, mine }) => {
         type="button"
         onClick={toggle}
         className={`w-11 h-11 rounded-full grid place-items-center shrink-0 cursor-pointer ${mine ? 'bg-white text-accent' : 'bg-accent text-accent-fg'}`}
-        aria-label={playing ? 'Пауза' : 'Слушать'}
+        aria-label={playing ? tr("Пауза") : tr("Слушать")}
       >
         <Icon name={playing ? 'pause' : 'play'} className="w-5 h-5" />
       </button>

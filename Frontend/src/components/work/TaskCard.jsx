@@ -88,13 +88,13 @@ const TaskCard = ({ taskId, onClose, onChanged }) => {
   }
 
   const remove = async () => {
-    if (!window.confirm('Удалить задачу? Это действие нельзя отменить.')) return
+    if (!window.confirm(tr("Удалить задачу? Это действие нельзя отменить."))) return
     try {
       await api.del(`/api/tasks/${taskId}`)
       workChanged()
       onChanged?.(null, taskId)
       onClose()
-      toast('Задача удалена')
+      toast(tr("Задача удалена"))
     } catch (e) {
       toast(e.message, 'error')
     }
@@ -216,7 +216,7 @@ const TaskCard = ({ taskId, onClose, onChanged }) => {
                         }`}
                       >
                         <Icon name={task.timer_mine ? 'stop' : 'play'} className="w-3 h-3" />
-                        {task.timer_mine ? 'Стоп' : 'Таймер'}
+                        {task.timer_mine ? tr("Стоп") : tr("Таймер")}
                       </button>
                     )}
                   {task.timer_running && !task.timer_mine && <span className="text-[12px] text-muted font-normal">{tr("идёт у коллеги")}</span>}
@@ -279,7 +279,7 @@ const TaskCard = ({ taskId, onClose, onChanged }) => {
                       type="button"
                       onClick={() => run(`c${c.id}`, () => api.patch(`/api/tasks/${taskId}/checklist/${c.id}`, { done: !c.done }))}
                       className={`w-5 h-5 rounded-md border-2 grid place-items-center shrink-0 cursor-pointer transition ${c.done ? 'bg-ok border-ok text-white' : 'border-line hover:border-ok'}`}
-                      aria-label={c.done ? 'Снять отметку' : tr("Отметить выполненным")}
+                      aria-label={c.done ? tr("Снять отметку") : tr("Отметить выполненным")}
                     >
                       {c.done && <Icon name="check" className="w-3.5 h-3.5" strokeWidth={3} />}
                     </button>
@@ -361,7 +361,7 @@ const TaskCard = ({ taskId, onClose, onChanged }) => {
             <div className="flex gap-2">
               <input
                 className={inputClass}
-                placeholder={returning ? 'Опишите замечания' : tr("Комментарий")}
+                placeholder={returning ? tr("Опишите замечания") : tr("Комментарий")}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
                 maxLength={4000}

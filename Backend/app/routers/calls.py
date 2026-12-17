@@ -6,6 +6,8 @@
 """
 from __future__ import annotations
 
+from ..i18n import Phrase
+
 import asyncio
 import os
 from datetime import timedelta
@@ -146,7 +148,7 @@ def start_call(data: CallIn, background: BackgroundTasks, user: User = Depends(g
     if _busy(db, user.id):
         raise HTTPException(status.HTTP_409_CONFLICT, "У вас уже идёт звонок")
     if _busy(db, peer.id):
-        raise HTTPException(status.HTTP_409_CONFLICT, f"{peer.display_name} сейчас разговаривает")
+        raise HTTPException(status.HTTP_409_CONFLICT, Phrase("{value} сейчас разговаривает", value=peer.display_name))
     call = Call(chat_id=chat.id, caller_id=user.id, callee_id=peer.id, video=data.video)
     db.add(call)
     db.commit()
@@ -154,7 +156,7 @@ def start_call(data: CallIn, background: BackgroundTasks, user: User = Depends(g
         notify.deliver_simple,
         SessionLocal,
         [peer.id],
-        {"title": f"{'📹 Видеозвонок' if data.video else '📞 Звонок'} · {user.display_name}", "body": "Нажмите, чтобы ответить", "tag": f"call-{call.id}", "url": f"/c/{chat.id}", "urgent": True},
+        {"title": Phrase("{call} · {name}", call=Phrase("📹 Видеозвонок" if data.video else "📞 Звонок"), name=user.display_name), "body": Phrase("Нажмите, чтобы ответить"), "tag": f"call-{call.id}", "url": f"/c/{chat.id}", "urgent": True},
     )
     return call_dict(db, call, user)
 

@@ -1,6 +1,8 @@
 """Календарь: встречи с приглашениями, ответы участников и поиск свободного времени."""
 from __future__ import annotations
 
+from ..i18n import Phrase
+
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
@@ -196,7 +198,7 @@ def create_event(data: EventIn, background: BackgroundTasks, user: User = Depend
     if data.deal_id is not None:
         db.add(DealActivity(deal_id=data.deal_id, author_id=user.id, kind="meeting", text_enc=enc(f"Встреча: {data.title}")))
     db.commit()
-    _push(background, ids, user, f"📅 {user.display_name} приглашает на встречу", e)
+    _push(background, ids, user, Phrase("📅 {name} приглашает на встречу", name=user.display_name), e)
     return serialize_events(db, [e], user)[0]
 
 
@@ -240,9 +242,9 @@ def update_event(event_id: int, data: EventPatch, background: BackgroundTasks, u
                 a.status, a.responded_at = "pending", None
     db.commit()
     if moved:
-        _push(background, list(current), user, "🕑 Встреча перенесена", e)
+        _push(background, list(current), user, Phrase("🕑 Встреча перенесена"), e)
     if added:
-        _push(background, added, user, f"📅 {user.display_name} приглашает на встречу", e)
+        _push(background, added, user, Phrase("📅 {name} приглашает на встречу", name=user.display_name), e)
     return serialize_events(db, [e], user)[0]
 
 
@@ -253,7 +255,7 @@ def cancel_event(event_id: int, background: BackgroundTasks, user: User = Depend
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Отменить встречу может организатор")
     e.cancelled = True
     db.commit()
-    _push(background, list(db.scalars(select(EventAttendee.user_id).where(EventAttendee.event_id == e.id))), user, "❌ Встреча отменена", e)
+    _push(background, list(db.scalars(select(EventAttendee.user_id).where(EventAttendee.event_id == e.id))), user, Phrase("❌ Встреча отменена"), e)
     return serialize_events(db, [e], user)[0]
 
 
@@ -274,8 +276,8 @@ def respond(event_id: int, data: RespondIn, background: BackgroundTasks, user: U
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Вы не приглашены на эту встречу")
     a.status, a.responded_at = data.status, utcnow()
     db.commit()
-    label = {"accepted": "✅ придёт", "declined": "🚫 не придёт", "maybe": "🤔 возможно придёт"}[data.status]
-    _push(background, [e.organizer_id], user, f"{user.display_name} {label}", e)
+    label = {"accepted": Phrase("✅ придёт"), "declined": Phrase("🚫 не придёт"), "maybe": Phrase("🤔 возможно придёт")}[data.status]
+    _push(background, [e.organizer_id], user, Phrase("{name} {response}", name=user.display_name, response=label), e)
     return serialize_events(db, [e], user)[0]
 
 

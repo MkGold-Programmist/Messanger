@@ -50,7 +50,7 @@ const ChecklistCard = ({ list, title, mine, onToggle, onAdd }) => {
           />
         </span>
         <span className={`text-[12px] font-semibold tabular-nums ${sub}`}>
-          {complete ? tr("Готово") : `${list.done} из ${list.total}`}
+          {complete ? tr("Готово") : tr("{value0} из {value1}", { value0: list.done, value1: list.total })}
         </span>
       </div>
       <ul className="space-y-0.5">

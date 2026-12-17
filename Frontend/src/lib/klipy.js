@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // Klipy по своим правилам: поиск идёт прямо из браузера, файлы грузятся с их CDN без перезаливки.
 const BASE = 'https://api.klipy.com/api/v1'
 
@@ -24,7 +25,7 @@ export const klipySearch = async ({ key, customer_id }, q, page = 1, signal) => 
     res = await fetch(`${BASE}/${encodeURIComponent(key)}/gifs/${q ? 'search' : 'trending'}?${params}`, { signal })
   } catch (e) {
     if (e.name === 'AbortError') throw e
-    throw new Error('Klipy недоступен — проверьте подключение к интернету', { cause: e })
+    throw new Error(tr("Klipy недоступен — проверьте подключение к интернету"), { cause: e })
   }
   let body = null
   try {

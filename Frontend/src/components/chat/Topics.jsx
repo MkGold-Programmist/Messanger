@@ -50,7 +50,7 @@ const Chip = ({ label, emoji, unread = 0, closed, active, onClick, onManage }) =
       {unread > 0 && <span className={`min-w-5 h-5 px-1 rounded-full text-[11px] grid place-items-center ${active ? 'bg-white/25' : 'bg-accent text-accent-fg'}`}>{unread > 99 ? '99+' : unread}</span>}
     </button>
     {onManage && active && (
-      <button type="button" onClick={onManage} className="h-full pr-2 -ml-1 cursor-pointer opacity-80 hover:opacity-100" aria-label={`Настроить тему «${label}»`}>
+      <button type="button" onClick={onManage} className="h-full pr-2 -ml-1 cursor-pointer opacity-80 hover:opacity-100" aria-label={tr("Настроить тему «{value0}»", { value0: label })}>
         <Icon name="more" className="w-4 h-4" />
       </button>
     )}
@@ -105,10 +105,10 @@ const TopicForm = ({ chatId, topic, isAdmin, onClose, onSaved, onError }) => {
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2 pt-1">
-        <Button type="submit" loading={busy} disabled={!title.trim()}>{topic ? tr("Сохранить") : 'Создать тему'}</Button>
+        <Button type="submit" loading={busy} disabled={!title.trim()}>{topic ? tr("Сохранить") : tr("Создать тему")}</Button>
         {topic && (
           <Button type="button" variant="ghost" disabled={busy} onClick={() => run(() => api.patch(`/api/chats/${chatId}/topics/${topic.id}`, { closed: !topic.closed }))}>
-            {topic.closed ? 'Открыть тему' : 'Закрыть тему'}
+            {topic.closed ? tr("Открыть тему") : tr("Закрыть тему")}
           </Button>
         )}
         {topic && isAdmin && (
@@ -116,7 +116,7 @@ const TopicForm = ({ chatId, topic, isAdmin, onClose, onSaved, onError }) => {
             type="button"
             variant="danger"
             disabled={busy}
-            onClick={() => window.confirm(`Удалить тему «${topic.title}»? Сообщения перейдут в «Общее».`) && run(() => api.del(`/api/chats/${chatId}/topics/${topic.id}`))}
+            onClick={() => window.confirm(tr("Удалить тему «{value0}»? Сообщения перейдут в «Общее».", { value0: topic.title })) && run(() => api.del(`/api/chats/${chatId}/topics/${topic.id}`))}
           >
             {tr("Удалить")}
           </Button>

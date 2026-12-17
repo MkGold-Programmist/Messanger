@@ -42,7 +42,7 @@ function Results({ chatId, term, category, sender, day, open }) {
         setItems((list) => before ? list.concat(data.messages) : data.messages)
         setNext(data.before_id)
       } catch (e) {
-        if (!signal.aborted) setError(e.message || 'Не удалось выполнить поиск')
+        if (!signal.aborted) setError(e.message || tr("Не удалось выполнить поиск"))
       } finally {
         if (!signal.aborted) setBusy(false)
       }
@@ -63,7 +63,7 @@ function Results({ chatId, term, category, sender, day, open }) {
           {m.fans != null && <span className="text-sm text-accent-ink font-bold tabular-nums w-5 text-center">{i+1}</span>}
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-2 text-[13px]">
-              <b className="flex-1 truncate">{m.sender_name || 'Удалённый аккаунт'}</b>
+              <b className="flex-1 truncate">{m.sender_name || tr("Удалённый аккаунт")}</b>
               <span className="text-muted">{listTime(m.created_at)}</span>
             </span>
             <span className="block text-[14px] text-muted truncate">{m.text.replace(/\*\*|~~|`/g, '')}</span>
@@ -80,7 +80,7 @@ function Results({ chatId, term, category, sender, day, open }) {
           <div className="py-3">{error} <button className="text-accent-ink cursor-pointer" onClick={() => setRetry(retry + 1)}>{tr("Повторить")}</button></div>
         ) : next ? (
           <button type="button" onClick={() => setBefore(next)} className="font-semibold text-accent-ink cursor-pointer py-3">
-            {items.length ? tr("Показать ещё") : 'Искать в более ранних сообщениях'}
+            {items.length ? tr("Показать ещё") : tr("Искать в более ранних сообщениях")}
           </button>
         ) : items.length === 0 && <p className="py-4">{tr("Ничего не найдено")}</p>}
       </div>

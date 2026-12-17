@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+from ..i18n import Phrase
+
 import time
 from collections import defaultdict
 from datetime import timedelta
@@ -192,7 +194,7 @@ def create_story(data: StoryIn, background: BackgroundTasks, user: User = Depend
     now = utcnow()
     active = db.scalar(select(func.count(Story.id)).where(Story.author_id == user.id, _alive(now))) or 0
     if active >= MAX_ACTIVE:
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, f"Одновременно можно держать до {MAX_ACTIVE} историй")
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, Phrase("Одновременно можно держать до {value} историй", value=MAX_ACTIVE))
     burst = db.scalar(select(func.count(Story.id)).where(Story.author_id == user.id, Story.created_at > now - timedelta(minutes=1))) or 0
     if burst >= 10:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Слишком часто. Подождите минуту.")
@@ -215,7 +217,7 @@ def create_story(data: StoryIn, background: BackgroundTasks, user: User = Depend
                 notify.deliver_simple,
                 SessionLocal,
                 targets,
-                {"title": f"📣 Важная история · {user.display_name}", "body": (text or "Откройте, чтобы посмотреть")[:180], "tag": f"story-{story.id}", "url": f"/feed?story={user.id}"},
+                {"title": Phrase("📣 Важная история · {name}", name=user.display_name), "body": (text[:180] if text else Phrase("Откройте, чтобы посмотреть")), "tag": f"story-{story.id}", "url": f"/feed?story={user.id}"},
             )
     return _dicts(db, [story], user)[0]
 
@@ -252,7 +254,7 @@ def react_story(story_id: int, data: ReactionIn, background: BackgroundTasks, us
             notify.deliver_simple,
             SessionLocal,
             [s.author_id],
-            {"title": f"{data.emoji} {user.display_name}", "body": "отреагировал(а) на вашу историю", "tag": f"story-react-{s.id}", "url": "/feed?story=me"},
+            {"title": f"{data.emoji} {user.display_name}", "body": Phrase("отреагировал(а) на вашу историю"), "tag": f"story-react-{s.id}", "url": "/feed?story=me"},
         )
     return _dicts(db, [s], user)[0]
 

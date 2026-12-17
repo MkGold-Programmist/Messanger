@@ -116,7 +116,7 @@ export const imageToDataUrl = (file, size = 320) =>
     }
     img.onerror = () => {
       URL.revokeObjectURL(url)
-      reject(new Error('Не удалось прочитать изображение'))
+      reject(new Error(tr("Не удалось прочитать изображение")))
     }
     img.src = url
   })
@@ -164,7 +164,7 @@ export const imageToWallpaper = (file, max = 1600) =>
     }
     img.onerror = () => {
       URL.revokeObjectURL(url)
-      reject(new Error('Не удалось прочитать изображение'))
+      reject(new Error(tr("Не удалось прочитать изображение")))
     }
     img.src = url
   })

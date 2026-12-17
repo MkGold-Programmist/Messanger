@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // Звонки: текущий активный звонок (исходящий или принятый) — общий для всего приложения.
 import { api } from './api'
 
@@ -14,8 +15,8 @@ export const subscribeActiveCall = (f) => {
 }
 
 export const startCall = async (chatId, video) => {
-  if (!window.RTCPeerConnection || !navigator.mediaDevices?.getUserMedia) throw new Error('Этот браузер не поддерживает звонки')
-  if (current) throw new Error('Вы уже в звонке')
+  if (!window.RTCPeerConnection || !navigator.mediaDevices?.getUserMedia) throw new Error(tr("Этот браузер не поддерживает звонки"))
+  if (current) throw new Error(tr("Вы уже в звонке"))
   const call = await api.post('/api/calls', { chat_id: chatId, video })
   setActiveCall(call)
   return call

@@ -59,7 +59,7 @@ const PactRow = ({ c, onAct, onOpen }) => {
           <span className={c.overdue ? 'text-danger font-semibold shrink-0' : 'text-muted shrink-0'}>
             {c.due_at ? `${c.overdue ? '⏰ ' : ''}${dueShort(c.due_at)}` : tr('без срока')}
           </span>
-          <span className="text-faint truncate">· {c.mine ? (c.kind === 'promise' ? 'обещал(а)' : `просит ${c.counterpart?.display_name?.split(' ')[0] || 'коллега'}`) : c.owner?.display_name} · {c.chat_title}</span>
+          <span className="text-faint truncate">· {c.mine ? (c.kind === 'promise' ? tr("обещал(а)") : tr("просит {value0}", { value0: c.counterpart?.display_name?.split(' ')[0] || 'коллега' })) : c.owner?.display_name} · {c.chat_title}</span>
         </span>
       </button>
       <div className="flex items-center gap-1 shrink-0">
@@ -130,12 +130,12 @@ const Work = () => {
     try {
       if (action === 'nudge') {
         await api.post(`/api/commitments/${c.id}/nudge`)
-        toast(`Напомнили ${c.owner?.display_name?.split(' ')[0] || 'коллеге'} в чате`, 'success')
+        toast(tr("Напомнили {value0} в чате", { value0: c.owner?.display_name?.split(' ')[0] || 'коллеге' }), 'success')
         return
       }
       await commitmentAction(c.id, action, body)
-      if (action === 'done') toast(c.mine ? 'Готово! Собеседник увидит ответ в чате' : 'Отмечено как выполненное', 'success')
-      if (action === 'due') toast('Перенесли на день — напомню заранее', 'success')
+      if (action === 'done') toast(c.mine ? tr("Готово! Собеседник увидит ответ в чате") : tr("Отмечено как выполненное"), 'success')
+      if (action === 'due') toast(tr("Перенесли на день — напомню заранее"), 'success')
       await load()
       refreshCounters()
       workChanged()
@@ -193,7 +193,7 @@ const Work = () => {
                         <span className="w-[52px] shrink-0 text-[13px] font-bold tabular-nums">{e.all_day ? tr("весь день") : hm(e.starts_at)}</span>
                         <span className="flex-1 min-w-0">
                           <span className="block font-semibold text-[14px] truncate">{e.title}</span>
-                          <span className="block text-[12.5px] text-muted truncate">{e.location || (e.all_day ? tr("весь день") : `до ${hm(e.ends_at)}`)}</span>
+                          <span className="block text-[12.5px] text-muted truncate">{e.location || (e.all_day ? tr("весь день") : tr("до {value0}", { value0: hm(e.ends_at) }))}</span>
                         </span>
                       </button>
                     </li>
@@ -207,7 +207,7 @@ const Work = () => {
                         <span className="flex-1 min-w-0">
                           <span className="block font-semibold text-[14px] truncate">{d.title}</span>
                           <span className={`block text-[12.5px] truncate ${d.overdue ? 'text-danger font-semibold' : 'text-muted'}`}>
-                            {d.overdue ? `⏰ закрыть до ${dueLabel(d.close_date)}` : `${d.days_in_stage} ${plural(d.days_in_stage, 'день', 'дня', 'дней')} без движения`} · {d.stage_label}
+                            {d.overdue ? tr("⏰ закрыть до {value0}", { value0: dueLabel(d.close_date) }) : tr("{value0} {value1} без движения", { value0: d.days_in_stage, value1: plural(d.days_in_stage, 'день', 'дня', 'дней') })} · {d.stage_label}
                           </span>
                         </span>
                         <span className="text-[13px] font-bold tabular-nums shrink-0">{money(d.amount, d.currency, true)}</span>

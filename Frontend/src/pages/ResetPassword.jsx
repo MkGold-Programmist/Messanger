@@ -38,7 +38,7 @@ const ResetPassword = () => {
 
   useEffect(() => {
     if (token.length < 20) {
-      setBad("В ссылке нет кода восстановления.")
+      setBad(tr("В ссылке нет кода восстановления."))
       return
     }
     api.get(`/api/auth/reset/check?token=${encodeURIComponent(token)}`).then(setInfo).catch((e) => setBad(e.message))
@@ -47,13 +47,13 @@ const ResetPassword = () => {
   const submit = async (e) => {
     e.preventDefault()
     setError('')
-    if (password !== repeat) return setError("Пароли не совпадают")
+    if (password !== repeat) return setError(tr("Пароли не совпадают"))
     setLoading(true)
     try {
       setDone(await api.post('/api/auth/reset', { token, password }))
     } catch (err) {
       setError(err.message)
-      if (err.status === 400 && /Ссылка/.test(err.message)) setBad(err.message)
+      if (err.status === 400 && err.data?.code === 'invalid_reset_link') setBad(err.message)
     } finally {
       setLoading(false)
     }

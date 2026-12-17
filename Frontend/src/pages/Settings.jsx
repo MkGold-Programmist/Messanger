@@ -131,7 +131,7 @@ const Settings = () => {
     try {
       acceptAuth(await api.post('/api/auth/change-password', pwd))
       setPwd({ current_password: '', new_password: '' })
-      toast('Пароль изменён. Другие сеансы завершены.')
+      toast(tr("Пароль изменён. Другие сеансы завершены."))
     } catch (err) {
       toast(err.message, 'error')
     } finally {
@@ -317,7 +317,7 @@ const Settings = () => {
           <PushSettings />
         </Section>
 
-        <Section icon="shield" title={tr("Безопасность")} description={workspace?.secure_mode ? 'В компании включён защитный режим: на экране есть водяной знак с вашим именем.' : undefined}>
+        <Section icon="shield" title={tr("Безопасность")} description={workspace?.secure_mode ? tr("В компании включён защитный режим: на экране есть водяной знак с вашим именем.") : undefined}>
           <form onSubmit={changePassword} className="space-y-4">
             <div className="grid sm:grid-cols-2 gap-4">
               <Field label={tr("Текущий пароль")}>

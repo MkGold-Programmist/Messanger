@@ -141,6 +141,7 @@ def me_user(user: User) -> dict:
     data = public_user(user) or {}
     data.update(
         email=user.email,
+        language=user.language,
         theme=user.theme,
         accent=user.accent, design=user.design, message_font=user.message_font, message_size=user.message_size,
         wallpaper=user.wallpaper,

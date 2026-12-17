@@ -67,6 +67,43 @@ def test_setup_and_invites():
     assert bad.status_code == 422 and "detail" in bad.json()
 
 
+def test_profile_language_syncs_between_sessions():
+    first = auth("bob")
+    login = client.post("/api/auth/login", json={"login": "bob", "password": "supersecret1"}).json()
+    second = {"Authorization": f"Bearer {login['access_token']}", "Accept-Language": "ru"}
+    before = client.get("/api/sync", headers=second).json()
+    for language in ("tg", "en", "ru"):
+        changed = client.patch("/api/users/me", headers=first, json={"language": language})
+        assert changed.status_code == 200 and changed.json()["language"] == language
+        after = client.get("/api/sync", headers=second, params={"known": before["version"], "wait": 1}).json()
+        assert after["language"] == language and after["version"] != before["version"]
+        assert client.get("/api/auth/me", headers=second).json()["user"]["language"] == language
+        before = after
+    assert client.patch("/api/users/me", headers=first, json={"language": "fr"}).status_code == 422
+    assert client.get("/api/sync", headers=auth("alice")).json()["language"] == "ru"
+
+
+def test_localized_errors_and_mail_templates():
+    from app import mailer
+    from app.i18n import tr
+    for language in ("ru", "en", "tg"):
+        response = client.get("/api/auth/me", headers={"Accept-Language": language})
+        assert response.headers["www-authenticate"] == "Bearer"
+        assert response.json()["detail"] == tr(language, "Требуется вход")
+        reset = client.get("/api/auth/reset/check", params={"token": "x" * 48}, headers={"Accept-Language": language})
+        assert reset.json()["code"] == "invalid_reset_link"
+        messages = [
+            mailer.reset_email("Corp", "<Ada>", "https://example.test/reset", 30, language),
+            mailer.changed_email("Corp", "<Ada>", None, language),
+            mailer.new_login_email("Corp", "<Ada>", "Mobile", None, "https://example.test/logout", language),
+            mailer.test_email("Corp", language),
+        ]
+        for subject, plain, html in messages:
+            assert subject and plain and f'lang="{language}"' in html
+            if "<Ada>" in plain:
+                assert "&lt;Ada&gt;" in html and "<Ada>" not in html
+
+
 def test_login_and_lockout():
     r = client.post("/api/auth/login", json={"login": "BOB@corp.test", "password": "supersecret1"})
     assert r.status_code == 200
@@ -659,6 +696,12 @@ def test_push_notifications(monkeypatch):
     sent.clear()
     client.post(f"/api/chats/{cid}/messages", json={"text": "секретный текст"}, headers=auth("alice"))
     assert sent[0][1]["body"] == "Новое сообщение"
+    for language, expected in (("en", "New message"), ("tg", "Паёми нав")):
+        client.patch("/api/users/me", json={"language": language}, headers=auth("bob"))
+        sent.clear()
+        client.post(f"/api/chats/{cid}/messages", json={"text": "секретный текст"}, headers=auth("alice"))
+        assert sent[0][1]["body"] == expected and sent[0][1]["lang"] == language
+    client.patch("/api/users/me", json={"language": "ru"}, headers=auth("bob"))
     client.patch("/api/admin/workspace", json={"push_previews": True}, headers=auth("alice"))
 
     assert client.post("/api/push/test", headers=auth("bob")).json()["delivered"] == 1

@@ -105,7 +105,7 @@ const ChatRow = memo(function ChatRow({ chat, active, onOpen, meId, onMenu, inde
         </span>
         <span className="flex items-center gap-2 mt-0.5">
           <span className={`flex-1 truncate text-[14px] ${active ? 'opacity-90' : typing ? 'text-accent-ink' : 'text-muted'}`}>
-            {typing ? (chat.type === 'group' ? `${chat.typing[0].split(' ')[0]} печатает…` : 'печатает…') : draft ? (
+            {typing ? (chat.type === 'group' ? tr("{value0} печатает…", { value0: chat.typing[0].split(' ')[0] }) : tr("печатает…")) : draft ? (
               <><span className="font-semibold text-accent-ink">{tr("Черновик")}</span> · {draft}</>
             ) : preview}
           </span>
@@ -234,11 +234,11 @@ const ChatList = ({ activeId, onOpenMessage }) => {
 
   const markRead = async (list) => {
     const ids = list.filter((c) => c.unread_count > 0).map((c) => c.id)
-    if (!ids.length) return toast('Всё уже прочитано')
+    if (!ids.length) return toast(tr("Всё уже прочитано"))
     try {
       await readAll(ids)
       markChatsRead(ids)
-      toast(`Прочитано чатов: ${ids.length}`)
+      toast(tr("Прочитано чатов: {value0}", { value0: ids.length }))
     } catch (e) {
       toast(e.message, 'error')
     }

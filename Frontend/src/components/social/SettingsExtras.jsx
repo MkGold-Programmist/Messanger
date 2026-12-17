@@ -81,7 +81,7 @@ export const QuickReplies = () => {
     }
   }
   const remove = async (q) => {
-    if (!window.confirm(`Удалить быстрый ответ /${q.shortcut}?`)) return
+    if (!window.confirm(tr("Удалить быстрый ответ /{value0}?", { value0: q.shortcut }))) return
     try {
       await api.del(`/api/quick-replies/${q.id}`)
       setList((l) => l.filter((x) => x.id !== q.id))

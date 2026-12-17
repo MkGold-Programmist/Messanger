@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from ..i18n import Phrase
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select
@@ -227,7 +228,7 @@ def search_gifs(
     try:
         data = gifs.search(provider, key, q, pos, gifs.anon_id(user.id, settings.secret_key))
     except outbound.OutboundError as exc:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Каталог GIF: {exc}") from exc
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, Phrase("Каталог GIF: {value}", value=exc)) from exc
     return {**data, "provider": gifs.provider_title(provider)}
 
 
@@ -285,7 +286,7 @@ def _check_shortcut(db: Session, user: User, shortcut: str, company: bool, skip_
     if skip_id:
         q = q.where(QuickReply.id != skip_id)
     if db.execute(q).first():
-        raise HTTPException(status.HTTP_409_CONFLICT, f"Ответ /{shortcut} уже есть")
+        raise HTTPException(status.HTTP_409_CONFLICT, Phrase("Ответ /{value} уже есть", value=shortcut))
 
 
 @router.post("/quick-replies", status_code=201)
@@ -367,7 +368,7 @@ def list_folders(user: User = Depends(get_current_user), db: Session = Depends(g
 def create_folder(data: FolderIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     count = db.scalar(select(func.count(ChatFolder.id)).where(ChatFolder.user_id == user.id)) or 0
     if count >= MAX_FOLDERS:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Можно создать не больше {MAX_FOLDERS} папок")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, Phrase("Можно создать не больше {value} папок", value=MAX_FOLDERS))
     f = ChatFolder(user_id=user.id, position=count)
     _apply_folder(db, user, f, data)
     db.add(f)

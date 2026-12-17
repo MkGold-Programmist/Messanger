@@ -13,6 +13,7 @@ import json
 import secrets
 from datetime import timedelta
 
+from ..i18n import Phrase
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -85,7 +86,7 @@ def _check_url(url: str | None) -> str | None:
         try:
             outbound.check_public_https(url)
         except outbound.OutboundError as exc:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Адрес интеграции: {exc}") from exc
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, Phrase("Адрес интеграции: {value}", value=exc)) from exc
     return url
 
 

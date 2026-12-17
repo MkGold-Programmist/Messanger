@@ -68,7 +68,7 @@ const People = () => {
           <div>
             <h1 className="font-display font-bold text-2xl">{tr("Сотрудники")}</h1>
             <p className="text-sm text-muted mt-1">
-              {users ? `${users.length} коллег, ${onlineCount} сейчас в сети` : tr("Загрузка…")}
+              {users ? tr("{value0} коллег, {value1} сейчас в сети", { value0: users.length, value1: onlineCount }) : tr("Загрузка…")}
             </p>
           </div>
         </div>

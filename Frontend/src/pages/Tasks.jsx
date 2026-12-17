@@ -208,16 +208,16 @@ const Tasks = () => {
     try {
       let next
       if (view === 'plan') {
-        if (!task.can.edit) return toast('Срок меняет постановщик', 'error')
-        if (to === 'overdue') return toast('Нельзя перенести в просроченные', 'error')
+        if (!task.can.edit) return toast(tr("Срок меняет постановщик"), 'error')
+        if (to === 'overdue') return toast(tr("Нельзя перенести в просроченные"), 'error')
         const d = planDeadline(to)
         next = await api.patch(`/api/tasks/${task.id}`, d ? { deadline: d.toISOString() } : { clear_deadline: true })
       } else {
         const action = boardAction(task.status, to)
-        if (!action || !task.can[action === 'return' ? 'approve' : action]) return toast('Так перенести задачу нельзя', 'error')
+        if (!action || !task.can[action === 'return' ? 'approve' : action]) return toast(tr("Так перенести задачу нельзя"), 'error')
         let comment
         if (action === 'return') {
-          comment = window.prompt('Что нужно доработать?')
+          comment = window.prompt(tr("Что нужно доработать?"))
           if (comment === null) return
         }
         next = await api.post(`/api/tasks/${task.id}/status`, { action, comment })
@@ -267,7 +267,7 @@ const Tasks = () => {
           {project ? (
             <span className="inline-flex items-center gap-2 h-8.5 pl-3 pr-1.5 rounded-full bg-accent-soft text-accent-ink text-[13px] font-semibold max-w-full">
               <Icon name="users" className="w-4 h-4 shrink-0" />
-              <span className="truncate">{tr("Проект «")}{projectTitle || 'группа'}»</span>
+              <span className="truncate">{tr("Проект «")}{projectTitle || tr("группа")}»</span>
               <button type="button" onClick={() => setParams({})} className="w-6 h-6 rounded-full grid place-items-center hover:bg-accent/15 cursor-pointer" aria-label={tr("Все мои задачи")}>
                 <Icon name="x" className="w-3.5 h-3.5" />
               </button>
@@ -321,7 +321,7 @@ const Tasks = () => {
           {visible.length === 0 ? (
             <Empty
               icon="tasks"
-              title={q ? 'Ничего не нашли' : filter === 'overdue' ? 'Просроченных нет 🎉' : 'Задач пока нет'}
+              title={q ? tr("Ничего не нашли") : filter === 'overdue' ? tr("Просроченных нет 🎉") : tr("Задач пока нет")}
               text={tr("Ставьте задачи себе и коллегам, а прямо из чата — через меню сообщения «Создать задачу».")}
               action={<Button onClick={() => setCreating(true)}>{tr("Создать задачу")}</Button>}
             />
@@ -332,7 +332,7 @@ const Tasks = () => {
           )}
         </div>
       ) : (
-        <Kanban columns={columns} onMove={move} renderCard={(t) => <TaskTile t={t} onOpen={openTask} />} empty={view === 'plan' ? 'Перетащите задачу сюда' : 'Нет задач'} />
+        <Kanban columns={columns} onMove={move} renderCard={(t) => <TaskTile t={t} onOpen={openTask} />} empty={view === 'plan' ? tr("Перетащите задачу сюда") : tr("Нет задач")} />
       )}
 
       {creating && (

@@ -61,7 +61,7 @@ const Login = () => {
       navigate(backTo(location.state), { replace: true })
     } catch (err) {
       setError(err.message)
-      if (err.status === 401 && /устарел/.test(err.message)) setMfa(null)
+      if (err.status === 401 && err.data?.code === 'login_expired') setMfa(null)
     } finally {
       setLoading(false)
     }
