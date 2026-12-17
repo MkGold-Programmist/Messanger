@@ -1,0 +1,15 @@
+.cw-project{background:radial-gradient(ellipse at top right,color-mix(in srgb,var(--accent) 7%,transparent),transparent 55%),var(--bg)}
+.cw-project>div{max-width:1120px}
+.cw-project header{padding:24px 0 12px}
+.cw-project h1{letter-spacing:-.04em;font-size:clamp(24px,3vw,40px);line-height:1.2}
+.cw-project nav{padding:6px;border-radius:16px;background:var(--panel);border:1px solid var(--line)}
+.cw-project nav button{min-height:44px;flex:1;white-space:nowrap;border-color:transparent;border-radius:11px}
+.cw-project nav button[aria-pressed=true]{box-shadow:0 2px 8px color-mix(in srgb,var(--fg) 8%,transparent)}
+.cw-project progress{height:6px;accent-color:var(--accent);border-radius:12px;overflow:hidden}
+.cw-project section{min-width:0}
+.cw-project section>div,.cw-project article{overflow-wrap:anywhere}
+.cw-project article{background:var(--bg);padding:20px;line-height:1.6}
+.cw-project input,.cw-project select,.cw-project textarea{min-height:44px}
+.cw-project :is(button,a,input,select,textarea):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:640px){.cw-project nav button{flex-basis:40%}.cw-project header{padding-top:8px}.cw-project article{padding:12px}}
+@media(prefers-reduced-motion:no-preference){.cw-project nav button{transition:background .16s ease,color .16s ease}}
