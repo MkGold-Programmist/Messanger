@@ -252,3 +252,50 @@ def dispatch_outgoing(message_id: int) -> None:
 
 def has_outgoing(db: Session, chat_id: str) -> bool:
     return db.execute(select(Bot.id).where(Bot.chat_id == chat_id, Bot.active.is_(True), Bot.outgoing_url.is_not(None)).limit(1)).first() is not None
+
+
+@router.post("/hooks/{token}/github")
+async def github_hook(token: str, request: Request, db: Session = Depends(get_db)):
+    from sqlalchemy.exc import IntegrityError
+    from ..models_extra import WebhookReceipt
+    from ..github_events import github_summary
+
+    b = db.scalar(select(Bot).where(Bot.token_hash == _hash(token)))
+    if b is None or not b.active:
+        raise HTTPException(404, "Вебхук не найден")
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw) > 1024 * 1024:
+            raise HTTPException(413, "Слишком большой запрос")
+    expected = sign(decrypt_text(b.secret_enc) or '', bytes(raw))
+    supplied = request.headers.get('x-hub-signature-256', '')
+    if not hmac.compare_digest(expected.encode(), supplied.encode()):
+        raise HTTPException(403, "Неверная подпись GitHub")
+    delivery = request.headers.get('x-github-delivery', '')
+    if not delivery or len(delivery) > 128:
+        raise HTTPException(400, "Нет идентификатора доставки")
+    key = _hash(b.id + ':' + delivery)
+    if db.get(WebhookReceipt, key):
+        return {"ok": True, "duplicate": True}
+    try:
+        text = github_summary(request.headers.get('x-github-event', ''), json.loads(raw))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(422, "Некорректное событие GitHub")
+    if text is None:
+        return {"ok": True, "ignored": True}
+    recent = db.scalar(select(func.count(Message.id)).where(
+        Message.chat_id == b.chat_id, Message.bot_name == b.name,
+        Message.created_at > utcnow() - timedelta(minutes=1))) or 0
+    if recent >= HOOK_RATE:
+        raise HTTPException(429, "Слишком много событий", headers={"Retry-After": "60"})
+    db.add(WebhookReceipt(id=key))
+    try:
+        msg = post_as_bot(db, b, text)
+    except IntegrityError:
+        db.rollback()
+        if db.get(WebhookReceipt, key):
+            return {"ok": True, "duplicate": True}
+        raise
+    notify.deliver_message(SessionLocal, msg.id)
+    return {"ok": True, "message_id": msg.id}

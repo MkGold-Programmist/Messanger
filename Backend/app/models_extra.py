@@ -293,3 +293,10 @@ class PerfSample(Base):
     target: Mapped[str | None] = mapped_column(String(120), nullable=True)  # элемент медленного нажатия (INP)
     conn: Mapped[str | None] = mapped_column(String(8), nullable=True)  # 4g, 3g…
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow, index=True)
+
+
+class WebhookReceipt(Base):
+    """Durable idempotency key committed together with the posted message."""
+    __tablename__ = "webhook_receipts"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)

@@ -9,10 +9,19 @@ const fullUrl = (path) => new URL(absoluteUrl(path), window.location.origin).hre
 
 const Copy = ({ value, label }) => {
   const { toast } = useApp()
+  const copy = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable')
+      await navigator.clipboard.writeText(value)
+      toast('Скопировано')
+    } catch {
+      toast('Не удалось скопировать. Выделите и сохраните значение вручную.', 'error')
+    }
+  }
   return (
     <div className="flex items-center gap-1.5">
       <code className="flex-1 min-w-0 truncate px-2.5 py-2 rounded-lg bg-hover text-[12.5px] font-mono" title={value}>{value}</code>
-      <IconButton icon="copy" label={`Скопировать: ${label}`} onClick={() => navigator.clipboard?.writeText(value).then(() => toast('Скопировано'))} size="w-4 h-4" />
+      <IconButton icon="copy" label={`Скопировать: ${label}`} onClick={copy} size="w-4 h-4" />
     </div>
   )
 }
@@ -27,6 +36,12 @@ const Secrets = ({ bot, onClose }) => {
         <p className="text-[12px] font-semibold text-muted mb-1">Входящий вебхук (POST, JSON {'{"text": "…"}'})</p>
         <Copy value={url} label="адрес вебхука" />
       </div>
+      <details className="text-[12.5px]">
+        <summary className="cursor-pointer font-semibold text-accent-ink">Подключить GitHub</summary>
+        <p className="my-2">В настройках репозитория GitHub откройте Webhooks → Add webhook. Выберите Content type: application/json и события Pull requests, Workflow runs, Releases. Оставьте проверку SSL включённой.</p>
+        <p>Payload URL</p><Copy value={url + '/github'} label="GitHub Payload URL"/>
+        <p className="mt-2">Secret — сохраните сейчас, он больше не будет показан</p><Copy value={bot.secret} label="GitHub Secret"/>
+      </details>
       {bot.outgoing_url && (
         <div>
           <p className="text-[12px] font-semibold text-muted mb-1">Секрет подписи исходящих (заголовок X-Bastion-Signature, HMAC-SHA256)</p>
