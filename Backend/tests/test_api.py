@@ -1279,6 +1279,8 @@ def test_ai_assistant(monkeypatch):
             return '{"tasks": [{"title": "Подготовить отчёт", "description": "К среде", "assignee": "bob", "deadline": ""}]}'
         return "Готово"
 
+    import anthropic
+    monkeypatch.setattr(anthropic, "Anthropic", lambda **kwargs: object())
     monkeypatch.setattr(ai_mod, "_ask", fake_ask)
     _send("alice", gid, text="Секрет", is_confidential=True)
     s = client.post(f"/api/ai/chats/{gid}/summary", json={"scope": "recent"}, headers=auth("bob"))
@@ -1980,3 +1982,32 @@ def test_project_approval_creates_one_task():
     assert len(run["history"]) == 1 and run["message_id"]
     task = client.get(f"/api/tasks/{run['task_id']}", headers=auth("alice")).json()
     assert task["title"] == payload["description"]
+
+
+def test_github_webhook_authentication_and_retries():
+    import json
+    from app.routers.bots import sign
+    gid = _group("GitHub integration", "bob")
+    result = client.post(f"/api/chats/{gid}/bots", json={"name": "GitHub"}, headers=auth("alice"))
+    assert result.status_code == 201, result.text
+    bot = result.json()
+    path = bot["hook_path"] + "/github"
+    raw = json.dumps({"action": "opened", "repository": {"full_name": "team/project"},
+                      "pull_request": {"number": 7, "title": "Fix delivery", "html_url": "https://github.com/team/project/pull/7"}}).encode()
+    headers = {"X-GitHub-Event": "pull_request", "X-GitHub-Delivery": "delivery-1", "Content-Type": "application/json"}
+    assert client.post(path, content=raw, headers=headers).status_code == 403
+    headers["X-Hub-Signature-256"] = sign(bot["secret"], raw)
+    assert client.post(path, content=raw, headers={k: v for k, v in headers.items() if k != "X-GitHub-Delivery"}).status_code == 400
+    invalid = b'{'
+    assert client.post(path, content=invalid, headers={**headers, "X-Hub-Signature-256": sign(bot["secret"], invalid)}).status_code == 422
+    oversized = b'x' * (1024 * 1024 + 1)
+    assert client.post(path, content=oversized, headers=headers).status_code == 413
+    first = client.post(path, content=raw, headers=headers)
+    assert first.status_code == 200, first.text
+    assert client.post(path, content=raw, headers=headers).json()["duplicate"] is True
+    assert client.post(path, content=raw + b' ', headers=headers).status_code == 403
+    messages = client.get(f"/api/chats/{gid}/messages", headers=auth("bob")).json()["messages"]
+    assert sum(m.get("bot_name") == "GitHub" for m in messages) == 1
+    assert any("Fix delivery" in (m.get("text") or "") for m in messages)
+    assert client.patch(f"/api/bots/{bot['id']}", json={"active": False}, headers=auth("alice")).status_code == 200
+    assert client.post(path, content=raw, headers=headers).status_code == 404
