@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api } from '../lib/api'
@@ -173,20 +174,20 @@ const Editor = ({ page, parentId, pages, onCancel, onSaved }) => {
     <div className="max-w-3xl mx-auto px-4 sm:px-8 py-6">
       <div className="flex items-center gap-2 mb-3">
         <details className="relative">
-          <summary className="list-none w-11 h-11 rounded-xl bg-hover grid place-items-center text-2xl cursor-pointer" aria-label="Значок страницы">{icon}</summary>
+          <summary className="list-none w-11 h-11 rounded-xl bg-hover grid place-items-center text-2xl cursor-pointer" aria-label={tr("Значок страницы")}>{icon}</summary>
           <div className="absolute z-10 mt-1 p-2 grid grid-cols-6 gap-1 rounded-xl bg-panel border border-line shadow-[var(--shadow)]">
             {ICONS.map((i) => (
               <button key={i} type="button" onClick={(e) => { setIcon(i); e.currentTarget.closest('details').open = false }} className="w-9 h-9 rounded-lg hover:bg-hover text-xl cursor-pointer">{i}</button>
             ))}
           </div>
         </details>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder="Название страницы" aria-label="Название" className="flex-1 min-w-0 h-11 bg-transparent outline-none text-[24px] font-bold" autoFocus={!page} />
+        <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder={tr("Название страницы")} aria-label={tr("Название")} className="flex-1 min-w-0 h-11 bg-transparent outline-none text-[24px] font-bold" autoFocus={!page} />
       </div>
       <div className="flex flex-wrap items-center gap-3 mb-3 text-[13px]">
         <label className="flex items-center gap-2">
-          <span className="text-muted">Раздел:</span>
+          <span className="text-muted">{tr("Раздел:")}</span>
           <select value={parent ?? ''} onChange={(e) => setParent(e.target.value ? Number(e.target.value) : null)} className="h-8 px-2 rounded-lg bg-hover outline-none max-w-[220px]">
-            <option value="">— верхний уровень —</option>
+            <option value="">{tr("— верхний уровень —")}</option>
             {pages.filter((p) => !banned.has(p.id)).map((p) => (
               <option key={p.id} value={p.id}>{p.icon || '📄'} {p.title}</option>
             ))}
@@ -203,33 +204,33 @@ const Editor = ({ page, parentId, pages, onCancel, onSaved }) => {
         <div className="flex items-center gap-1 px-2 h-10 border-b border-line text-[13px]">
           {!preview && (
             <>
-              <button type="button" onClick={() => tool('## ')} className="h-7 px-2 rounded-md hover:bg-hover font-bold cursor-pointer" title="Заголовок">H</button>
-              <button type="button" onClick={() => tool('- ')} className="h-7 px-2 rounded-md hover:bg-hover cursor-pointer" title="Список">• Список</button>
-              <button type="button" onClick={() => tool('- [ ] ')} className="h-7 px-2 rounded-md hover:bg-hover cursor-pointer" title="Чек-лист">☑ Чек-лист</button>
-              <button type="button" onClick={() => tool('> ')} className="h-7 px-2 rounded-md hover:bg-hover cursor-pointer" title="Цитата">❝</button>
-              <button type="button" onClick={() => tool('```\n\n```')} className="h-7 px-2 rounded-md hover:bg-hover font-mono cursor-pointer" title="Код">{'</>'}</button>
+              <button type="button" onClick={() => tool('## ')} className="h-7 px-2 rounded-md hover:bg-hover font-bold cursor-pointer" title={tr("Заголовок")}>H</button>
+              <button type="button" onClick={() => tool('- ')} className="h-7 px-2 rounded-md hover:bg-hover cursor-pointer" title={tr("Список")}>{tr("• Список")}</button>
+              <button type="button" onClick={() => tool('- [ ] ')} className="h-7 px-2 rounded-md hover:bg-hover cursor-pointer" title={tr("Чек-лист")}>{tr("☑ Чек-лист")}</button>
+              <button type="button" onClick={() => tool('> ')} className="h-7 px-2 rounded-md hover:bg-hover cursor-pointer" title={tr("Цитата")}>❝</button>
+              <button type="button" onClick={() => tool('```\n\n```')} className="h-7 px-2 rounded-md hover:bg-hover font-mono cursor-pointer" title={tr("Код")}>{'</>'}</button>
             </>
           )}
           <button type="button" onClick={() => setPreview((v) => !v)} className="ml-auto h-7 px-2.5 rounded-md hover:bg-hover font-semibold text-accent-ink cursor-pointer">
-            {preview ? 'Редактировать' : 'Предпросмотр'}
+            {preview ? tr("Редактировать") : 'Предпросмотр'}
           </button>
         </div>
         {preview ? (
-          <div className="p-4 min-h-[320px]">{body.trim() ? <WikiBody text={body} /> : <p className="text-muted">Пусто</p>}</div>
+          <div className="p-4 min-h-[320px]">{body.trim() ? <WikiBody text={body} /> : <p className="text-muted">{tr("Пусто")}</p>}</div>
         ) : (
           <textarea
             value={body}
             onChange={(e) => setBody(e.target.value)}
             onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 's' && (e.preventDefault(), save())}
             placeholder={'Пишите как в заметках.\n\n## Заголовок\n- пункт списка\n- [ ] задача\n**жирный**, _курсив_, ссылки https://…'}
-            aria-label="Текст страницы"
+            aria-label={tr("Текст страницы")}
             className="w-full min-h-[420px] p-4 bg-transparent outline-none resize-y text-[14.5px] leading-relaxed font-[inherit]"
           />
         )}
       </div>
       <div className="flex justify-end gap-2 mt-3">
-        <Button variant="ghost" onClick={onCancel}>Отмена</Button>
-        <Button loading={busy} disabled={!title.trim()} onClick={save}>Сохранить</Button>
+        <Button variant="ghost" onClick={onCancel}>{tr("Отмена")}</Button>
+        <Button loading={busy} disabled={!title.trim()} onClick={save}>{tr("Сохранить")}</Button>
       </div>
     </div>
   )
@@ -253,17 +254,17 @@ const HistoryModal = ({ page, onClose, onRestored }) => {
     }
   }
   return (
-    <Modal open onClose={onClose} title="История изменений" wide>
+    <Modal open onClose={onClose} title={tr("История изменений")} wide>
       {!list ? (
         <div className="py-6 grid place-items-center"><Spinner /></div>
       ) : !list.length ? (
-        <p className="text-muted text-[14px]">Страницу ещё не меняли.</p>
+        <p className="text-muted text-[14px]">{tr("Страницу ещё не меняли.")}</p>
       ) : view ? (
         <div>
-          <button type="button" onClick={() => setView(null)} className="text-[13px] font-semibold text-accent-ink mb-2 cursor-pointer">← Все версии</button>
+          <button type="button" onClick={() => setView(null)} className="text-[13px] font-semibold text-accent-ink mb-2 cursor-pointer">{tr("← Все версии")}</button>
           <h3 className="font-bold text-lg mb-1">{view.title}</h3>
           <div className="max-h-[50vh] overflow-y-auto rounded-xl bg-hover p-3"><WikiBody text={view.body} /></div>
-          <div className="flex justify-end mt-3"><Button onClick={() => restore(view)}>Восстановить</Button></div>
+          <div className="flex justify-end mt-3"><Button onClick={() => restore(view)}>{tr("Восстановить")}</Button></div>
         </div>
       ) : (
         <ul className="divide-y divide-line">
@@ -274,7 +275,7 @@ const HistoryModal = ({ page, onClose, onRestored }) => {
                 <span className="block text-[14px] font-semibold truncate">{r.title}</span>
                 <span className="block text-[12px] text-muted">{r.author?.display_name} · {when(r.at)}</span>
               </span>
-              <Button variant="soft" className="h-8 px-3 text-[13px]" onClick={() => setView(r)}>Открыть</Button>
+              <Button variant="soft" className="h-8 px-3 text-[13px]" onClick={() => setView(r)}>{tr("Открыть")}</Button>
             </li>
           ))}
         </ul>
@@ -380,15 +381,15 @@ const Wiki = () => {
         <div className="flex items-center gap-2 mb-2.5">
           <span className="w-9 h-9 rounded-xl bg-accent-soft text-accent-ink grid place-items-center"><Icon name="book" className="w-5 h-5" /></span>
           <SectionIcon name="book" className="w-9 h-9" />
-          <h1 className="flex-1 font-display font-bold text-lg">База знаний</h1>
-          <IconButton icon="plus" label="Новая страница" onClick={() => startNew(null)} />
+          <h1 className="flex-1 font-display font-bold text-lg">{tr("База знаний")}</h1>
+          <IconButton icon="plus" label={tr("Новая страница")} onClick={() => startNew(null)} />
         </div>
         <label className="flex items-center gap-2 h-9 px-3 rounded-xl bg-hover">
           <Icon name="search" className="w-4 h-4 text-faint" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Найти страницу" aria-label="Поиск по базе знаний" className="flex-1 bg-transparent outline-none text-[14px]" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("Найти страницу")} aria-label={tr("Поиск по базе знаний")} className="flex-1 bg-transparent outline-none text-[14px]" />
         </label>
       </div>
-      <nav className="flex-1 overflow-y-auto px-2 pb-3" aria-label="Страницы">
+      <nav className="flex-1 overflow-y-auto px-2 pb-3" aria-label={tr("Страницы")}>
         {!pages ? (
           <div className="py-6 grid place-items-center"><Spinner className="w-5 h-5" /></div>
         ) : filtered ? (
@@ -403,7 +404,7 @@ const Wiki = () => {
               ))}
             </ul>
           ) : (
-            <p className="text-[13px] text-muted px-2 py-3">Ничего не нашлось</p>
+            <p className="text-[13px] text-muted px-2 py-3">{tr("Ничего не нашлось")}</p>
           )
         ) : roots.length ? (
           <ul>
@@ -412,7 +413,7 @@ const Wiki = () => {
             ))}
           </ul>
         ) : (
-          <p className="text-[13px] text-muted px-2 py-3">Здесь будут регламенты, инструкции и ответы на частые вопросы.</p>
+          <p className="text-[13px] text-muted px-2 py-3">{tr("Здесь будут регламенты, инструкции и ответы на частые вопросы.")}</p>
         )}
       </nav>
     </aside>
@@ -426,9 +427,9 @@ const Wiki = () => {
       <div className="h-full grid place-items-center">
         <Empty
           icon="book"
-          title="База знаний компании"
-          text="Регламенты, инструкции, онбординг новичков — всё в одном месте. Страницы можно вкладывать друг в друга."
-          action={<Button onClick={() => startNew(null)}><Icon name="plus" className="w-4 h-4" /> Создать страницу</Button>}
+          title={tr("База знаний компании")}
+          text={tr("Регламенты, инструкции, онбординг новичков — всё в одном месте. Страницы можно вкладывать друг в друга.")}
+          action={<Button onClick={() => startNew(null)}><Icon name="plus" className="w-4 h-4" /> {tr("Создать страницу")}</Button>}
         />
       </div>
     )
@@ -439,8 +440,8 @@ const Wiki = () => {
   } else {
     content = (
       <article className="max-w-3xl mx-auto px-4 sm:px-8 py-6">
-        <nav className="flex items-center gap-1 text-[13px] text-muted mb-3 flex-wrap" aria-label="Путь">
-          <button type="button" onClick={() => navigate('/wiki')} className="hover:text-fg cursor-pointer">База знаний</button>
+        <nav className="flex items-center gap-1 text-[13px] text-muted mb-3 flex-wrap" aria-label={tr("Путь")}>
+          <button type="button" onClick={() => navigate('/wiki')} className="hover:text-fg cursor-pointer">{tr("База знаний")}</button>
           {crumbs.map((c) => (
             <span key={c.id} className="inline-flex items-center gap-1">
               <Icon name="chevron" className="w-3 h-3" />
@@ -453,22 +454,22 @@ const Wiki = () => {
           <div className="flex-1 min-w-0">
             <h1 className="font-display font-bold text-[28px] leading-tight break-words">{page.title}</h1>
             <p className="text-[12.5px] text-muted mt-1">
-              Обновил(а) {page.updated_by?.display_name || page.created_by?.display_name} {when(page.updated_at)}
+              {tr("Обновил(а)")} {page.updated_by?.display_name || page.created_by?.display_name} {when(page.updated_at)}
               {!page.open_edit && ' · правит только автор'}
             </p>
           </div>
         </header>
         <div className="flex flex-wrap gap-1.5 mt-4 mb-2">
-          {page.can_edit && <Button variant="soft" className="h-8 px-3 text-[13px]" onClick={() => setMode('edit')}><Icon name="edit" className="w-4 h-4" />Изменить</Button>}
-          <Button variant="soft" className="h-8 px-3 text-[13px]" onClick={() => startNew(page.id)}><Icon name="plus" className="w-4 h-4" />Вложенная страница</Button>
-          {page.revisions > 0 && <Button variant="soft" className="h-8 px-3 text-[13px]" onClick={() => setHistory(true)}><Icon name="history" className="w-4 h-4" />История · {page.revisions}</Button>}
-          <Button variant="soft" className="h-8 px-3 text-[13px]" onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/wiki/${page.id}`).then(() => toast('Ссылка скопирована'))}><Icon name="link" className="w-4 h-4" />Ссылка</Button>
-          {page.can_delete && <Button variant="danger" className="h-8 px-3 text-[13px]" onClick={remove}><Icon name="trash" className="w-4 h-4" />Удалить</Button>}
+          {page.can_edit && <Button variant="soft" className="h-8 px-3 text-[13px]" onClick={() => setMode('edit')}><Icon name="edit" className="w-4 h-4" />{tr("Изменить")}</Button>}
+          <Button variant="soft" className="h-8 px-3 text-[13px]" onClick={() => startNew(page.id)}><Icon name="plus" className="w-4 h-4" />{tr("Вложенная страница")}</Button>
+          {page.revisions > 0 && <Button variant="soft" className="h-8 px-3 text-[13px]" onClick={() => setHistory(true)}><Icon name="history" className="w-4 h-4" />{tr("История ·")} {page.revisions}</Button>}
+          <Button variant="soft" className="h-8 px-3 text-[13px]" onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/wiki/${page.id}`).then(() => toast('Ссылка скопирована'))}><Icon name="link" className="w-4 h-4" />{tr("Ссылка")}</Button>
+          {page.can_delete && <Button variant="danger" className="h-8 px-3 text-[13px]" onClick={remove}><Icon name="trash" className="w-4 h-4" />{tr("Удалить")}</Button>}
         </div>
-        <div className="mt-4">{page.body.trim() ? <WikiBody text={page.body} /> : <p className="text-muted italic">Страница пока пустая.</p>}</div>
+        <div className="mt-4">{page.body.trim() ? <WikiBody text={page.body} /> : <p className="text-muted italic">{tr("Страница пока пустая.")}</p>}</div>
         {page.children.length > 0 && (
           <section className="mt-8 pt-4 border-t border-line">
-            <h2 className="text-[13px] font-bold text-muted mb-2">Вложенные страницы</h2>
+            <h2 className="text-[13px] font-bold text-muted mb-2">{tr("Вложенные страницы")}</h2>
             <div className="grid sm:grid-cols-2 gap-2">
               {page.children.map((c) => (
                 <button key={c.id} type="button" onClick={() => navigate(`/wiki/${c.id}`)} className="flex items-center gap-2.5 p-3 rounded-xl border border-line hover:bg-hover text-left cursor-pointer">
@@ -489,8 +490,8 @@ const Wiki = () => {
       {sidebar}
       <main className={`${id || mode === 'new' ? 'flex' : 'hidden md:flex'} flex-1 min-w-0 flex-col min-h-0`}>
         <div className="md:hidden shrink-0 h-12 flex items-center px-1.5 bg-panel border-b border-line safe-top">
-          <IconButton icon="back" label="К списку страниц" onClick={() => { setMode('view'); navigate('/wiki') }} />
-          <span className="font-semibold truncate">{mode === 'new' ? 'Новая страница' : page?.title || 'База знаний'}</span>
+          <IconButton icon="back" label={tr("К списку страниц")} onClick={() => { setMode('view'); navigate('/wiki') }} />
+          <span className="font-semibold truncate">{mode === 'new' ? tr("Новая страница") : page?.title || 'База знаний'}</span>
         </div>
         <div className="flex-1 overflow-y-auto">{content}</div>
       </main>

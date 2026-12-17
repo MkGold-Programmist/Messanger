@@ -1,3 +1,4 @@
+import { tr } from './lib/i18n.js'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { createBrowserRouter, Navigate, RouterProvider, useLocation } from 'react-router-dom'
 import AppShell from './components/layout/AppShell'
@@ -103,7 +104,7 @@ const BootScreen = () => {
       <div className="flex flex-col items-center gap-3">
         <Spinner className="w-8 h-8" />
         <p className={`text-sm text-muted transition-opacity duration-500 ${slow ? 'opacity-100' : 'opacity-0'}`} aria-live="polite">
-          {slow ? 'Подключаемся к серверу…' : ''}
+          {slow ? tr("Подключаемся к серверу…") : ''}
         </p>
       </div>
     </div>

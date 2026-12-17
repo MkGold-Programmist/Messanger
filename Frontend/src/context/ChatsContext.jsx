@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js'
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -223,7 +224,7 @@ export const ChatsProvider = ({ children }) => {
         <div className="fixed z-[96] top-0 inset-x-0 flex justify-center pointer-events-none safe-top" role="status">
           <span className="mt-2 inline-flex items-center gap-2 h-8 px-3.5 rounded-full bg-fg text-panel text-[13px] font-semibold shadow-[var(--shadow)]">
             <span className="w-3.5 h-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" />
-            Нет соединения — переподключаемся…
+            {tr("Нет соединения — переподключаемся…")}
           </span>
         </div>
       )}

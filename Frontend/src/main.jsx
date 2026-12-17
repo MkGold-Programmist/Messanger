@@ -1,3 +1,4 @@
+import { initializeLocale } from './lib/i18n.js'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 // Шрифты — со своего домена: без блокирующего запроса к Google Fonts при первой загрузке
@@ -21,11 +22,13 @@ import { trackViewTransitions } from './lib/nav'
 
 trackViewTransitions()
 
-createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+initializeLocale().then(() => {
+  createRoot(document.getElementById('root')).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+})
 
 // Приложение загрузилось — снова разрешаем одну автоматическую перезагрузку при устаревших чанках.
 setTimeout(() => {

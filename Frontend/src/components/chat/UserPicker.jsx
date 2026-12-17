@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import { lastSeen } from '../../lib/format'
@@ -32,12 +33,12 @@ const UserPicker = ({ selected, onToggle, exclude = [], single = false }) => {
     <div>
       <div className="relative mb-3">
         <Icon name="search" className="w-[18px] h-[18px] absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
-        <input className={`${inputClass} pl-10`} placeholder="Имя, логин или отдел" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+        <input className={`${inputClass} pl-10`} placeholder={tr("Имя, логин или отдел")} value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
       </div>
       {loading && !users.length ? (
         <div className="py-8 grid place-items-center"><Spinner /></div>
       ) : visible.length === 0 ? (
-        <p className="text-sm text-muted text-center py-8">Никого не нашли</p>
+        <p className="text-sm text-muted text-center py-8">{tr("Никого не нашли")}</p>
       ) : (
         <ul className="-mx-2">
           {visible.map((u) => {

@@ -1,3 +1,4 @@
+import { getLocale, tr } from '../../lib/i18n.js'
 import { useState, useEffect } from 'react'
 import { pollCsv } from '../../lib/pollExport'
 import { Avatar } from '../ui/kit'
@@ -38,7 +39,7 @@ const PollCard = ({ poll, question, mine, onVote, onClose }) => {
         {closed ? 'Опрос завершён' : poll.anonymous ? 'Анонимный опрос' : 'Открытый опрос'}
         {poll.multiple ? ' · несколько ответов' : ''}
       </p>
-      {poll.closes_at && <p className="text-xs mb-2 opacity-80">До {new Date(poll.closes_at).toLocaleString('ru')}</p>}
+      {poll.closes_at && <p className="text-xs mb-2 opacity-80">{tr("До")} {new Date(poll.closes_at).toLocaleString(getLocale())}</p>}
       <ul className="space-y-1.5">
         {poll.options.map((o, i) => {
           const pct = poll.total_voters ? Math.round((o.count / poll.total_voters) * 100) : 0
@@ -90,17 +91,17 @@ const PollCard = ({ poll, question, mine, onVote, onClose }) => {
         {showResults && <button type="button" className="font-semibold hover:underline cursor-pointer" onClick={()=>{const url=URL.createObjectURL(new Blob([pollCsv(question,poll)],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='compwork-poll.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}}>CSV</button>}
         {poll.multiple && !showResults && picked.length > 0 && (
           <button type="button" disabled={busy} onClick={() => vote(picked)} className={`h-7 px-3 rounded-full font-semibold cursor-pointer ${mine ? 'bg-white text-accent' : 'bg-accent text-accent-fg'}`}>
-            Голосовать
+            {tr("Голосовать")}
           </button>
         )}
         {voted && !closed && (
           <button type="button" disabled={busy} onClick={() => vote([])} className="font-semibold hover:underline cursor-pointer">
-            Отменить голос
+            {tr("Отменить голос")}
           </button>
         )}
         {poll.can_close && !closed && (
           <button type="button" onClick={onClose} className="font-semibold hover:underline cursor-pointer">
-            Завершить
+            {tr("Завершить")}
           </button>
         )}
       </div>

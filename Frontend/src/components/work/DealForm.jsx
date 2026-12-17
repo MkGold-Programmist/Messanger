@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import { useApp } from '../../context/AppContext'
@@ -68,20 +69,20 @@ const DealForm = ({ open, onClose, deal = null, initialStage = 'new', onSaved })
       title={editing ? 'Редактировать сделку' : 'Новая сделка'}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>Отмена</Button>
-          <Button onClick={save} loading={busy}>{editing ? 'Сохранить' : 'Создать сделку'}</Button>
+          <Button variant="ghost" onClick={onClose}>{tr("Отмена")}</Button>
+          <Button onClick={save} loading={busy}>{editing ? tr("Сохранить") : tr("Создать сделку")}</Button>
         </>
       }
     >
       <div className="space-y-4">
-        <Field label="Название">
-          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Например, «Поставка оборудования»" maxLength={200} autoFocus />
+        <Field label={tr("Название")}>
+          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={tr("Например, «Поставка оборудования»")} maxLength={200} autoFocus />
         </Field>
         <div className="grid grid-cols-[1fr_110px] gap-2">
-          <Field label="Сумма">
+          <Field label={tr("Сумма")}>
             <input className={inputClass} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
           </Field>
-          <Field label="Валюта">
+          <Field label={tr("Валюта")}>
             <select className={inputClass} value={currency} onChange={(e) => setCurrency(e.target.value)}>
               {CURRENCIES.map((c) => (
                 <option key={c}>{c}</option>
@@ -90,7 +91,7 @@ const DealForm = ({ open, onClose, deal = null, initialStage = 'new', onSaved })
           </Field>
         </div>
         {(!editing || OPEN_STAGES.some((s) => s.id === deal.stage)) && (
-          <Field label="Стадия">
+          <Field label={tr("Стадия")}>
             <select className={inputClass} value={stage} onChange={(e) => setStage(e.target.value)}>
               {OPEN_STAGES.map((s) => (
                 <option key={s.id} value={s.id}>{s.label}</option>
@@ -98,14 +99,14 @@ const DealForm = ({ open, onClose, deal = null, initialStage = 'new', onSaved })
             </select>
           </Field>
         )}
-        <PeopleField label="Ответственный" single value={responsible} onChange={setResponsible} />
-        <Field label="Плановая дата закрытия">
+        <PeopleField label={tr("Ответственный")} single value={responsible} onChange={setResponsible} />
+        <Field label={tr("Плановая дата закрытия")}>
           <input type="datetime-local" className={inputClass} value={closeDate} onChange={(e) => setCloseDate(e.target.value)} />
         </Field>
 
         <div>
           <div className="flex items-center gap-3 mb-2">
-            <span className="text-[13px] font-semibold text-muted">Клиент</span>
+            <span className="text-[13px] font-semibold text-muted">{tr("Клиент")}</span>
             <div className="flex rounded-full bg-raised border border-line p-0.5 ml-auto">
               {[
                 ['new', 'Новый'],
@@ -124,12 +125,12 @@ const DealForm = ({ open, onClose, deal = null, initialStage = 'new', onSaved })
           </div>
           {mode === 'new' ? (
             editing ? (
-              <p className="text-[13px] text-muted">Новых клиентов добавляйте во вкладке «Клиенты», затем выберите из базы.</p>
+              <p className="text-[13px] text-muted">{tr("Новых клиентов добавляйте во вкладке «Клиенты», затем выберите из базы.")}</p>
             ) : (
               <div className="grid sm:grid-cols-2 gap-2">
-                <input className={inputClass} placeholder="Имя контакта" value={nc.name} onChange={(e) => setNc({ ...nc, name: e.target.value })} maxLength={120} />
-                <input className={inputClass} placeholder="Компания" value={nc.company} onChange={(e) => setNc({ ...nc, company: e.target.value })} maxLength={160} />
-                <input className={inputClass} placeholder="Телефон" type="tel" value={nc.phone} onChange={(e) => setNc({ ...nc, phone: e.target.value })} maxLength={40} />
+                <input className={inputClass} placeholder={tr("Имя контакта")} value={nc.name} onChange={(e) => setNc({ ...nc, name: e.target.value })} maxLength={120} />
+                <input className={inputClass} placeholder={tr("Компания")} value={nc.company} onChange={(e) => setNc({ ...nc, company: e.target.value })} maxLength={160} />
+                <input className={inputClass} placeholder={tr("Телефон")} type="tel" value={nc.phone} onChange={(e) => setNc({ ...nc, phone: e.target.value })} maxLength={40} />
                 <input className={inputClass} placeholder="E-mail" type="email" value={nc.email} onChange={(e) => setNc({ ...nc, email: e.target.value })} maxLength={160} />
               </div>
             )
@@ -142,12 +143,12 @@ const DealForm = ({ open, onClose, deal = null, initialStage = 'new', onSaved })
                     {contact.name}
                     {contact.company ? ` · ${contact.company}` : ''}
                   </span>
-                  <button type="button" className="text-muted hover:text-danger cursor-pointer" onClick={() => setContact(null)} aria-label="Убрать клиента">
+                  <button type="button" className="text-muted hover:text-danger cursor-pointer" onClick={() => setContact(null)} aria-label={tr("Убрать клиента")}>
                     <Icon name="x" className="w-4 h-4" />
                   </button>
                 </div>
               )}
-              <input className={inputClass} placeholder="Поиск по имени, компании, телефону" value={cq} onChange={(e) => setCq(e.target.value)} />
+              <input className={inputClass} placeholder={tr("Поиск по имени, компании, телефону")} value={cq} onChange={(e) => setCq(e.target.value)} />
               <ul className="mt-1.5 max-h-40 overflow-y-auto">
                 {contacts.map((c) => (
                   <li key={c.id}>
@@ -156,14 +157,14 @@ const DealForm = ({ open, onClose, deal = null, initialStage = 'new', onSaved })
                     </button>
                   </li>
                 ))}
-                {contacts.length === 0 && <li className="text-[13px] text-faint px-3 py-2">Клиентов не найдено</li>}
+                {contacts.length === 0 && <li className="text-[13px] text-faint px-3 py-2">{tr("Клиентов не найдено")}</li>}
               </ul>
             </div>
           )}
         </div>
         {!editing && (
-          <Field label="Комментарий">
-            <textarea className={`${inputClass} !h-auto min-h-20 py-2.5`} value={comment} onChange={(e) => setComment(e.target.value)} maxLength={2000} placeholder="Откуда пришёл клиент, что важно" />
+          <Field label={tr("Комментарий")}>
+            <textarea className={`${inputClass} !h-auto min-h-20 py-2.5`} value={comment} onChange={(e) => setComment(e.target.value)} maxLength={2000} placeholder={tr("Откуда пришёл клиент, что важно")} />
           </Field>
         )}
       </div>

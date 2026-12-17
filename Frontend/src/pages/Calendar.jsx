@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
@@ -115,7 +116,7 @@ const WeekGrid = ({ days, events, now, onOpen, onCreate }) => {
         })}
         {hasAllDay && (
           <>
-            <div className="text-[10.5px] text-faint text-right pr-1.5 py-1">весь день</div>
+            <div className="text-[10.5px] text-faint text-right pr-1.5 py-1">{tr("весь день")}</div>
             {days.map((d) => (
               <div key={ymd(d)} className="border-l border-line p-0.5 space-y-0.5 min-w-0">
                 {allDay(d).map((e) => (
@@ -188,7 +189,7 @@ const Agenda = ({ days, events, now, onOpen, onCreate }) => (
           <section key={ymd(d)}>
             <h3 className={`flex items-center gap-2 text-[13px] font-bold mb-1.5 ${today ? 'text-accent-ink' : 'text-muted'}`}>
               {weekdayShort(d)}, {dayMonth(d)}
-              {today && <span className="normal-case bg-accent text-accent-fg rounded-full px-2 py-px text-[11px]">сегодня</span>}
+              {today && <span className="normal-case bg-accent text-accent-fg rounded-full px-2 py-px text-[11px]">{tr("сегодня")}</span>}
               <button
                 type="button"
                 onClick={() => {
@@ -203,7 +204,7 @@ const Agenda = ({ days, events, now, onOpen, onCreate }) => (
               </button>
             </h3>
             {list.length === 0 ? (
-              <p className="text-[13px] text-faint pl-1">Свободный день</p>
+              <p className="text-[13px] text-faint pl-1">{tr("Свободный день")}</p>
             ) : (
               <ul className="bg-panel rounded-2xl border border-line divide-y divide-line overflow-hidden">
                 {list.map((e) => {
@@ -211,16 +212,16 @@ const Agenda = ({ days, events, now, onOpen, onCreate }) => (
                   return (
                     <li key={e.id}>
                       <button type="button" onClick={() => onOpen(e)} className="w-full flex items-center gap-3 px-3.5 py-3 hover:bg-hover text-left cursor-pointer">
-                        <span className="w-14 shrink-0 text-[13px] font-semibold tabular-nums">{e.all_day ? 'весь день' : hm(e.starts_at)}</span>
+                        <span className="w-14 shrink-0 text-[13px] font-semibold tabular-nums">{e.all_day ? tr("весь день") : hm(e.starts_at)}</span>
                         <span className="w-1 self-stretch rounded-full shrink-0" style={{ background: c }} />
                         <span className="flex-1 min-w-0">
                           <span className={`block font-semibold truncate ${e.cancelled ? 'line-through text-muted' : ''}`}>{e.title}</span>
                           <span className="block text-[12.5px] text-muted truncate">
                             {e.all_day ? '' : `до ${hm(e.ends_at)} · `}
-                            {e.attendees.length + 1} участн.{e.location ? ` · ${e.location}` : ''}
+                            {e.attendees.length + 1} {tr("участн.")}{e.location ? ` · ${e.location}` : ''}
                           </span>
                         </span>
-                        {e.my_status === 'pending' && <span className="text-[11px] font-bold text-accent-fg bg-accent rounded-full px-2 py-0.5 shrink-0">ответьте</span>}
+                        {e.my_status === 'pending' && <span className="text-[11px] font-bold text-accent-fg bg-accent rounded-full px-2 py-0.5 shrink-0">{tr("ответьте")}</span>}
                       </button>
                     </li>
                   )
@@ -330,35 +331,35 @@ const Calendar = () => {
   return (
     <div className="flex-1 min-w-0 flex flex-col bg-bg">
       <PageHeader
-        title="Календарь"
+        title={tr("Календарь")}
         subtitle={title}
         icon="calendar"
         actions={
           <Button onClick={() => setForm({})} className="!h-9">
-            <Icon name="plus" className="w-4 h-4" /> <span className="hidden sm:inline">Встреча</span>
+            <Icon name="plus" className="w-4 h-4" /> <span className="hidden sm:inline">{tr("Встреча")}</span>
           </Button>
         }
       >
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-1">
-            <IconButton icon="back" label="Предыдущая неделя" onClick={() => setWeekStart((w) => addDays(w, -7))} className="!w-8.5 !h-8.5" />
+            <IconButton icon="back" label={tr("Предыдущая неделя")} onClick={() => setWeekStart((w) => addDays(w, -7))} className="!w-8.5 !h-8.5" />
             <button
               type="button"
               disabled={thisWeek}
               onClick={() => setWeekStart(startOfWeek(new Date()))}
               className="h-8.5 px-3 rounded-full border border-line text-[13px] font-semibold hover:bg-hover disabled:opacity-50 cursor-pointer"
             >
-              Сегодня
+              {tr("Сегодня")}
             </button>
-            <IconButton icon="chevron" label="Следующая неделя" onClick={() => setWeekStart((w) => addDays(w, 7))} className="!w-8.5 !h-8.5" />
+            <IconButton icon="chevron" label={tr("Следующая неделя")} onClick={() => setWeekStart((w) => addDays(w, 7))} className="!w-8.5 !h-8.5" />
           </div>
           <Segmented
             className="ml-auto"
             value={view}
             onChange={setView}
             items={[
-              { id: 'week', label: 'Неделя', icon: 'grid' },
-              { id: 'agenda', label: 'Повестка', icon: 'list' },
+              { id: 'week', label: tr('Неделя'), icon: 'grid' },
+              { id: 'agenda', label: tr('Повестка'), icon: 'list' },
             ]}
           />
         </div>
@@ -366,20 +367,20 @@ const Calendar = () => {
 
       {invites.length > 0 && (
         <div className="shrink-0 px-4 sm:px-6 py-2.5 bg-accent-soft border-b border-line">
-          <p className="text-[12.5px] font-bold text-accent-ink mb-1.5">Приглашения без ответа · {invites.length}</p>
+          <p className="text-[12.5px] font-bold text-accent-ink mb-1.5">{tr("Приглашения без ответа ·")} {invites.length}</p>
           <HScroll innerClassName="gap-2">
             {invites.map((e) => (
               <div key={e.id} className="shrink-0 w-72 bg-panel rounded-xl border border-line p-2.5">
                 <button type="button" onClick={() => setOpened(e)} className="text-left w-full cursor-pointer">
                   <p className="font-semibold text-[14px] truncate">{e.title}</p>
                   <p className="text-[12.5px] text-muted truncate">
-                    {weekdayShort(e.starts_at)}, {dayMonth(e.starts_at)} · {e.all_day ? 'весь день' : hm(e.starts_at)} · от {e.organizer?.display_name}
+                    {weekdayShort(e.starts_at)}, {dayMonth(e.starts_at)} · {e.all_day ? tr("весь день") : hm(e.starts_at)} {tr("· от")} {e.organizer?.display_name}
                   </p>
                 </button>
                 <div className="flex gap-1.5 mt-2">
-                  <button type="button" onClick={() => respond(e, 'accepted')} className="flex-1 h-7.5 rounded-lg bg-ok text-white text-[12.5px] font-bold cursor-pointer">Пойду</button>
-                  <button type="button" onClick={() => respond(e, 'maybe')} className="flex-1 h-7.5 rounded-lg border border-line text-[12.5px] font-bold cursor-pointer">Возможно</button>
-                  <button type="button" onClick={() => respond(e, 'declined')} className="flex-1 h-7.5 rounded-lg border border-line text-danger text-[12.5px] font-bold cursor-pointer">Нет</button>
+                  <button type="button" onClick={() => respond(e, 'accepted')} className="flex-1 h-7.5 rounded-lg bg-ok text-white text-[12.5px] font-bold cursor-pointer">{tr("Пойду")}</button>
+                  <button type="button" onClick={() => respond(e, 'maybe')} className="flex-1 h-7.5 rounded-lg border border-line text-[12.5px] font-bold cursor-pointer">{tr("Возможно")}</button>
+                  <button type="button" onClick={() => respond(e, 'declined')} className="flex-1 h-7.5 rounded-lg border border-line text-danger text-[12.5px] font-bold cursor-pointer">{tr("Нет")}</button>
                 </div>
               </div>
             ))}
@@ -392,7 +393,7 @@ const Calendar = () => {
       ) : view === 'week' ? (
         <WeekGrid days={days} events={events} now={now} onOpen={setOpened} onCreate={(start) => setForm({ start })} />
       ) : events.length === 0 ? (
-        <Empty icon="calendar" title="На этой неделе встреч нет" text="Назначьте встречу — участники получат приглашение и уведомление." action={<Button onClick={() => setForm({})}>Назначить встречу</Button>} />
+        <Empty icon="calendar" title={tr("На этой неделе встреч нет")} text={tr("Назначьте встречу — участники получат приглашение и уведомление.")} action={<Button onClick={() => setForm({})}>{tr("Назначить встречу")}</Button>} />
       ) : (
         <Agenda days={days} events={events} now={now} onOpen={setOpened} onCreate={(start) => setForm({ start })} />
       )}

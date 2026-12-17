@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
@@ -8,10 +9,10 @@ import Icon from '../ui/Icon'
 import { PeopleField } from './ui'
 
 const RSVP = {
-  accepted: { label: 'Пойду', color: '#1f9d55', icon: '✓' },
-  maybe: { label: 'Возможно', color: '#e0901b', icon: '?' },
-  declined: { label: 'Не пойду', color: '#d71f2b', icon: '✕' },
-  pending: { label: 'Не ответил(а)', color: '#ab9fa1', icon: '…' },
+  accepted: { get label() { return tr('Пойду') }, color: '#1f9d55', icon: '✓' },
+  maybe: { get label() { return tr('Возможно') }, color: '#e0901b', icon: '?' },
+  declined: { get label() { return tr('Не пойду') }, color: '#d71f2b', icon: '✕' },
+  pending: { get label() { return tr('Не ответил(а)') }, color: '#ab9fa1', icon: '…' },
 }
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -26,10 +27,10 @@ const nextSlot = () => {
 }
 
 const DURATIONS = [
-  { label: '15 мин', min: 15 },
-  { label: '30 мин', min: 30 },
-  { label: '1 час', min: 60 },
-  { label: '2 часа', min: 120 },
+  { get label() { return tr('15 мин') }, min: 15 },
+  { get label() { return tr('30 мин') }, min: 30 },
+  { get label() { return tr('1 час') }, min: 60 },
+  { get label() { return tr('2 часа') }, min: 120 },
 ]
 
 /**
@@ -128,33 +129,33 @@ export const EventForm = ({ open, onClose, initial = {}, event = null, onSaved }
       title={editing ? 'Изменить встречу' : 'Новая встреча'}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>Отмена</Button>
-          <Button onClick={save} loading={saving}>{editing ? 'Сохранить' : 'Пригласить'}</Button>
+          <Button variant="ghost" onClick={onClose}>{tr("Отмена")}</Button>
+          <Button onClick={save} loading={saving}>{editing ? tr("Сохранить") : tr("Пригласить")}</Button>
         </>
       }
     >
       <div className="space-y-4">
         {initial.chatTitle && (
           <p className="flex items-center gap-2 text-[13px] text-muted bg-raised rounded-xl px-3 py-2">
-            <Icon name="users" className="w-4 h-4" /> Будут приглашены все участники «{initial.chatTitle}»
+            <Icon name="users" className="w-4 h-4" /> {tr("Будут приглашены все участники «")}{initial.chatTitle}»
           </p>
         )}
-        <input className={`${inputClass} !h-12 text-[17px] font-semibold`} placeholder="Название встречи" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} autoFocus aria-label="Название встречи" />
+        <input className={`${inputClass} !h-12 text-[17px] font-semibold`} placeholder={tr("Название встречи")} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} autoFocus aria-label={tr("Название встречи")} />
         <div className="grid grid-cols-[1fr_auto] gap-3 items-end">
-          <Field label="Дата">
+          <Field label={tr("Дата")}>
             <input type="date" className={inputClass} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
           </Field>
           <label className="flex items-center gap-2 h-11 cursor-pointer text-[14px] font-semibold">
-            Весь день <Toggle checked={allDay} onChange={setAllDay} />
+            {tr("Весь день")} <Toggle checked={allDay} onChange={setAllDay} />
           </label>
         </div>
         {!allDay && (
           <>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Начало">
+              <Field label={tr("Начало")}>
                 <input type="time" className={inputClass} value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} step={300} />
               </Field>
-              <Field label="Конец">
+              <Field label={tr("Конец")}>
                 <input type="time" className={inputClass} value={to} onChange={(e) => e.target.value && setTo(e.target.value)} step={300} />
               </Field>
             </div>
@@ -167,23 +168,23 @@ export const EventForm = ({ open, onClose, initial = {}, event = null, onSaved }
             </div>
           </>
         )}
-        {!initial.chat_id && <PeopleField label="Участники" value={people} onChange={setPeople} exclude={[user.id]} addLabel="Пригласить" />}
+        {!initial.chat_id && <PeopleField label={tr("Участники")} value={people} onChange={setPeople} exclude={[user.id]} addLabel="Пригласить" />}
         {conflicts.length > 0 && (
           <p className="text-[13px] rounded-xl px-3 py-2 bg-[#e0901b]/12 text-[#b86e0c] font-medium">
-            ⚠️ В это время заняты: {conflicts.map((c) => c.display_name).join(', ')}
+            {tr("⚠️ В это время заняты:")} {conflicts.map((c) => c.display_name).join(', ')}
           </p>
         )}
         {people.length > 0 && conflicts.length === 0 && Object.keys(busy).length > 0 && (
-          <p className="text-[13px] text-ok font-medium">✓ Все участники свободны в это время</p>
+          <p className="text-[13px] text-ok font-medium">{tr("✓ Все участники свободны в это время")}</p>
         )}
-        <Field label="Место или ссылка">
-          <input className={inputClass} value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Переговорная 2 или ссылка на звонок" maxLength={300} />
+        <Field label={tr("Место или ссылка")}>
+          <input className={inputClass} value={location} onChange={(e) => setLocation(e.target.value)} placeholder={tr("Переговорная 2 или ссылка на звонок")} maxLength={300} />
         </Field>
-        <Field label="Повестка">
-          <textarea className={`${inputClass} !h-auto min-h-20 py-2.5`} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={4000} placeholder="Что обсудим" />
+        <Field label={tr("Повестка")}>
+          <textarea className={`${inputClass} !h-auto min-h-20 py-2.5`} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={4000} placeholder={tr("Что обсудим")} />
         </Field>
         <div>
-          <span className="block text-[13px] font-semibold text-muted mb-1.5">Цвет</span>
+          <span className="block text-[13px] font-semibold text-muted mb-1.5">{tr("Цвет")}</span>
           <div className="flex gap-2">
             {Object.entries(EVENT_COLORS).map(([id, c]) => (
               <button
@@ -250,14 +251,14 @@ export const EventCard = ({ event, onClose, onChanged }) => {
     <Modal
       open
       onClose={onClose}
-      title="Встреча"
+      title={tr("Встреча")}
       footer={
         ev.can_edit &&
         !ev.cancelled && (
           <>
-            <Button variant="danger" onClick={cancel}>Отменить встречу</Button>
+            <Button variant="danger" onClick={cancel}>{tr("Отменить встречу")}</Button>
             <Button variant="soft" onClick={() => setEditing(true)}>
-              <Icon name="edit" className="w-4 h-4" /> Изменить
+              <Icon name="edit" className="w-4 h-4" /> {tr("Изменить")}
             </Button>
           </>
         )
@@ -267,9 +268,9 @@ export const EventCard = ({ event, onClose, onChanged }) => {
         <span className="w-1.5 rounded-full shrink-0" style={{ background: color }} />
         <div className="min-w-0 flex-1">
           <h3 className={`font-display font-bold text-[19px] leading-snug break-words ${ev.cancelled ? 'line-through text-muted' : ''}`}>{ev.title}</h3>
-          {ev.cancelled && <p className="text-[13px] text-danger font-semibold">Встреча отменена</p>}
+          {ev.cancelled && <p className="text-[13px] text-danger font-semibold">{tr("Встреча отменена")}</p>}
           <p className="text-[14px] text-muted mt-1">
-            {weekdayShort(ev.starts_at)}, {dayMonth(ev.starts_at)} · {ev.all_day ? 'весь день' : `${hm(ev.starts_at)}–${hm(ev.ends_at)}`}
+            {weekdayShort(ev.starts_at)}, {dayMonth(ev.starts_at)} · {ev.all_day ? tr("весь день") : `${hm(ev.starts_at)}–${hm(ev.ends_at)}`}
           </p>
           {ev.location && (
             <p className="text-[14px] mt-1 break-words">
@@ -281,7 +282,7 @@ export const EventCard = ({ event, onClose, onChanged }) => {
 
       {isAttendee && !ev.cancelled && (
         <div className="mt-4 rounded-2xl bg-raised p-3">
-          <p className="text-[13px] font-semibold text-muted mb-2">Вы пойдёте?</p>
+          <p className="text-[13px] font-semibold text-muted mb-2">{tr("Вы пойдёте?")}</p>
           <div className="flex gap-2">
             {['accepted', 'maybe', 'declined'].map((s) => (
               <button
@@ -302,15 +303,15 @@ export const EventCard = ({ event, onClose, onChanged }) => {
 
       <div className="mt-4">
         <p className="text-[13px] font-bold text-muted mb-2">
-          Участники · {ev.attendees.length + 1}
-          {counts.accepted ? <span className="normal-case font-semibold text-ok"> · {counts.accepted} придут</span> : null}
+          {tr("Участники ·")} {ev.attendees.length + 1}
+          {counts.accepted ? <span className="normal-case font-semibold text-ok"> · {counts.accepted} {tr("придут")}</span> : null}
         </p>
         <ul className="space-y-1.5">
           {ev.organizer && (
             <li className="flex items-center gap-2.5">
               <Avatar src={ev.organizer.avatar} name={ev.organizer.display_name} id={ev.organizer.id} size={32} />
               <span className="flex-1 truncate font-medium">{ev.organizer.display_name}</span>
-              <span className="text-[12px] font-semibold text-accent-ink">организатор</span>
+              <span className="text-[12px] font-semibold text-accent-ink">{tr("организатор")}</span>
             </li>
           )}
           {ev.attendees.map((a) => (
@@ -328,17 +329,17 @@ export const EventCard = ({ event, onClose, onChanged }) => {
       <div className="flex flex-wrap gap-3 mt-4 text-[13.5px] font-semibold">
         {ev.chat_id && (
           <button type="button" className="text-accent-ink inline-flex items-center gap-1 cursor-pointer hover:underline" onClick={() => navigate(`/c/${ev.chat_id}`)}>
-            <Icon name="chat" className="w-4 h-4" /> Открыть чат
+            <Icon name="chat" className="w-4 h-4" /> {tr("Открыть чат")}
           </button>
         )}
         {ev.deal_id && (
           <button type="button" className="text-accent-ink inline-flex items-center gap-1 cursor-pointer hover:underline" onClick={() => navigate(`/crm/${ev.deal_id}`)}>
-            <Icon name="briefcase" className="w-4 h-4" /> Сделка
+            <Icon name="briefcase" className="w-4 h-4" /> {tr("Сделка")}
           </button>
         )}
         {ev.can_edit && (
           <button type="button" className="text-muted hover:text-danger ml-auto cursor-pointer" onClick={remove}>
-            Удалить
+            {tr("Удалить")}
           </button>
         )}
       </div>

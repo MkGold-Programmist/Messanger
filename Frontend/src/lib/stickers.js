@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // Встроенный набор стикеров «Бастик» — персонаж-башенка, рисуется SVG на клиенте.
 // eyes: happy | open | wide | closed | heart | angry | sad | wink | stars | side
 // mouth: smile | grin | o | flat | sad | tongue | teeth | wobble
@@ -8,7 +9,7 @@ export { COMPWORK_PACKS, matchesSticker } from './compworkStickers.js'
 
 export const BASTION_STICKERS = [
   { name: 'hi', label: 'Привет!', emoji: '👋', eyes: 'happy', mouth: 'grin', pose: 'wave', body: '#e5484d' },
-  { name: 'thumbs', label: 'Принято', emoji: '👍', eyes: 'wink', mouth: 'smile', pose: 'thumbs', body: '#e5484d' },
+  { name: 'thumbs', get label() { return tr('Принято') }, emoji: '👍', eyes: 'wink', mouth: 'smile', pose: 'thumbs', body: '#e5484d' },
   { name: 'thanks', label: 'Спасибо!', emoji: '🙏', eyes: 'closed', mouth: 'smile', pose: 'hug', body: '#f07a3a', extra: 'sparkles' },
   { name: 'party', label: 'Ура!', emoji: '🎉', eyes: 'happy', mouth: 'grin', pose: 'up', body: '#8b5cf6', extra: 'confetti' },
   { name: 'love', label: 'Обожаю', emoji: '❤️', eyes: 'heart', mouth: 'smile', pose: 'hug', body: '#e0457b', extra: 'hearts' },
@@ -19,7 +20,7 @@ export const BASTION_STICKERS = [
   { name: 'angry', label: 'Ну всё!', emoji: '😡', eyes: 'angry', mouth: 'teeth', pose: 'idle', body: '#c62828', extra: 'steam' },
   { name: 'coffee', label: 'Кофе-брейк', emoji: '☕', eyes: 'happy', mouth: 'smile', pose: 'idle', body: '#a0663a', extra: 'coffee' },
   { name: 'sleep', label: 'Сплю', emoji: '😴', eyes: 'closed', mouth: 'o', pose: 'idle', body: '#5b5fc7', extra: 'zzz' },
-  { name: 'work', label: 'В работе', emoji: '💻', eyes: 'open', mouth: 'flat', pose: 'idle', body: '#2f7de1', extra: 'laptop' },
+  { name: 'work', get label() { return tr('В работе') }, emoji: '💻', eyes: 'open', mouth: 'flat', pose: 'idle', body: '#2f7de1', extra: 'laptop' },
   { name: 'done', label: 'Готово!', emoji: '✅', eyes: 'happy', mouth: 'grin', pose: 'thumbs', body: '#1f9d55', extra: 'check' },
   { name: 'deadline', label: 'Горит!', emoji: '🔥', eyes: 'wide', mouth: 'wobble', pose: 'facepalm', body: '#e0521b', extra: 'fire' },
   { name: 'idea', label: 'Идея!', emoji: '💡', eyes: 'stars', mouth: 'grin', pose: 'point', body: '#e3a008', extra: 'bulb' },

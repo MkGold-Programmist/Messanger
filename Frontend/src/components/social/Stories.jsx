@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 // Истории компании: ряд кружков над лентой, просмотр на весь экран и редактор.
 //
 // Просмотр как в привычных мессенджерах: полоски прогресса, нажатие справа/слева —
@@ -70,8 +71,8 @@ const StoryChip = ({ group, label, onOpen, onAdd, mine = false, delay = 0 }) => 
           type="button"
           onClick={onAdd}
           className="story-plus absolute left-[calc(50%+11px)] top-[44px] w-[22px] h-[22px] rounded-full bg-accent text-accent-fg grid place-items-center ring-[3px] ring-[var(--panel)] cursor-pointer hover:scale-110 active:scale-95 transition-transform"
-          aria-label="Новая история"
-          title="Новая история"
+          aria-label={tr("Новая история")}
+          title={tr("Новая история")}
         >
           <Icon name="plus" className="w-3.5 h-3.5" strokeWidth={3} />
         </button>
@@ -98,17 +99,17 @@ export const StoriesBar = ({ openAuthor, onOpened }) => {
 
   const first = user.display_name.split(' ')[0]
   return (
-    <section className="stories-bar rounded-2xl bg-panel border border-line pt-3 pb-2.5 overflow-hidden" aria-label="Истории компании">
+    <section className="stories-bar rounded-2xl bg-panel border border-line pt-3 pb-2.5 overflow-hidden" aria-label={tr("Истории компании")}>
       <div className="px-4 flex items-center gap-2 mb-2">
-        <h2 className="font-bold text-[15px]">Истории</h2>
-        {data?.unseen > 0 && <span className="h-5 px-1.5 rounded-full bg-accent text-accent-fg text-[11px] font-bold grid place-items-center animate-badge">{data.unseen} новых</span>}
-        <button type="button" aria-pressed={onlyNew} onClick={()=>setOnlyNew(v=>!v)} className="cw-story-filter">Новые</button>
+        <h2 className="font-bold text-[15px]">{tr("Истории")}</h2>
+        {data?.unseen > 0 && <span className="h-5 px-1.5 rounded-full bg-accent text-accent-fg text-[11px] font-bold grid place-items-center animate-badge">{data.unseen} {tr("новых")}</span>}
+        <button type="button" aria-pressed={onlyNew} onClick={()=>setOnlyNew(v=>!v)} className="cw-story-filter">{tr("Новые")}</button>
         <button type="button" onClick={() => setComposer(true)} className="ml-auto h-8 pl-2.5 pr-3 rounded-full text-[13px] font-semibold text-accent-ink hover:bg-accent-soft inline-flex items-center gap-1 cursor-pointer transition-colors">
-          <Icon name="plus" className="w-4 h-4" strokeWidth={2.4} /> Добавить
+          <Icon name="plus" className="w-4 h-4" strokeWidth={2.4} /> {tr("Добавить")}
         </button>
       </div>
-      <HScroll innerClassName="flex gap-1 px-2.5 py-0.5" label="Истории">
-        <StoryChip group={data?.mine || { author: user, stories: [], unseen: 0 }} label={data?.mine ? 'Мои' : first} mine onOpen={(el) => open(user.id, el)} onAdd={() => setComposer(true)} />
+      <HScroll innerClassName="flex gap-1 px-2.5 py-0.5" label={tr("Истории")}>
+        <StoryChip group={data?.mine || { author: user, stories: [], unseen: 0 }} label={data?.mine ? tr('Мои') : first} mine onOpen={(el) => open(user.id, el)} onAdd={() => setComposer(true)} />
         {!data &&
           Array.from({ length: 5 }, (_, i) => (
             <div key={i} className="shrink-0 w-[76px] flex flex-col items-center gap-1.5">
@@ -119,11 +120,11 @@ export const StoriesBar = ({ openAuthor, onOpened }) => {
         {data?.groups.filter(g=>!onlyNew||g.unseen>0).map((g, i) => (
           <StoryChip key={g.author.id} group={g} label={g.author.display_name.split(' ')[0]} delay={Math.min(i, 10) * 35} onOpen={(el) => open(g.author.id, el)} />
         ))}
-        {onlyNew && data && !data.groups.some(g=>g.unseen>0) && <p className="self-center text-xs text-muted px-3">Все истории просмотрены</p>}
+        {onlyNew && data && !data.groups.some(g=>g.unseen>0) && <p className="self-center text-xs text-muted px-3">{tr("Все истории просмотрены")}</p>}
         {data && !onlyNew && !data.groups.length && !data.mine && (
           <button type="button" onClick={() => setComposer(true)} className="row-in shrink-0 self-center ml-1 mr-3 max-w-[300px] text-left rounded-2xl bg-hover/70 hover:bg-hover px-3.5 py-2.5 cursor-pointer transition-colors">
-            <span className="block text-[13.5px] font-bold">Расскажите, что происходит ✨</span>
-            <span className="block text-[12.5px] text-muted">Фото с мероприятия, новость отдела, итоги недели. Выберите срок публикации от 6 часов до недели.</span>
+            <span className="block text-[13.5px] font-bold">{tr("Расскажите, что происходит ✨")}</span>
+            <span className="block text-[12.5px] text-muted">{tr("Фото с мероприятия, новость отдела, итоги недели. Выберите срок публикации от 6 часов до недели.")}</span>
           </button>
         )}
       </HScroll>
@@ -474,16 +475,16 @@ const StoryViewer = ({ ids, startGi, origin, onClose, onCreate }) => {
       {story.kind === 'photo' && <StoryBackdrop file={story.file} />}
       {story.kind === 'text' && <div className="story-backdrop absolute inset-0 opacity-50" style={{ background: BACKGROUNDS[story.bg] || BACKGROUNDS.ember }} />}
 
-      <button type="button" onClick={close} className="hidden sm:grid absolute top-4 right-4 z-10 w-11 h-11 rounded-full place-items-center text-white/80 hover:text-white hover:bg-white/10 cursor-pointer" aria-label="Закрыть">
+      <button type="button" onClick={close} className="hidden sm:grid absolute top-4 right-4 z-10 w-11 h-11 rounded-full place-items-center text-white/80 hover:text-white hover:bg-white/10 cursor-pointer" aria-label={tr("Закрыть")}>
         <Icon name="x" className="w-6 h-6" />
       </button>
       {pos.gi > 0 && (
-        <button type="button" onClick={() => goGroup(-1)} className="story-nav hidden sm:grid left-[max(16px,calc(50%-min(46dvh,440px)*9/16-72px))]" aria-label="Предыдущий автор">
+        <button type="button" onClick={() => goGroup(-1)} className="story-nav hidden sm:grid left-[max(16px,calc(50%-min(46dvh,440px)*9/16-72px))]" aria-label={tr("Предыдущий автор")}>
           <Icon name="back" className="w-6 h-6" />
         </button>
       )}
       {pos.gi < ids.length - 1 && (
-        <button type="button" onClick={() => goGroup(1)} className="story-nav hidden sm:grid right-[max(16px,calc(50%-min(46dvh,440px)*9/16-72px))]" aria-label="Следующий автор">
+        <button type="button" onClick={() => goGroup(1)} className="story-nav hidden sm:grid right-[max(16px,calc(50%-min(46dvh,440px)*9/16-72px))]" aria-label={tr("Следующий автор")}>
           <Icon name="chevron" className="w-6 h-6" />
         </button>
       )}
@@ -533,7 +534,7 @@ const StoryViewer = ({ ids, startGi, origin, onClose, onCreate }) => {
                   <span className="block font-bold text-[14.5px] leading-tight truncate [text-shadow:0_1px_6px_rgba(0,0,0,0.35)]">{isMine ? 'Моя история' : author.display_name}</span>
                   <span className="block text-[12px] text-white/75 leading-tight">
                     {ago(story.created_at, now || undefined)}
-                    {story.important && <span className="ml-1.5 px-1.5 py-px rounded-full bg-white/20 font-bold text-[10.5px] uppercase tracking-wide">Важное</span>}
+                    {story.important && <span className="ml-1.5 px-1.5 py-px rounded-full bg-white/20 font-bold text-[10.5px] uppercase tracking-wide">{tr("Важное")}</span>}
                   </span>
                 </span>
               </span>
@@ -548,20 +549,20 @@ const StoryViewer = ({ ids, startGi, origin, onClose, onCreate }) => {
                 </button>
                 {story.can_delete && (
                   <span className="relative">
-                    <button type="button" onClick={() => setMenu((v) => !v)} className="story-icon grid place-items-center" aria-label="Ещё" aria-expanded={menu}>
+                    <button type="button" onClick={() => setMenu((v) => !v)} className="story-icon grid place-items-center" aria-label={tr("Ещё")} aria-expanded={menu}>
                       <Icon name="more" className="w-[22px] h-[22px]" />
                     </button>
                     {menu && (
                       <div className="absolute right-0 top-11 z-20 w-56 py-1.5 rounded-2xl bg-[#1c1c1f]/95 border border-white/10 shadow-2xl backdrop-blur-xl animate-pop" data-no-tap>
                         <p className="px-3.5 py-1.5 text-[12px] text-white/55">{leftLabel(story.expires_at, now || undefined)}</p>
                         <button type="button" onClick={remove} className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-[14px] text-[#ff6b74] hover:bg-white/8 cursor-pointer">
-                          <Icon name="trash" className="w-[18px] h-[18px]" /> Удалить историю
+                          <Icon name="trash" className="w-[18px] h-[18px]" /> {tr("Удалить историю")}
                         </button>
                       </div>
                     )}
                   </span>
                 )}
-                <button type="button" onClick={close} className="story-icon grid place-items-center sm:hidden" aria-label="Закрыть">
+                <button type="button" onClick={close} className="story-icon grid place-items-center sm:hidden" aria-label={tr("Закрыть")}>
                   <Icon name="x" className="w-6 h-6" />
                 </button>
               </span>
@@ -611,7 +612,7 @@ const StoryViewer = ({ ids, startGi, origin, onClose, onCreate }) => {
                 </span>
               </button>
               {isMine && (
-                <button type="button" onClick={() => (close(), onCreate())} className="w-11 h-11 shrink-0 rounded-full bg-white/12 hover:bg-white/20 backdrop-blur-md grid place-items-center cursor-pointer transition-colors" aria-label="Ещё одна история" title="Ещё одна история">
+                <button type="button" onClick={() => (close(), onCreate())} className="w-11 h-11 shrink-0 rounded-full bg-white/12 hover:bg-white/20 backdrop-blur-md grid place-items-center cursor-pointer transition-colors" aria-label={tr("Ещё одна история")} title={tr("Ещё одна история")}>
                   <Icon name="plus" className="w-5 h-5" strokeWidth={2.4} />
                 </button>
               )}
@@ -646,8 +647,8 @@ const StoryViewer = ({ ids, startGi, origin, onClose, onCreate }) => {
                     onFocus={() => setTyping(true)}
                     onBlur={() => setTyping(false)}
                     maxLength={1000}
-                    placeholder="Ответить на историю…"
-                    aria-label="Ответ на историю"
+                    placeholder={tr("Ответить на историю…")}
+                    aria-label={tr("Ответ на историю")}
                     className="flex-1 min-w-0 h-11 px-4 rounded-full bg-white/10 border border-white/25 placeholder:text-white/60 text-[15px] outline-none focus:border-white/60 focus:bg-white/15 backdrop-blur-md transition-colors"
                   />
                   {reply.trim() && (
@@ -657,7 +658,7 @@ const StoryViewer = ({ ids, startGi, origin, onClose, onCreate }) => {
                       onPointerDown={(e) => e.preventDefault()}
                       onMouseDown={(e) => e.preventDefault()}
                       className="w-11 h-11 shrink-0 rounded-full bg-accent text-accent-fg grid place-items-center cursor-pointer animate-pop"
-                      aria-label="Отправить ответ"
+                      aria-label={tr("Отправить ответ")}
                     >
                       <Icon name="send" className="w-5 h-5" />
                     </button>
@@ -717,8 +718,8 @@ const ViewersSheet = ({ story, onClose }) => {
         <div className="mx-auto mt-2 w-10 h-1 rounded-full bg-white/25" />
         <div className="flex items-center gap-2 px-5 pt-3 pb-2">
           <Icon name="eye" className="w-5 h-5 text-white/70" />
-          <h3 className="font-bold text-[16px]">{list ? `${list.views} ${plural(list.views, 'просмотр', 'просмотра', 'просмотров')}` : 'Просмотры'}</h3>
-          <button type="button" onClick={onClose} className="ml-auto story-icon grid place-items-center" aria-label="Закрыть">
+          <h3 className="font-bold text-[16px]">{list ? `${list.views} ${plural(list.views, 'просмотр', 'просмотра', 'просмотров')}` : tr("Просмотры")}</h3>
+          <button type="button" onClick={onClose} className="ml-auto story-icon grid place-items-center" aria-label={tr("Закрыть")}>
             <Icon name="x" className="w-5 h-5" />
           </button>
         </div>
@@ -726,7 +727,7 @@ const ViewersSheet = ({ story, onClose }) => {
           {!list ? (
             <div className="py-8 grid place-items-center"><Spinner className="w-7 h-7 !border-white !border-t-transparent" /></div>
           ) : !list.items.length ? (
-            <p className="px-3 py-8 text-center text-white/60 text-[14px]">Пока никто не посмотрел. Коллеги увидят историю в ленте.</p>
+            <p className="px-3 py-8 text-center text-white/60 text-[14px]">{tr("Пока никто не посмотрел. Коллеги увидят историю в ленте.")}</p>
           ) : (
             list.items.map((v, i) => (
               <div key={v.user.id} className="row-in flex items-center gap-3 px-3 py-2 rounded-2xl hover:bg-white/5" style={{ animationDelay: `${Math.min(i, 12) * 25}ms` }}>
@@ -851,7 +852,7 @@ export const StoryComposer = ({ onClose }) => {
   }
 
   return createPortal(
-    <div className={`story-compose fixed inset-0 z-[95] flex items-stretch sm:items-center justify-center ${closing ? 'is-closing' : ''}`} role="dialog" aria-modal="true" aria-label="Новая история">
+    <div className={`story-compose fixed inset-0 z-[95] flex items-stretch sm:items-center justify-center ${closing ? 'is-closing' : ''}`} role="dialog" aria-modal="true" aria-label={tr("Новая история")}>
       <div className="story-dim absolute inset-0" onClick={close} />
       <div className="story-compose-box relative w-full sm:w-auto h-full sm:h-auto flex flex-col sm:flex-row gap-0 sm:gap-6 sm:p-6 sm:rounded-[32px] text-white">
         {/* ---- карточка-превью ---- */}
@@ -879,8 +880,8 @@ export const StoryComposer = ({ onClose }) => {
                 maxLength={700}
                 rows={1}
                 autoFocus
-                placeholder="Что нового?"
-                aria-label="Текст истории"
+                placeholder={tr("Что нового?")}
+                aria-label={tr("Текст истории")}
                 className="relative w-full max-h-full bg-transparent text-center font-display font-bold text-white placeholder:text-white/55 outline-none resize-none leading-[1.18] tracking-[-0.01em] [text-shadow:0_2px_18px_rgba(0,0,0,0.22)] overflow-hidden"
                 style={{ fontSize: textSize(text || 'Что нового?') }}
               />
@@ -896,7 +897,7 @@ export const StoryComposer = ({ onClose }) => {
                   <img src={preview} alt="" className="absolute inset-0 w-full h-full object-contain animate-fade" />
                 </>
               )}
-              <button type="button" onClick={() => setFile(null)} className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/55 backdrop-blur grid place-items-center cursor-pointer hover:bg-black/70" aria-label="Убрать файл">
+              <button type="button" onClick={() => setFile(null)} className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/55 backdrop-blur grid place-items-center cursor-pointer hover:bg-black/70" aria-label={tr("Убрать файл")}>
                 <Icon name="x" className="w-5 h-5" />
               </button>
               <div className="absolute inset-x-0 bottom-0 p-3 pt-16 bg-gradient-to-t from-black/70 to-transparent">
@@ -904,8 +905,8 @@ export const StoryComposer = ({ onClose }) => {
                   value={caption}
                   onChange={(e) => setCaption(e.target.value)}
                   maxLength={700}
-                  placeholder="Подпись…"
-                  aria-label="Подпись к истории"
+                  placeholder={tr("Подпись…")}
+                  aria-label={tr("Подпись к истории")}
                   className="w-full h-11 px-4 rounded-full bg-white/12 border border-white/25 placeholder:text-white/60 text-[15px] outline-none focus:border-white/60 backdrop-blur-md"
                 />
               </div>
@@ -915,8 +916,8 @@ export const StoryComposer = ({ onClose }) => {
               <span className="w-20 h-20 rounded-[26px] bg-white/10 border border-white/15 grid place-items-center story-drop-icon">
                 <Icon name="image" className="w-9 h-9" />
               </span>
-              <span className="font-bold text-[17px]">Выберите фото или видео</span>
-              <span className="text-white/55 text-[13px] text-center px-8">Перетащите файл сюда или вставьте из буфера (Ctrl+V). Видео — до {MAX_VIDEO_S} секунд.</span>
+              <span className="font-bold text-[17px]">{tr("Выберите фото или видео")}</span>
+              <span className="text-white/55 text-[13px] text-center px-8">{tr("Перетащите файл сюда или вставьте из буфера (Ctrl+V). Видео — до")} {MAX_VIDEO_S} {tr("секунд.")}</span>
             </button>
           )}
           {busy && (
@@ -924,7 +925,7 @@ export const StoryComposer = ({ onClose }) => {
               <div className="h-full bg-white transition-[width] duration-300" style={{ width: `${Math.round(progress * 100)}%` }} />
             </div>
           )}
-          <button type="button" onClick={close} className="sm:hidden absolute top-[max(12px,env(safe-area-inset-top))] left-3 w-10 h-10 rounded-full bg-black/40 backdrop-blur grid place-items-center cursor-pointer" aria-label="Закрыть">
+          <button type="button" onClick={close} className="sm:hidden absolute top-[max(12px,env(safe-area-inset-top))] left-3 w-10 h-10 rounded-full bg-black/40 backdrop-blur grid place-items-center cursor-pointer" aria-label={tr("Закрыть")}>
             <Icon name="x" className="w-5 h-5" />
           </button>
         </div>
@@ -933,8 +934,8 @@ export const StoryComposer = ({ onClose }) => {
         {/* ---- настройки ---- */}
         <div className="story-panel shrink-0 sm:w-[300px] flex flex-col gap-4 p-4 sm:p-0 pb-[max(16px,env(safe-area-inset-bottom))]">
           <div className="hidden sm:flex items-center justify-between">
-            <h2 className="font-display font-bold text-[22px]">Новая история</h2>
-            <button type="button" onClick={close} className="story-icon grid place-items-center -mr-2" aria-label="Закрыть">
+            <h2 className="font-display font-bold text-[22px]">{tr("Новая история")}</h2>
+            <button type="button" onClick={close} className="story-icon grid place-items-center -mr-2" aria-label={tr("Закрыть")}>
               <Icon name="x" className="w-6 h-6" />
             </button>
           </div>
@@ -951,11 +952,11 @@ export const StoryComposer = ({ onClose }) => {
           </div>
 
           {mode === 'text' && (
-            <div className="cw-story-presets"><p>Быстрый старт</p><div>{[['Новости отдела','Новости отдела\n\n'],['Благодарность','Спасибо коллегам!\n\n'],['Итоги недели','Итоги недели\n\n'],['Мероприятие','Приглашаем на мероприятие\n\n']].map(([label,value])=><button key={label} type="button" onClick={()=>{setText(t=>t.trim()?t:value);area.current?.focus()}}>{label}</button>)}</div></div>
+            <div className="cw-story-presets"><p>{tr("Быстрый старт")}</p><div>{[['Новости отдела','Новости отдела\n\n'],['Благодарность','Спасибо коллегам!\n\n'],['Итоги недели','Итоги недели\n\n'],['Мероприятие','Приглашаем на мероприятие\n\n']].map(([label,value])=><button key={label} type="button" onClick={()=>{setText(t=>t.trim()?t:value);area.current?.focus()}}>{label}</button>)}</div></div>
           )}
           {mode === 'text' && (
             <div>
-              <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-white/50 mb-2">Фон</p>
+              <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-white/50 mb-2">{tr("Фон")}</p>
               <div className="grid grid-cols-7 gap-2 max-w-[340px]">
                 {BG_KEYS.map((k) => (
                   <button key={k} type="button" onClick={() => setBg(k)} className={`story-swatch w-full aspect-square rounded-full cursor-pointer ${bg === k ? 'is-on' : ''}`} style={{ background: BACKGROUNDS[k] }} aria-label={`Фон ${k}`} aria-pressed={bg === k} />
@@ -965,7 +966,7 @@ export const StoryComposer = ({ onClose }) => {
           )}
 
           <div>
-            <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-white/50 mb-2">Показывать</p>
+            <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-white/50 mb-2">{tr("Показывать")}</p>
             <div className="flex flex-wrap gap-1.5">
               {DURATIONS.map((d) => (
                 <button key={d.h} type="button" onClick={() => setHours(d.h)} className={`h-8 px-3 rounded-full text-[13px] font-semibold cursor-pointer border transition-colors ${hours === d.h ? 'bg-white text-[#111] border-white' : 'border-white/20 text-white/80 hover:bg-white/10'}`}>
@@ -979,8 +980,8 @@ export const StoryComposer = ({ onClose }) => {
             <label className="flex items-start gap-3 rounded-2xl bg-white/6 border border-white/10 p-3 cursor-pointer">
               <span className="text-[22px] leading-none mt-0.5">📣</span>
               <span className="flex-1 min-w-0">
-                <span className="block font-bold text-[14px]">Важная</span>
-                <span className="block text-[12.5px] text-white/55">Первой в ряду у всех и с push-уведомлением</span>
+                <span className="block font-bold text-[14px]">{tr("Важная")}</span>
+                <span className="block text-[12.5px] text-white/55">{tr("Первой в ряду у всех и с push-уведомлением")}</span>
               </span>
               <Toggle checked={important} onChange={setImportant} />
             </label>
@@ -995,7 +996,7 @@ export const StoryComposer = ({ onClose }) => {
             {busy ? <Spinner className="w-5 h-5 !border-white !border-t-transparent" /> : <Icon name="send" className="w-5 h-5" />}
             {busy ? (progress < 0.9 && mode === 'media' ? `Загрузка ${Math.round(progress * 100)}%` : 'Публикуем…') : 'Опубликовать'}
           </button>
-          <p className="text-[12px] text-white/65 -mt-2 text-center">Видят все сотрудники · {DURATIONS.find((d) => d.h === hours)?.label.toLowerCase()}</p>
+          <p className="text-[12px] text-white/65 -mt-2 text-center">{tr("Видят все сотрудники ·")} {DURATIONS.find((d) => d.h === hours)?.label.toLowerCase()}</p>
         </div>
       </div>
     </div>,

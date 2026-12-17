@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import TabArt from '../ui/TabArt'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -47,8 +48,8 @@ const ChatRow = memo(function ChatRow({ chat, active, onOpen, meId, onMenu, inde
   const draft = chat.type !== 'secret' && !active && chat.draft?.trim()
   const typing = chat.typing?.length > 0
   const mine = last && last.sender_id === meId
-  let preview = (last?.text || (chat.type !== 'direct' ? 'Чат создан' : 'Нет сообщений')).replace(/\*\*|~~|```|`/g, '')
-  if (last && chat.type === 'group' && last.kind !== 'system' && last.sender_name) preview = `${mine ? 'Вы' : last.sender_name.split(' ')[0]}: ${preview}`
+  let preview = (last?.text || (chat.type !== 'direct' ? tr("Чат создан") : tr("Нет сообщений"))).replace(/\*\*|~~|```|`/g, '')
+  if (last && chat.type === 'group' && last.kind !== 'system' && last.sender_name) preview = `${mine ? tr("Вы") : last.sender_name.split(' ')[0]}: ${preview}`
 
   return (
     <button
@@ -105,12 +106,12 @@ const ChatRow = memo(function ChatRow({ chat, active, onOpen, meId, onMenu, inde
         <span className="flex items-center gap-2 mt-0.5">
           <span className={`flex-1 truncate text-[14px] ${active ? 'opacity-90' : typing ? 'text-accent-ink' : 'text-muted'}`}>
             {typing ? (chat.type === 'group' ? `${chat.typing[0].split(' ')[0]} печатает…` : 'печатает…') : draft ? (
-              <><span className="font-semibold text-accent-ink">Черновик</span> · {draft}</>
+              <><span className="font-semibold text-accent-ink">{tr("Черновик")}</span> · {draft}</>
             ) : preview}
           </span>
           {chat.is_pinned && !chat.unread_count && <Icon name="pin" className={`w-3.5 h-3.5 shrink-0 rotate-45 ${active ? '' : 'text-faint'}`} />}
           {chat.mentions > 0 && (
-            <span className={`w-5 h-5 rounded-full grid place-items-center text-[12px] font-bold ${active ? 'bg-white text-accent' : 'bg-accent text-accent-fg'}`} title="Вас упомянули">
+            <span className={`w-5 h-5 rounded-full grid place-items-center text-[12px] font-bold ${active ? 'bg-white text-accent' : 'bg-accent text-accent-fg'}`} title={tr("Вас упомянули")}>
               @
             </span>
           )}
@@ -277,32 +278,32 @@ const ChatList = ({ activeId, onOpenMessage }) => {
   })
   const chatMenu = useStable((chat, at) => {
     const items = []
-    if (chat.unread_count > 0) items.push({ label: 'Прочитать', icon: 'checks', run: () => markRead([chat]) })
-    items.push({ label: chat.is_pinned ? 'Открепить' : 'Закрепить', icon: 'pin', run: () => pref(chat, { is_pinned: !chat.is_pinned }) })
+    if (chat.unread_count > 0) items.push({ label: tr("Прочитать"), icon: 'checks', run: () => markRead([chat]) })
+    items.push({ label: chat.is_pinned ? tr("Открепить") : tr("Закрепить"), icon: 'pin', run: () => pref(chat, { is_pinned: !chat.is_pinned }) })
     if (!chat.is_saved) {
-      if (chat.is_muted) items.push({ label: 'Включить уведомления', icon: 'bell', run: () => mute(chat, 0) })
+      if (chat.is_muted) items.push({ label: tr("Включить уведомления"), icon: 'bell', run: () => mute(chat, 0) })
       else {
         items.push({ heading: 'Без звука' })
         MUTE_OPTIONS.forEach(([sec, label]) => items.push({ label, icon: 'bellOff', run: () => mute(chat, sec) }))
       }
       items.push({ divider: true })
-      items.push({ label: chat.is_archived ? 'Вернуть из архива' : 'В архив', icon: 'archive', run: () => pref(chat, { is_archived: !chat.is_archived }) })
+      items.push({ label: chat.is_archived ? tr("Вернуть из архива") : tr("В архив"), icon: 'archive', run: () => pref(chat, { is_archived: !chat.is_archived }) })
     }
     if (folders.length) {
-      items.push({ heading: 'Папки' })
+      items.push({ heading: tr("Папки") })
       folders.forEach((f) => items.push({ label: f.title, emoji: f.emoji || '📁', checked: f.chat_ids.includes(chat.id), run: () => toggleInFolder(f, chat) }))
     }
-    items.push({ label: 'Новая папка с этим чатом', icon: 'folder', run: () => setEditor({ folder: null, seed: [chat.id] }) })
+    items.push({ label: tr("Новая папка с этим чатом"), icon: 'folder', run: () => setEditor({ folder: null, seed: [chat.id] }) })
     setMenu({ at, items })
   })
   const tabMenu = (id, at) => {
     const f = folders.find((x) => `f${x.id}` === id)
     const list = f ? chats.filter((c) => inFolder(f, c)) : filterChats(chats, id)
-    const items = [{ label: 'Прочитать все', icon: 'checks', run: () => markRead(list) }]
+    const items = [{ label: tr("Прочитать все"), icon: 'checks', run: () => markRead(list) }]
     if (f) {
-      items.push({ label: 'Изменить папку', icon: 'edit', run: () => setEditor({ folder: f }) })
+      items.push({ label: tr("Изменить папку"), icon: 'edit', run: () => setEditor({ folder: f }) })
       items.push({
-        label: 'Удалить папку',
+        label: tr("Удалить папку"),
         icon: 'trash',
         danger: true,
         run: async () => {
@@ -314,7 +315,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
           }
         },
       })
-    } else items.push({ label: 'Новая папка', icon: 'folder', run: () => setEditor({ folder: null }) })
+    } else items.push({ label: tr("Новая папка"), icon: 'folder', run: () => setEditor({ folder: null }) })
     setMenu({ at, items })
   }
 
@@ -333,8 +334,8 @@ const ChatList = ({ activeId, onOpenMessage }) => {
     <div className="h-full flex flex-col bg-panel list-ambient">
       <header className="px-3 pt-3 pb-2 safe-top">
         <div className="flex items-center gap-2 mb-3 px-1">
-          <h1 className="font-display font-bold text-[23px] flex-1 truncate">{workspace?.name || 'Чаты'}</h1>
-          <button type="button" aria-label="Список папок" title="Папки и фильтры" className="grid place-items-center w-10 h-10 text-muted hover:bg-hover rounded-xl cursor-pointer"
+          <h1 className="font-display font-bold text-[23px] flex-1 truncate">{workspace?.name || tr("Чаты")}</h1>
+          <button type="button" aria-label={tr("Список папок")} title={tr("Папки и фильтры")} className="grid place-items-center w-10 h-10 text-muted hover:bg-hover rounded-xl cursor-pointer"
             onClick={(e) => {
               const rect = e.currentTarget.getBoundingClientRect()
               const items = CHAT_FILTERS.map((f) => ({
@@ -345,12 +346,12 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                 label: f.title, emoji: f.emoji || '📁', checked: folder === 'f' + f.id,
                 run: () => { setQuery(''); setFolder('f' + f.id) },
               }))
-              items.push({ divider: true }, { label: 'Создать папку', icon: 'plus', run: () => setEditor({ folder: null }) })
+              items.push({ divider: true }, { label: tr("Создать папку"), icon: 'plus', run: () => setEditor({ folder: null }) })
               setMenu({ at: { x: rect.left, y: rect.bottom + 6 }, items })
             }}>
             <Icon name="folder" />
           </button>
-          <button type="button" className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-line bg-panel text-muted px-3 text-xs hover:text-accent-ink cursor-pointer" aria-label="Быстрый переход" onClick={() => window.dispatchEvent(new Event('bastion:palette'))}>
+          <button type="button" className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-line bg-panel text-muted px-3 text-xs hover:text-accent-ink cursor-pointer" aria-label={tr("Быстрый переход")} onClick={() => window.dispatchEvent(new Event('bastion:palette'))}>
             <Icon name="command" className="w-4 h-4" /><span className="hidden md:inline">K</span>
           </button>
           {/* Кнопка «Новое» */}
@@ -360,16 +361,16 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                 <div className="fixed inset-0" onClick={() => setMenuOpen(false)} />
                 <div className="absolute top-12 right-0 w-60 p-1.5 rounded-2xl glass-strong border border-glass animate-pop origin-top-right">
                   <button type="button" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen('group') }}>
-                    <Icon name="users" className="text-muted" /> Новая группа
+                    <Icon name="users" className="text-muted" /> {tr("Новая группа")}
                   </button>
                   <button type="button" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setGroupOpen('channel') }}>
-                    <Icon name="megaphone" className="text-muted" /> Новый канал
+                    <Icon name="megaphone" className="text-muted" /> {tr("Новый канал")}
                   </button>
                   <button type="button" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); setSecretOpen(true) }}>
-                    <Icon name="lock" className="text-ok" /> Секретный чат
+                    <Icon name="lock" className="text-ok" /> {tr("Секретный чат")}
                   </button>
                   <button type="button" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-hover text-sm font-semibold cursor-pointer" onClick={() => { setMenuOpen(false); navigate('/people') }}>
-                    <Icon name="user" className="text-muted" /> Написать сотруднику
+                    <Icon name="user" className="text-muted" /> {tr("Написать сотруднику")}
                   </button>
                 </div>
               </>
@@ -378,7 +379,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
               type="button"
               onClick={() => setMenuOpen((v) => !v)}
               className="sheen w-10 h-10 rounded-xl select-grad text-accent-fg grid place-items-center glow-accent hover:brightness-110 hover:-translate-y-0.5 active:scale-95 transition cursor-pointer"
-              aria-label="Создать" aria-expanded={menuOpen}
+              aria-label={tr("Создать")} aria-expanded={menuOpen}
             >
               <Icon name={menuOpen ? 'x' : 'edit'} className="w-5 h-5" />
             </button>
@@ -393,12 +394,12 @@ const ChatList = ({ activeId, onOpenMessage }) => {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
-            placeholder="Чаты, люди и сообщения"
+            placeholder={tr("Чаты, люди и сообщения")}
             className="w-full h-10 pl-10 pr-9 rounded-full field-glass border border-transparent focus:border-accent focus:bg-panel outline-none text-[15px] placeholder:text-faint transition"
-            aria-label="Поиск"
+            aria-label={tr("Поиск")}
           />
           {query && (
-            <button type="button" onClick={() => setQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 grid place-items-center rounded-full text-muted hover:bg-hover cursor-pointer" aria-label="Очистить">
+            <button type="button" onClick={() => setQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 grid place-items-center rounded-full text-muted hover:bg-hover cursor-pointer" aria-label={tr("Очистить")}>
               <Icon name="x" className="w-4 h-4" />
             </button>
           )}
@@ -406,7 +407,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
         <StoryStack show={stripOut && !term && folder === 'all'} />
         </div>
         {!term && (
-          <HScroll className="mt-2 -mx-1" innerClassName="gap-1 px-1 py-1" role="tablist" label="Папки" activeKey={folder} pill>
+          <HScroll className="mt-2 -mx-1" innerClassName="gap-1 px-1 py-1" role="tablist" label={tr("Папки")} activeKey={folder} pill>
             {CHAT_FILTERS.map((f) => {
               const count = f.id === 'visas' ? pending.length : counts[f.id]
               if (f.id === 'archive' && folder !== 'archive' && !chats.some((c) => c.is_archived)) return null
@@ -456,8 +457,8 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                 else setEditor({ folder: null })
               }}
               className="shrink-0 w-8 h-8 rounded-full grid place-items-center text-muted hover:bg-hover cursor-pointer"
-              aria-label={custom ? 'Настроить папку' : 'Новая папка'}
-              title={custom ? 'Настроить папку' : 'Новая папка'}
+              aria-label={custom ? tr("Настроить папку") : tr("Новая папка")}
+              title={custom ? tr("Настроить папку") : tr("Новая папка")}
             >
               <Icon name={custom ? 'more' : 'plus'} className="w-4 h-4" />
             </button>
@@ -478,7 +479,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
             <div className="space-y-4 pt-1">
               {foundChats.length > 0 && (
                 <section>
-                  <h3 className="px-3 py-1 text-[13px] font-bold text-muted">Чаты</h3>
+                  <h3 className="px-3 py-1 text-[13px] font-bold text-muted">{tr("Чаты")}</h3>
                   {foundChats.map((c) => (
                     <ChatRow key={c.id} chat={c} meId={user.id} active={c.id === activeId} onOpen={openFound} />
                   ))}
@@ -486,7 +487,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
               )}
               {results.users.length > 0 && (
                 <section>
-                  <h3 className="px-3 py-1 text-[13px] font-bold text-muted">Сотрудники</h3>
+                  <h3 className="px-3 py-1 text-[13px] font-bold text-muted">{tr("Сотрудники")}</h3>
                   {results.users.map((u) => (
                     <button key={u.id} type="button" onClick={() => openUser(u)} className="w-full flex items-center gap-3 px-2.5 py-2 rounded-xl hover:bg-hover text-left cursor-pointer">
                       <Avatar src={u.avatar} name={u.display_name} id={u.id} size={44} online={u.online} />
@@ -500,7 +501,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
               )}
               {results.messages.length > 0 && (
                 <section>
-                  <h3 className="px-3 py-1 text-[13px] font-bold text-muted">Сообщения</h3>
+                  <h3 className="px-3 py-1 text-[13px] font-bold text-muted">{tr("Сообщения")}</h3>
                   {results.messages.map((m) => (
                     <button key={m.id} type="button" onClick={() => { setQuery(''); onOpenMessage(m.chat_id, m.id) }} className="w-full flex items-center gap-3 px-2.5 py-2 rounded-xl hover:bg-hover text-left cursor-pointer">
                       <Avatar src={m.chat_avatar} name={m.chat_title} id={m.chat_id} size={44} />
@@ -519,7 +520,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                 </section>
               )}
               {!searching && !foundChats.length && !results.users.length && !results.messages.length && (
-                <Empty icon="search" title="Ничего не найдено" text="Попробуйте другое слово или имя сотрудника." />
+                <Empty icon="search" title={tr("Ничего не найдено")} text={tr("Попробуйте другое слово или имя сотрудника.")} />
               )}
             </div>
           ) : null
@@ -528,18 +529,18 @@ const ChatList = ({ activeId, onOpenMessage }) => {
         ) : folder === 'visas' ? (
           <DealsPanel pending={pending} onOpen={onOpenMessage} />
         ) : visible.length === 0 && custom ? (
-          <Empty icon="folder" title="В папке пока пусто" text="Добавьте чаты через «⋯» рядом с папками или правым кликом по чату." />
+          <Empty icon="folder" title={tr("В папке пока пусто")} text={tr("Добавьте чаты через «⋯» рядом с папками или правым кликом по чату.")} />
         ) : visible.length === 0 ? (
           <Empty
             icon={EMPTY[folder]?.[0] || 'chat'}
-            title={EMPTY[folder]?.[1] || 'Здесь пока пусто'}
-            text={EMPTY[folder]?.[2] || 'Найдите коллегу через поиск или создайте группу для команды.'}
+            title={tr(EMPTY[folder]?.[1]) || tr("Здесь пока пусто")}
+            text={tr(EMPTY[folder]?.[2]) || tr("Найдите коллегу через поиск или создайте группу для команды.")}
           />
         ) : (
           <>
             {folder === 'unread' && visible.length > 1 && (
               <button type="button" onClick={() => markRead(visible)} className="w-full flex items-center justify-center gap-1.5 h-8 mb-1 rounded-xl text-[13px] font-semibold text-accent-ink hover:bg-accent-soft cursor-pointer">
-                <Icon name="checks" className="w-4 h-4" /> Прочитать все
+                <Icon name="checks" className="w-4 h-4" /> {tr("Прочитать все")}
               </button>
             )}
             {visible.map((c, i) => <ChatRow key={c.id} index={i} chat={c} meId={user.id} active={c.id === activeId} onOpen={openChat} onMenu={chatMenu} />)}

@@ -1,3 +1,4 @@
+import { getLocale } from './i18n.js'
 // Свои папки чатов (как в Telegram) и «Не беспокоить» на время.
 import { api } from './api'
 
@@ -34,7 +35,7 @@ export const mutedLabel = (chat) => {
   if (!chat.muted_until) return 'выключены'
   const d = new Date(chat.muted_until)
   const sameDay = d.toDateString() === new Date().toDateString()
-  return `выключены до ${sameDay ? '' : d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) + ' '}${d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
+  return `выключены до ${sameDay ? '' : d.toLocaleDateString(getLocale(), { day: 'numeric', month: 'short' }) + ' '}${d.toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' })}`
 }
 
 export const setMute = (chatId, seconds) => api.patch(`/api/chats/${chatId}/prefs`, { mute_for: seconds })

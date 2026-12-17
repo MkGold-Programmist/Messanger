@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 /* eslint-disable react-refresh/only-export-components */
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -33,12 +34,11 @@ export const useStartSecretChat = () => {
 export const SecretChatModal = ({ open, onClose }) => {
   const start = useStartSecretChat()
   return (
-    <Modal open={open} onClose={onClose} title="Новый секретный чат">
+    <Modal open={open} onClose={onClose} title={tr("Новый секретный чат")}>
       <div className="flex gap-3 p-3 mb-3 rounded-xl bg-ok/10 text-[13.5px] leading-snug">
         <Icon name="lock" className="w-5 h-5 text-ok shrink-0 mt-0.5" />
         <span>
-          Сообщения шифруются на вашем устройстве и расшифровываются только на устройстве собеседника. Сервер компании видит лишь шифротекст.
-          Чат привязан к этому браузеру: на другом устройстве его не прочитать.
+          {tr("Сообщения шифруются на вашем устройстве и расшифровываются только на устройстве собеседника. Сервер компании видит лишь шифротекст. Чат привязан к этому браузеру: на другом устройстве его не прочитать.")}
         </span>
       </div>
       <UserPicker
@@ -64,22 +64,22 @@ export const SecretFingerprint = ({ secret }) => {
   return (
     <div className="px-4 py-4 border-t border-line">
       <p className="flex items-center gap-2 font-semibold">
-        <Icon name="lock" className="w-[18px] h-[18px] text-ok" /> Ключ шифрования
+        <Icon name="lock" className="w-[18px] h-[18px] text-ok" /> {tr("Ключ шифрования")}
       </p>
       {fp ? (
         <>
-          <div className="grid grid-cols-8 gap-1 mt-3 text-[22px] text-center select-none" aria-label="Отпечаток ключа">
+          <div className="grid grid-cols-8 gap-1 mt-3 text-[22px] text-center select-none" aria-label={tr("Отпечаток ключа")}>
             {fp.emoji.map((e, i) => (
               <span key={i}>{e}</span>
             ))}
           </div>
           <p className="mt-2 text-center font-mono text-[13px] tracking-wider text-muted">{fp.code}</p>
           <p className="mt-2 text-[13px] text-muted leading-snug">
-            Сравните эмодзи с экраном собеседника при встрече или по видеосвязи. Совпадают — переписку никто не перехватывает.
+            {tr("Сравните эмодзи с экраном собеседника при встрече или по видеосвязи. Совпадают — переписку никто не перехватывает.")}
           </p>
         </>
       ) : (
-        <p className="mt-2 text-[13px] text-muted">Отпечаток появится, когда собеседник откроет чат.</p>
+        <p className="mt-2 text-[13px] text-muted">{tr("Отпечаток появится, когда собеседник откроет чат.")}</p>
       )}
     </div>
   )

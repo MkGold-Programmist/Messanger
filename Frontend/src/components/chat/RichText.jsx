@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 // Лёгкая разметка, как в Telegram: **жирный**, _курсив_, ~~зачёркнутый~~, `код`,
 // ```блок кода```, ||спойлер||, ссылки, @упоминания и #хэштеги. HTML не используется — только React-узлы.
 import { useState, useEffect, useRef } from 'react'
@@ -11,12 +12,12 @@ const Spoiler = ({ children }) => {
   const clear = () => clearTimeout(timer.current)
   useEffect(() => () => clearTimeout(timer.current), [])
   if (open) return <span className="spoiler-open">{children}</span>
-  return <button type="button" className="hold-spoiler" title="Удерживайте, чтобы раскрыть"
-    aria-label="Скрытый текст. Удерживайте или нажмите Enter"
+  return <button type="button" className="hold-spoiler" title={tr("Удерживайте, чтобы раскрыть")}
+    aria-label={tr("Скрытый текст. Удерживайте или нажмите Enter")}
     onPointerDown={e => { if (e.button !== 0) return; e.stopPropagation(); clear(); timer.current = setTimeout(() => setOpen(true), 480) }}
     onPointerLeave={clear} onPointerUp={clear} onPointerCancel={clear} onBlur={clear}
     onContextMenu={e=>{e.preventDefault();e.stopPropagation()}}
-    onClick={e=>{e.stopPropagation(); if (e.detail === 0) setOpen(true)}}>Удерживайте</button>
+    onClick={e=>{e.stopPropagation(); if (e.detail === 0) setOpen(true)}}>{tr("Удерживайте")}</button>
 }
 
 const languages = { js:'JavaScript', javascript:'JavaScript', ts:'TypeScript', typescript:'TypeScript', py:'Python', python:'Python', css:'CSS', html:'HTML', sql:'SQL', json:'JSON', bash:'Bash', sh:'Shell', cpp:'C++', go:'Go', rust:'Rust', java:'Java', text:'Текст' }

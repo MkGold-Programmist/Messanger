@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import TabArt from '../ui/TabArt'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api } from '../../lib/api'
@@ -26,7 +27,7 @@ export const HistoryModal = ({ messageId, onClose }) => {
     }
   }, [messageId])
   return (
-    <Modal open={!!messageId} onClose={onClose} title="История изменений" wide>
+    <Modal open={!!messageId} onClose={onClose} title={tr("История изменений")} wide>
       {error ? (
         <p className="text-danger text-[14px]">{error}</p>
       ) : !data ? (
@@ -69,16 +70,16 @@ export const QuoteModal = ({ message, onClose, onQuote }) => {
     <Modal
       open={!!message}
       onClose={onClose}
-      title="Цитировать фрагмент"
+      title={tr("Цитировать фрагмент")}
       wide
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>Отмена</Button>
-          <Button disabled={!sel} onClick={() => onQuote(message, sel.slice(0, 600))}>Цитировать</Button>
+          <Button variant="ghost" onClick={onClose}>{tr("Отмена")}</Button>
+          <Button disabled={!sel} onClick={() => onQuote(message, sel.slice(0, 600))}>{tr("Цитировать")}</Button>
         </>
       }
     >
-      <p className="text-[13px] text-muted mb-2">Выделите нужную часть текста — она попадёт в ответ как цитата.</p>
+      <p className="text-[13px] text-muted mb-2">{tr("Выделите нужную часть текста — она попадёт в ответ как цитата.")}</p>
       <textarea
         ref={ref}
         readOnly
@@ -93,14 +94,14 @@ export const QuoteModal = ({ message, onClose, onQuote }) => {
       {sel && (
         <blockquote className="mt-3 border-l-[3px] border-accent pl-3 text-[13.5px] text-muted line-clamp-4 whitespace-pre-wrap">«{sel.slice(0, 600)}»</blockquote>
       )}
-      {sel.length > 600 && <p className="text-[12px] text-faint mt-1">Цитата будет сокращена до 600 символов</p>}
+      {sel.length > 600 && <p className="text-[12px] text-faint mt-1">{tr("Цитата будет сокращена до 600 символов")}</p>}
     </Modal>
   )
 }
 
 // ---------- Перевод ----------
 export const LangPicker = ({ open, onClose, onPick }) => (
-  <Modal open={open} onClose={onClose} title="Перевести на…">
+  <Modal open={open} onClose={onClose} title={tr("Перевести на…")}>
     <div className="grid grid-cols-2 gap-1.5">
       {AI_LANGS.map(([code, label]) => (
         <button key={code} type="button" onClick={() => onPick(code)} className="h-11 rounded-xl bg-hover hover:bg-accent-soft hover:text-accent-ink font-semibold text-[14px] cursor-pointer transition">
@@ -168,7 +169,7 @@ export const AiModal = ({ open, chat, onClose, onInsert, toast }) => {
 
   return (
     <>
-      <Modal open={open && !taskDraft} onClose={onClose} title="ИИ-помощник" wide>
+      <Modal open={open && !taskDraft} onClose={onClose} title={tr("ИИ-помощник")} wide>
         <div className="flex gap-1 p-1 rounded-xl bg-hover mb-3" role="tablist">
           {tabs.map(([id, label, icon]) => (
             <button
@@ -198,17 +199,17 @@ export const AiModal = ({ open, chat, onClose, onInsert, toast }) => {
                   {label}
                 </button>
               ))}
-              <Button className="ml-auto" loading={busy} onClick={doSummary}>Пересказать</Button>
+              <Button className="ml-auto" loading={busy} onClick={doSummary}>{tr("Пересказать")}</Button>
             </div>
             {busy && !summary ? (
               <AiWaiting />
             ) : summary ? (
               <div className="rounded-xl bg-hover px-4 py-3">
                 <p className="text-[14px] leading-relaxed whitespace-pre-wrap">{summary.summary}</p>
-                <p className="text-[11.5px] text-faint mt-2">По {summary.messages} сообщениям · проверьте важное в самой переписке</p>
+                <p className="text-[11.5px] text-faint mt-2">{tr("По")} {summary.messages} {tr("сообщениям · проверьте важное в самой переписке")}</p>
               </div>
             ) : (
-              <p className="text-[13.5px] text-muted">Короткий пересказ: о чём договорились, что решили, какие вопросы остались открытыми.</p>
+              <p className="text-[13.5px] text-muted">{tr("Короткий пересказ: о чём договорились, что решили, какие вопросы остались открытыми.")}</p>
             )}
           </div>
         )}
@@ -216,13 +217,13 @@ export const AiModal = ({ open, chat, onClose, onInsert, toast }) => {
         {tab === 'tasks' && (
           <div>
             <div className="flex items-center gap-2 mb-3">
-              <p className="flex-1 text-[13.5px] text-muted">Найду в переписке поручения и договорённости — их можно сразу поставить задачами.</p>
-              <Button loading={busy} onClick={doTasks}>Найти</Button>
+              <p className="flex-1 text-[13.5px] text-muted">{tr("Найду в переписке поручения и договорённости — их можно сразу поставить задачами.")}</p>
+              <Button loading={busy} onClick={doTasks}>{tr("Найти")}</Button>
             </div>
             {busy && !tasks ? (
               <AiWaiting />
             ) : tasks && !tasks.length ? (
-              <p className="text-[14px] text-muted py-3 text-center">Поручений в последних сообщениях не нашлось</p>
+              <p className="text-[14px] text-muted py-3 text-center">{tr("Поручений в последних сообщениях не нашлось")}</p>
             ) : (
               tasks && (
                 <ul className="space-y-2">
@@ -237,9 +238,9 @@ export const AiModal = ({ open, chat, onClose, onInsert, toast }) => {
                         </span>
                       </span>
                       {created[i] ? (
-                        <span className="text-ok text-[13px] font-semibold inline-flex items-center gap-1 shrink-0"><Icon name="check" className="w-4 h-4" />Создана</span>
+                        <span className="text-ok text-[13px] font-semibold inline-flex items-center gap-1 shrink-0"><Icon name="check" className="w-4 h-4" />{tr("Создана")}</span>
                       ) : (
-                        <Button variant="soft" className="shrink-0" onClick={() => setTaskDraft({ i, t })}>Поставить</Button>
+                        <Button variant="soft" className="shrink-0" onClick={() => setTaskDraft({ i, t })}>{tr("Поставить")}</Button>
                       )}
                     </li>
                   ))}
@@ -251,7 +252,7 @@ export const AiModal = ({ open, chat, onClose, onInsert, toast }) => {
 
         {tab === 'draft' && (
           <div>
-            <label className="block text-[13px] font-semibold text-muted mb-1.5" htmlFor="ai-instr">Что ответить? (необязательно)</label>
+            <label className="block text-[13px] font-semibold text-muted mb-1.5" htmlFor="ai-instr">{tr("Что ответить? (необязательно)")}</label>
             <div className="flex gap-2 mb-3">
               <input
                 id="ai-instr"
@@ -259,10 +260,10 @@ export const AiModal = ({ open, chat, onClose, onInsert, toast }) => {
                 onChange={(e) => setInstruction(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && !busy && doDraft()}
                 maxLength={500}
-                placeholder="Например: вежливо согласиться и предложить пятницу"
+                placeholder={tr("Например: вежливо согласиться и предложить пятницу")}
                 className="flex-1 h-10 px-3 rounded-xl bg-hover outline-none focus:ring-2 focus:ring-accent/30 text-[14px]"
               />
-              <Button loading={busy} onClick={doDraft}>Написать</Button>
+              <Button loading={busy} onClick={doDraft}>{tr("Написать")}</Button>
             </div>
             {busy && !draft ? (
               <AiWaiting />
@@ -270,17 +271,17 @@ export const AiModal = ({ open, chat, onClose, onInsert, toast }) => {
               <>
                 <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={6} className="w-full rounded-xl bg-hover px-3 py-2 text-[14px] leading-relaxed outline-none focus:ring-2 focus:ring-accent/30 resize-y" />
                 <div className="flex justify-end gap-2 mt-2">
-                  <Button variant="ghost" onClick={doDraft} disabled={busy}>Ещё вариант</Button>
-                  <Button onClick={() => { onInsert(draft); onClose() }}>Вставить в поле ввода</Button>
+                  <Button variant="ghost" onClick={doDraft} disabled={busy}>{tr("Ещё вариант")}</Button>
+                  <Button onClick={() => { onInsert(draft); onClose() }}>{tr("Вставить в поле ввода")}</Button>
                 </div>
               </>
             ) : (
-              <p className="text-[13.5px] text-muted">Предложу ответ на последние сообщения. Перед отправкой его можно поправить.</p>
+              <p className="text-[13.5px] text-muted">{tr("Предложу ответ на последние сообщения. Перед отправкой его можно поправить.")}</p>
             )}
           </div>
         )}
         <p className="text-[11px] text-faint mt-4 flex items-center gap-1">
-          <Icon name="shield" className="w-3.5 h-3.5" /> Секретные чаты и конфиденциальные сообщения помощнику не передаются
+          <Icon name="shield" className="w-3.5 h-3.5" /> {tr("Секретные чаты и конфиденциальные сообщения помощнику не передаются")}
         </p>
       </Modal>
       {taskDraft && (
@@ -307,6 +308,6 @@ export const AiModal = ({ open, chat, onClose, onInsert, toast }) => {
 const AiWaiting = () => (
   <div className="py-6 flex flex-col items-center gap-2 text-muted text-[13px]">
     <Spinner />
-    Думаю над перепиской…
+    {tr("Думаю над перепиской…")}
   </div>
 )

@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useMemo, useRef, useState } from 'react'
 import { ANIMATED_LIST, EMOJI_GROUPS, animatedFile, recentEmoji, rememberEmoji, searchEmoji } from '../../lib/emoji'
 import AnimatedEmoji from '../ui/AnimatedEmoji'
@@ -56,12 +57,12 @@ const EmojiPanel = ({ onPick }) => {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Найти эмодзи: огонь, спасибо, кофе…"
+            placeholder={tr("Найти эмодзи: огонь, спасибо, кофе…")}
             className="flex-1 min-w-0 bg-transparent outline-none text-[14px]"
-            aria-label="Поиск эмодзи"
+            aria-label={tr("Поиск эмодзи")}
           />
           {q && (
-            <button type="button" onClick={() => setQ('')} className="text-faint hover:text-fg cursor-pointer" aria-label="Очистить поиск">
+            <button type="button" onClick={() => setQ('')} className="text-faint hover:text-fg cursor-pointer" aria-label={tr("Очистить поиск")}>
               <Icon name="x" className="w-4 h-4" />
             </button>
           )}
@@ -73,7 +74,7 @@ const EmojiPanel = ({ onPick }) => {
         )}
       </div>
       {!found && (
-        <div className="flex gap-0.5 mt-1.5 overflow-x-auto no-scrollbar" role="tablist" aria-label="Категории эмодзи">
+        <div className="flex gap-0.5 mt-1.5 overflow-x-auto no-scrollbar" role="tablist" aria-label={tr("Категории эмодзи")}>
           {sections.map((s) => (
             <button key={s.id} type="button" onClick={() => jump(s.id)} className="h-8 min-w-8 px-1 rounded-lg hover:bg-hover text-[18px] cursor-pointer shrink-0" title={s.title.split(' — ')[0]} aria-label={s.title.split(' — ')[0]}>
               {s.icon}
@@ -86,7 +87,7 @@ const EmojiPanel = ({ onPick }) => {
           found.length ? (
             <div className="grid grid-cols-8 gap-0.5">{found.map(cell)}</div>
           ) : (
-            <p className="py-8 text-center text-[13px] text-muted">Ничего не нашлось. Попробуйте другое слово.</p>
+            <p className="py-8 text-center text-[13px] text-muted">{tr("Ничего не нашлось. Попробуйте другое слово.")}</p>
           )
         ) : (
           sections.map((s) => (
@@ -97,7 +98,7 @@ const EmojiPanel = ({ onPick }) => {
           ))
         )}
       </div>
-      <p className="px-1 pt-1 text-[10.5px] text-faint">Анимации: Google Noto Emoji, CC BY 4.0</p>
+      <p className="px-1 pt-1 text-[10.5px] text-faint">{tr("Анимации: Google Noto Emoji, CC BY 4.0")}</p>
     </div>
   )
 }

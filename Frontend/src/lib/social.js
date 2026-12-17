@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // Лента, праздники и утренняя сводка — общие помощники.
 import { useSyncExternalStore } from 'react'
 import { api } from './api'
@@ -49,11 +50,11 @@ export const dayMonth = (value) => {
 }
 
 export const celebrationTitle = (c) => {
-  if (c.kind === 'birthday') return c.years ? `День рождения · ${c.years} ${plural(c.years, 'год', 'года', 'лет')}` : 'День рождения'
+  if (c.kind === 'birthday') return c.years ? `День рождения · ${c.years} ${plural(c.years, 'год', 'года', 'лет')}` : tr('День рождения')
   return `${c.years} ${plural(c.years, 'год', 'года', 'лет')} в компании`
 }
 export const celebrationEmoji = (c) => (c.kind === 'birthday' ? '🎂' : '🎉')
-export const whenLabel = (c) => (c.in_days === 0 ? 'сегодня' : c.in_days === 1 ? 'завтра' : `${dayMonth(c.date)}`)
+export const whenLabel = (c) => (c.in_days === 0 ? tr('сегодня') : c.in_days === 1 ? tr('завтра') : `${dayMonth(c.date)}`)
 
 export const THANKS_BADGES = [
   ['🏆', 'Лучший результат'],

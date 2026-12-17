@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import Icon from '../ui/Icon'
@@ -44,15 +45,15 @@ export default function PersonalPlan({ userId }) {
   }
   const done = items.filter(i => i.done).length
   return <section className="cw-work-panel">
-    <header><h3>Личный план</h3><span>{done}/{items.length}</span></header>
-    <p className="text-xs text-muted">Ваши дела доступны на других устройствах.</p>
-    {legacy.length > 0 && <details className="text-sm"><summary>Прежний план на этом устройстве ({legacy.length})</summary><ul>{legacy.map((i, n) => <li key={n}>{i.done ? '✓ ' : ''}{i.text}</li>)}</ul><p>Этот список сохранён локально. Нужные дела можно добавить в новый план.</p></details>}
-    {error && <div role="alert" className="text-danger text-sm">{error} <button type="button" onClick={load}>Повторить загрузку</button></div>}
-    {loading ? <p role="status">Загрузка плана…</p> : <>
-      <progress className="cw-work-progress" max={Math.max(1, items.length)} value={done} aria-label="Выполнение личного плана"/>
+    <header><h3>{tr("Личный план")}</h3><span>{done}/{items.length}</span></header>
+    <p className="text-xs text-muted">{tr("Ваши дела доступны на других устройствах.")}</p>
+    {legacy.length > 0 && <details className="text-sm"><summary>{tr("Прежний план на этом устройстве (")}{legacy.length})</summary><ul>{legacy.map((i, n) => <li key={n}>{i.done ? '✓ ' : ''}{i.text}</li>)}</ul><p>{tr("Этот список сохранён локально. Нужные дела можно добавить в новый план.")}</p></details>}
+    {error && <div role="alert" className="text-danger text-sm">{error} <button type="button" onClick={load}>{tr("Повторить загрузку")}</button></div>}
+    {loading ? <p role="status">{tr("Загрузка плана…")}</p> : <>
+      <progress className="cw-work-progress" max={Math.max(1, items.length)} value={done} aria-label={tr("Выполнение личного плана")}/>
       <form className="cw-work-add" onSubmit={add}>
-        <input className="cw-work-input" value={draft} maxLength={180} onChange={e => setDraft(e.target.value)} placeholder="Добавить дело" aria-label="Новое личное дело" disabled={busy}/>
-        <button type="submit" disabled={busy || !draft.trim()} aria-label="Добавить дело"><Icon name="plus"/></button>
+        <input className="cw-work-input" value={draft} maxLength={180} onChange={e => setDraft(e.target.value)} placeholder={tr("Добавить дело")} aria-label={tr("Новое личное дело")} disabled={busy}/>
+        <button type="submit" disabled={busy || !draft.trim()} aria-label={tr("Добавить дело")}><Icon name="plus"/></button>
       </form>
       <div className="cw-work-plan">{items.map(item => <div key={item.id}>
         <label><input type="checkbox" checked={item.done} disabled={busy} onChange={() => run(async () => {
@@ -64,7 +65,7 @@ export default function PersonalPlan({ userId }) {
           setItems(list => list.filter(i => i.id !== item.id))
         })}><Icon name="x" className="w-4 h-4"/></button>
       </div>)}</div>
-      {!items.length && <p className="cw-work-empty">Добавьте первое дело на сегодня.</p>}
+      {!items.length && <p className="cw-work-empty">{tr("Добавьте первое дело на сегодня.")}</p>}
     </>}
   </section>
 }

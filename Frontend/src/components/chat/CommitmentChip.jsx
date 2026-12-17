@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useEffect, useRef, useState } from 'react'
 import Icon from '../ui/Icon'
 import { dueShort } from '../../lib/commitments'
@@ -46,23 +47,23 @@ export default function CommitmentChip({ c, mine, onAction }) {
       >
         <span aria-hidden>{done ? '✅' : c.kind === 'promise' ? '🤝' : '📌'}</span>
         <span className="truncate">{label}</span>
-        {c.due_at && <span className="pact-due">{done ? 'выполнено' : `${overdue ? 'просрочено · ' : ''}${dueShort(c.due_at)}`}</span>}
-        {!c.due_at && done && <span className="pact-due">выполнено</span>}
+        {c.due_at && <span className="pact-due">{done ? tr("выполнено") : `${overdue ? 'просрочено · ' : ''}${dueShort(c.due_at)}`}</span>}
+        {!c.due_at && done && <span className="pact-due">{tr("выполнено")}</span>}
         {c.can_act && <Icon name="chevron" className={`w-3.5 h-3.5 transition-transform ${open ? '-rotate-90' : 'rotate-90'}`} />}
       </button>
       {open && c.can_act && (
         <div className="pact-menu" role="menu">
           {done ? (
-            <button type="button" role="menuitem" disabled={busy} onClick={() => run('reopen')}>↩︎ Вернуть в работу</button>
+            <button type="button" role="menuitem" disabled={busy} onClick={() => run('reopen')}>{tr("↩︎ Вернуть в работу")}</button>
           ) : (
             <>
               <button type="button" role="menuitem" disabled={busy} onClick={() => run('done', { reply: true })}>
-                ✅ {c.mine ? 'Готово — ответить в чат' : 'Принято — ответить в чат'}
+                ✅ {c.mine ? tr("Готово — ответить в чат") : tr("Принято — ответить в чат")}
               </button>
-              <button type="button" role="menuitem" disabled={busy} onClick={() => run('done', { reply: false })}>☑️ Отметить без ответа</button>
-              <button type="button" role="menuitem" disabled={busy} onClick={() => run('due', { due_at: shift(c.due_at, 1) })}>⏩ Перенести на день</button>
-              <button type="button" role="menuitem" disabled={busy} onClick={() => run('task')}>📋 Сделать задачей</button>
-              <button type="button" role="menuitem" disabled={busy} onClick={() => run('dismiss')} className="opacity-75">✕ Это не договорённость</button>
+              <button type="button" role="menuitem" disabled={busy} onClick={() => run('done', { reply: false })}>{tr("☑️ Отметить без ответа")}</button>
+              <button type="button" role="menuitem" disabled={busy} onClick={() => run('due', { due_at: shift(c.due_at, 1) })}>{tr("⏩ Перенести на день")}</button>
+              <button type="button" role="menuitem" disabled={busy} onClick={() => run('task')}>{tr("📋 Сделать задачей")}</button>
+              <button type="button" role="menuitem" disabled={busy} onClick={() => run('dismiss')} className="opacity-75">{tr("✕ Это не договорённость")}</button>
             </>
           )}
         </div>

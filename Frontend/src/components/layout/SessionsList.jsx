@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import { listTime } from '../../lib/format'
@@ -58,7 +59,7 @@ const SessionsList = () => {
             </span>
             {!s.current && (
               <Button variant="danger" className="h-8 px-3 text-[13px]" onClick={() => end(s)}>
-                Завершить
+                {tr("Завершить")}
               </Button>
             )}
           </li>
@@ -66,7 +67,7 @@ const SessionsList = () => {
       </ul>
       {others.length > 0 && (
         <Button variant="soft" className="mt-3 w-full" onClick={endOthers}>
-          <Icon name="logout" className="w-4 h-4" /> Завершить все другие сеансы
+          <Icon name="logout" className="w-4 h-4" /> {tr("Завершить все другие сеансы")}
         </Button>
       )}
     </div>

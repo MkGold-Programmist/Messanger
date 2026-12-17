@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useState } from 'react'
 import { api } from '../../lib/api'
 import { useApp } from '../../context/AppContext'
@@ -66,8 +67,8 @@ const TwoFactor = ({ forced = false }) => {
   if (step?.backup) {
     return (
       <div>
-        <p className="font-semibold flex items-center gap-2"><Icon name="key" className="w-5 h-5 text-accent-ink" /> Резервные коды</p>
-        <p className="text-sm text-muted mt-1">Сохраните их в надёжном месте. Каждый код срабатывает один раз — на случай, если телефон потеряется. Больше мы их не покажем.</p>
+        <p className="font-semibold flex items-center gap-2"><Icon name="key" className="w-5 h-5 text-accent-ink" /> {tr("Резервные коды")}</p>
+        <p className="text-sm text-muted mt-1">{tr("Сохраните их в надёжном месте. Каждый код срабатывает один раз — на случай, если телефон потеряется. Больше мы их не покажем.")}</p>
         <div className="grid grid-cols-2 gap-2 mt-3 p-3 rounded-xl bg-raised font-mono text-[15px] text-center select-all">
           {step.backup.map((c) => (
             <span key={c}>{c}</span>
@@ -75,9 +76,9 @@ const TwoFactor = ({ forced = false }) => {
         </div>
         <div className="flex gap-2 mt-3 flex-wrap">
           <Button variant="soft" onClick={() => navigator.clipboard?.writeText(step.backup.join('\n')).then(() => toast('Коды скопированы'))}>
-            <Icon name="copy" className="w-4 h-4" /> Скопировать
+            <Icon name="copy" className="w-4 h-4" /> {tr("Скопировать")}
           </Button>
-          <Button onClick={finish}>Я сохранил(а) коды</Button>
+          <Button onClick={finish}>{tr("Я сохранил(а) коды")}</Button>
         </div>
       </div>
     )
@@ -88,18 +89,18 @@ const TwoFactor = ({ forced = false }) => {
       <div>
         <ol className="space-y-3 text-[14px]">
           <li>
-            <b>1.</b> Откройте приложение-аутентификатор (Google Authenticator, Яндекс Ключ, 1Password…) и отсканируйте код.
+            <b>1.</b> {tr("Откройте приложение-аутентификатор (Google Authenticator, Яндекс Ключ, 1Password…) и отсканируйте код.")}
           </li>
         </ol>
         <div className="flex flex-col sm:flex-row items-center gap-4 mt-3">
-          <img src={step.qr} alt="QR-код для приложения-аутентификатора" className="w-44 h-44 rounded-xl border border-line bg-white p-1" />
+          <img src={step.qr} alt={tr("QR-код для приложения-аутентификатора")} className="w-44 h-44 rounded-xl border border-line bg-white p-1" />
           <div className="text-[13px] text-muted">
-            Не сканируется? Введите ключ вручную:
+            {tr("Не сканируется? Введите ключ вручную:")}
             <code className="block mt-1 p-2 rounded-lg bg-raised text-fg font-mono text-[12.5px] break-all select-all">{step.secret}</code>
           </div>
         </div>
         <div className="mt-4">
-          <Field label="2. Введите 6 цифр из приложения">
+          <Field label={tr("2. Введите 6 цифр из приложения")}>
             <div className="flex gap-2">
               <input
                 className={`${inputClass} tracking-[0.4em] font-bold text-center max-w-44`}
@@ -112,7 +113,7 @@ const TwoFactor = ({ forced = false }) => {
                 autoFocus
               />
               <Button onClick={confirm} loading={busy} disabled={code.length !== 6} className="h-11">
-                Включить
+                {tr("Включить")}
               </Button>
             </div>
           </Field>
@@ -127,18 +128,18 @@ const TwoFactor = ({ forced = false }) => {
         <div className="flex items-center gap-3">
           <span className="w-10 h-10 rounded-xl bg-ok/15 text-ok grid place-items-center"><Icon name="shield" /></span>
           <div className="flex-1">
-            <p className="font-semibold">Двухэтапная проверка включена</p>
-            <p className="text-sm text-muted">При входе нужен код из приложения-аутентификатора.</p>
+            <p className="font-semibold">{tr("Двухэтапная проверка включена")}</p>
+            <p className="text-sm text-muted">{tr("При входе нужен код из приложения-аутентификатора.")}</p>
           </div>
           {!workspace?.require_2fa && !disabling && (
-            <Button variant="danger" className="h-9" onClick={() => setDisabling(true)}>Выключить</Button>
+            <Button variant="danger" className="h-9" onClick={() => setDisabling(true)}>{tr("Выключить")}</Button>
           )}
         </div>
         {disabling && (
           <div className="grid sm:grid-cols-[1fr_1fr_auto] gap-2 mt-3">
-            <input className={inputClass} type="password" placeholder="Пароль" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
-            <input className={inputClass} placeholder="Код или резервный код" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" />
-            <Button variant="dangerSolid" className="h-11" loading={busy} disabled={!password || code.length < 6} onClick={disable}>Выключить</Button>
+            <input className={inputClass} type="password" placeholder={tr("Пароль")} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+            <input className={inputClass} placeholder={tr("Код или резервный код")} value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" />
+            <Button variant="dangerSolid" className="h-11" loading={busy} disabled={!password || code.length < 6} onClick={disable}>{tr("Выключить")}</Button>
           </div>
         )}
       </div>
@@ -149,12 +150,12 @@ const TwoFactor = ({ forced = false }) => {
     <div className="flex items-center gap-3">
       <span className="w-10 h-10 rounded-xl bg-accent-soft text-accent-ink grid place-items-center"><Icon name="key" /></span>
       <div className="flex-1">
-        <p className="font-semibold">Двухэтапная проверка</p>
+        <p className="font-semibold">{tr("Двухэтапная проверка")}</p>
         <p className="text-sm text-muted">
-          {forced ? 'Компания требует второй фактор: без него войти не получится.' : 'Даже если пароль утечёт, без телефона в аккаунт не войти.'}
+          {tr(forced ? 'Компания требует второй фактор: без него войти не получится.' : 'Даже если пароль утечёт, без телефона в аккаунт не войти.')}
         </p>
       </div>
-      <Button onClick={start} loading={busy} className="h-9">Включить</Button>
+      <Button onClick={start} loading={busy} className="h-9">{tr("Включить")}</Button>
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
@@ -321,7 +322,7 @@ const CallWindow = ({ call, onEnd }) => {
       <div className="fixed z-[90] top-2 left-1/2 -translate-x-1/2 safe-top">
         <audio ref={audioEl} autoPlay />
         <div className="flex items-center gap-2 h-12 pl-2 pr-1.5 rounded-full bg-[#1b1d22] text-white shadow-[var(--shadow)] animate-pop">
-          <button type="button" onClick={() => setMinimized(false)} className="flex items-center gap-2 cursor-pointer pr-1" aria-label="Развернуть звонок">
+          <button type="button" onClick={() => setMinimized(false)} className="flex items-center gap-2 cursor-pointer pr-1" aria-label={tr("Развернуть звонок")}>
             <Avatar src={call.peer.avatar} name={call.peer.display_name} id={call.peer.id} size={34} />
             <span className="text-left leading-tight">
               <span className="block text-[13px] font-bold max-w-[140px] truncate">{call.peer.display_name}</span>
@@ -331,7 +332,7 @@ const CallWindow = ({ call, onEnd }) => {
           <button type="button" onClick={toggleMic} className={`w-9 h-9 rounded-full grid place-items-center cursor-pointer ${micOn ? 'bg-white/15' : 'bg-white text-[#111]'}`} aria-label={micOn ? 'Выключить микрофон' : 'Включить микрофон'}>
             <Icon name={micOn ? 'mic' : 'micOff'} className="w-[18px] h-[18px]" />
           </button>
-          <button type="button" onClick={hangup} className="w-9 h-9 rounded-full grid place-items-center bg-[#e5484d] cursor-pointer" aria-label="Завершить звонок">
+          <button type="button" onClick={hangup} className="w-9 h-9 rounded-full grid place-items-center bg-[#e5484d] cursor-pointer" aria-label={tr("Завершить звонок")}>
             <Icon name="hangup" className="w-[18px] h-[18px]" />
           </button>
         </div>
@@ -360,11 +361,11 @@ const CallWindow = ({ call, onEnd }) => {
           <p className="text-[19px] font-bold truncate">{call.peer.display_name}</p>
           <p className="text-[14px] text-white/75 tabular-nums flex items-center gap-1.5">
             {statusText}
-            {peer.muted && status === 'active' && <span className="inline-flex items-center gap-1 text-white/60">· <Icon name="micOff" className="w-3.5 h-3.5" /> микрофон выключен</span>}
+            {peer.muted && status === 'active' && <span className="inline-flex items-center gap-1 text-white/60">· <Icon name="micOff" className="w-3.5 h-3.5" /> {tr("микрофон выключен")}</span>}
           </p>
         </div>
         <div className="flex gap-1">
-          <button type="button" onClick={() => { setMinimized(true); navigate(`/c/${call.chat_id}`) }} className="w-10 h-10 rounded-full grid place-items-center bg-white/10 hover:bg-white/20 cursor-pointer" aria-label="Свернуть звонок в чат" title="Свернуть — вернуться в чат">
+          <button type="button" onClick={() => { setMinimized(true); navigate(`/c/${call.chat_id}`) }} className="w-10 h-10 rounded-full grid place-items-center bg-white/10 hover:bg-white/20 cursor-pointer" aria-label={tr("Свернуть звонок в чат")} title={tr("Свернуть — вернуться в чат")}>
             <Icon name="minimize" className="w-5 h-5" />
           </button>
         </div>
@@ -381,7 +382,7 @@ const CallWindow = ({ call, onEnd }) => {
       )}
       {sharing && (
         <p className="absolute left-1/2 -translate-x-1/2 bottom-32 px-3 py-1.5 rounded-full bg-[#e5484d] text-[13px] font-semibold inline-flex items-center gap-1.5">
-          <Icon name="screen" className="w-4 h-4" /> Вы показываете экран
+          <Icon name="screen" className="w-4 h-4" /> {tr("Вы показываете экран")}
         </p>
       )}
 
@@ -389,7 +390,7 @@ const CallWindow = ({ call, onEnd }) => {
         <RoundButton icon={micOn ? 'mic' : 'micOff'} label={micOn ? 'Выключить микрофон' : 'Включить микрофон'} active={micOn} onClick={toggleMic} />
         <RoundButton icon={camOn ? 'video' : 'videoOff'} label={camOn ? 'Выключить камеру' : 'Включить камеру'} active={camOn} onClick={toggleCam} />
         {canShare && <RoundButton icon="screen" label={sharing ? 'Остановить демонстрацию' : 'Показать экран'} active={!sharing} onClick={toggleShare} />}
-        <RoundButton icon="hangup" label="Завершить звонок" danger onClick={hangup} />
+        <RoundButton icon="hangup" label={tr("Завершить звонок")} danger onClick={hangup} />
       </div>
     </div>
   )
@@ -419,10 +420,10 @@ const IncomingCall = ({ call, onAccept, onDecline }) => {
         </div>
         <div className="grid grid-cols-2 gap-2 mt-4">
           <button type="button" onClick={onDecline} className="h-11 rounded-2xl bg-[#e5484d] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer hover:brightness-110">
-            <Icon name="hangup" className="w-5 h-5" /> Отклонить
+            <Icon name="hangup" className="w-5 h-5" /> {tr("Отклонить")}
           </button>
           <button type="button" onClick={onAccept} className="h-11 rounded-2xl bg-[#1f9d55] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer hover:brightness-110">
-            <Icon name={call.video ? 'video' : 'phone'} className="w-5 h-5" /> Ответить
+            <Icon name={call.video ? 'video' : 'phone'} className="w-5 h-5" /> {tr("Ответить")}
           </button>
         </div>
       </div>

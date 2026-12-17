@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import TabArt from './TabArt'
 /* Базовые элементы интерфейса CompWork. */
 import { useEffect, useRef } from 'react'
@@ -121,7 +122,7 @@ export const Modal = ({ open, onClose, title, children, footer, wide = false }) 
       >
         <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-2">
           <h2 className="text-[17px] font-bold">{title}</h2>
-          <IconButton icon="x" label="Закрыть" onClick={onClose} className="-mr-2" />
+          <IconButton icon="x" label={tr("Закрыть")} onClick={onClose} className="-mr-2" />
         </div>
         <div className="px-5 pb-4 overflow-y-auto">{children}</div>
         {footer && <div className="px-5 py-3 border-t border-line flex justify-end gap-2">{footer}</div>}
@@ -158,8 +159,8 @@ export const Badge = ({ children, muted = false, className = '' }) => (
 )
 
 export const RoleTag = ({ role }) => {
-  if (role === 'owner') return <span className="text-[11px] font-semibold text-seal">владелец</span>
-  if (role === 'admin') return <span className="text-[11px] font-semibold text-accent-ink">админ</span>
+  if (role === 'owner') return <span className="text-[11px] font-semibold text-seal">{tr("владелец")}</span>
+  if (role === 'admin') return <span className="text-[11px] font-semibold text-accent-ink">{tr("админ")}</span>
   return null
 }
 

@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api } from '../../lib/api'
 import { timeHM, dayLabel } from '../../lib/format'
@@ -149,13 +150,13 @@ export const ContextMenu = ({ state, actions, onReact, onClose }) => {
   }
 
   const pill = onReact && (
-    <div ref={pillRef} role="group" aria-label="Реакции" style={focus && lay ? { position: 'absolute', top: lay.pillTop, left: lay.pillLeft, transformOrigin: `${lay.origin} bottom` } : undefined} className={`flex justify-between gap-0.5 p-1.5 rounded-full border border-glass ${focus ? 'ctx-pill ctx-panel w-max' : 'glass-strong mb-1.5'}`} onClick={(e) => e.stopPropagation()}>
+    <div ref={pillRef} role="group" aria-label={tr("Реакции")} style={focus && lay ? { position: 'absolute', top: lay.pillTop, left: lay.pillLeft, transformOrigin: `${lay.origin} bottom` } : undefined} className={`flex justify-between gap-0.5 p-1.5 rounded-full border border-glass ${focus ? 'ctx-pill ctx-panel w-max' : 'glass-strong mb-1.5'}`} onClick={(e) => e.stopPropagation()}>
       {QUICK_REACTIONS.map((e, i) => (
         <button key={e} type="button" aria-label={`Реакция ${e}`} onClick={() => { onReact(e); onClose() }} style={{ animationDelay: `${40 + i * 28}ms` }} className="w-9 h-9 rounded-full text-xl hover:bg-hover hover:scale-125 active:scale-90 transition pop-stagger cursor-pointer">
           {e}
         </button>
       ))}
-      <button type="button" aria-label="Все реакции" aria-expanded={allEmoji} onClick={() => setAllEmoji((v) => !v)} style={{ animationDelay: `${40 + QUICK_REACTIONS.length * 28}ms` }} className={`w-9 h-9 rounded-full grid place-items-center text-muted hover:bg-hover active:scale-90 transition pop-stagger cursor-pointer ${allEmoji ? 'bg-hover rotate-45' : ''}`}>
+      <button type="button" aria-label={tr("Все реакции")} aria-expanded={allEmoji} onClick={() => setAllEmoji((v) => !v)} style={{ animationDelay: `${40 + QUICK_REACTIONS.length * 28}ms` }} className={`w-9 h-9 rounded-full grid place-items-center text-muted hover:bg-hover active:scale-90 transition pop-stagger cursor-pointer ${allEmoji ? 'bg-hover rotate-45' : ''}`}>
         <Icon name="plus" className="w-5 h-5" />
       </button>
     </div>
@@ -167,7 +168,7 @@ export const ContextMenu = ({ state, actions, onReact, onClose }) => {
       </Suspense>
     </div>
   ) : (
-    <div ref={listRef} role="menu" aria-label="Действия с сообщением" style={focus && lay ? { position: 'absolute', top: lay.listTop, left: lay.listLeft, transformOrigin: `${lay.origin} top` } : undefined} className={`py-1.5 rounded-2xl border border-glass max-h-[min(50dvh,460px)] overflow-y-auto overscroll-contain ${focus ? 'ctx-list ctx-panel w-60' : 'glass-strong'}`} onClick={(e) => e.stopPropagation()}>
+    <div ref={listRef} role="menu" aria-label={tr("Действия с сообщением")} style={focus && lay ? { position: 'absolute', top: lay.listTop, left: lay.listLeft, transformOrigin: `${lay.origin} top` } : undefined} className={`py-1.5 rounded-2xl border border-glass max-h-[min(50dvh,460px)] overflow-y-auto overscroll-contain ${focus ? 'ctx-list ctx-panel w-60' : 'glass-strong'}`} onClick={(e) => e.stopPropagation()}>
       {actions.map((a, i) => (
         <button
           key={a.label}
@@ -233,7 +234,7 @@ export const ViewsModal = ({ messageId, onClose }) => {
         <span className="block font-semibold truncate">{u.display_name}</span>
         {u.opened_at && (
           <span className="block text-xs text-seal font-semibold">
-            <Icon name="lock" className="w-3 h-3 inline -mt-0.5" /> открыл(а) {dayLabel(u.opened_at).toLowerCase()} в {timeHM(u.opened_at)}
+            <Icon name="lock" className="w-3 h-3 inline -mt-0.5" /> {tr("открыл(а)")} {dayLabel(u.opened_at).toLowerCase()} {tr("в")} {timeHM(u.opened_at)}
           </span>
         )}
       </span>
@@ -242,21 +243,21 @@ export const ViewsModal = ({ messageId, onClose }) => {
   )
 
   return (
-    <Modal open={!!messageId} onClose={onClose} title="Просмотры">
+    <Modal open={!!messageId} onClose={onClose} title={tr("Просмотры")}>
       {!data ? (
         <div className="py-8 grid place-items-center"><Spinner /></div>
       ) : (
         <div className="space-y-4">
           {data.is_confidential && (
-            <p className="text-[13px] text-seal bg-seal-soft rounded-xl px-3 py-2">Конфиденциальное сообщение: видно, кто и когда его открыл.</p>
+            <p className="text-[13px] text-seal bg-seal-soft rounded-xl px-3 py-2">{tr("Конфиденциальное сообщение: видно, кто и когда его открыл.")}</p>
           )}
           <section>
-            <h3 className="text-[13px] font-bold text-muted">Прочитали · {data.read.length}</h3>
-            {data.read.length ? <ul>{data.read.map((u) => <Row key={u.id} u={u} read />)}</ul> : <p className="text-sm text-muted py-2">Пока никто</p>}
+            <h3 className="text-[13px] font-bold text-muted">{tr("Прочитали ·")} {data.read.length}</h3>
+            {data.read.length ? <ul>{data.read.map((u) => <Row key={u.id} u={u} read />)}</ul> : <p className="text-sm text-muted py-2">{tr("Пока никто")}</p>}
           </section>
           {data.unread.length > 0 && (
             <section>
-              <h3 className="text-[13px] font-bold text-muted">Не прочитали · {data.unread.length}</h3>
+              <h3 className="text-[13px] font-bold text-muted">{tr("Не прочитали ·")} {data.unread.length}</h3>
               <ul>{data.unread.map((u) => <Row key={u.id} u={u} />)}</ul>
             </section>
           )}
@@ -291,13 +292,13 @@ export const ForwardModal = ({ message, onClose, onDone }) => {
     <Modal open={items.length > 0} onClose={onClose} title={items.length > 1 ? `Переслать ${items.length} в…` : 'Переслать в…'}>
       <input
         className="w-full h-10 px-3.5 mb-2 rounded-xl bg-raised border border-line outline-none focus:border-accent"
-        placeholder="Поиск чата"
+        placeholder={tr("Поиск чата")}
         value={q}
         onChange={(e) => setQ(e.target.value)}
         autoFocus
       />
       {list.length === 0 ? (
-        <Empty title="Нет подходящих чатов" />
+        <Empty title={tr("Нет подходящих чатов")} />
       ) : (
         <ul className="-mx-2">
           {list.map((c) => (

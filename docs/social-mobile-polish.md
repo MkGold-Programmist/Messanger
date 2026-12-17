@@ -1,3 +1,0 @@
-# Social and mobile polish
-
-Six curated appearance collections, three additional font stacks, six new story backgrounds, unseen story filter, four story text starters, confirmation before discarding an unpublished story, media validation, reaction/reply request locks, bounded viewed cache, bitmap cleanup and paused progress optimization. Feed pagination deduplicates posts; mobile story editor has a scrollable controls panel; floating hub is hidden inside chat to avoid covering controls. Backend accepts new story background and font IDs. No external fonts or new dependencies. Browser/device QA and CI required; no performance measurements or full mobile redesign claimed.

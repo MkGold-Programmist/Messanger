@@ -1,2 +1,0 @@
-const cell = value => { let s=String(value??''); if (/^[\s]*[=+@-]/.test(s)||/^[\t\r\n]/.test(s)) s="'"+s; return '"'+s.replaceAll('"','""')+'"' }
-export const pollCsv=(question,poll)=>'\ufeff'+[['Вопрос',question],['Всего участников',poll.total_voters],['Вариант','Голоса','Процент'],...poll.options.map(o=>[o.text,o.count,poll.total_voters?Math.round(o.count/poll.total_voters*100):0])].map(row=>row.map(cell).join(';')).join('\r\n')

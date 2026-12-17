@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useLocation } from 'react-router-dom'
 import { api } from '../lib/api'
@@ -87,23 +88,23 @@ const Deals = ({ mine, q, onOpen, reloadKey, onCreate }) => {
     <>
       <div className="px-4 sm:px-6 pt-3 flex items-center gap-3 text-[13px]">
         <span className="text-muted">
-          В работе: <b className="text-fg">{deals.filter((d) => OPEN_STAGES.some((s) => s.id === d.stage)).length}</b> на{' '}
+          {tr("В работе:")} <b className="text-fg">{deals.filter((d) => OPEN_STAGES.some((s) => s.id === d.stage)).length}</b> {tr("на")}{' '}
           <b className="text-fg">{money(deals.filter((d) => OPEN_STAGES.some((s) => s.id === d.stage) && d.currency === 'RUB').reduce((a, d) => a + d.amount, 0), 'RUB', true)}</b>
         </span>
         <label className="ml-auto flex items-center gap-1.5 text-muted cursor-pointer">
           <input type="checkbox" checked={closed} onChange={(e) => setClosed(e.target.checked)} className="accent-[var(--accent)]" />
-          Закрытые за всё время
+          {tr("Закрытые за всё время")}
         </label>
       </div>
       {deals.length === 0 && !q ? (
         <Empty
           icon="briefcase"
-          title="Воронка пуста"
-          text="Создайте первую сделку — и ведите её по стадиям от заявки до оплаты, перетаскивая карточки."
-          action={<Button onClick={onCreate}>Создать сделку</Button>}
+          title={tr("Воронка пуста")}
+          text={tr("Создайте первую сделку — и ведите её по стадиям от заявки до оплаты, перетаскивая карточки.")}
+          action={<Button onClick={onCreate}>{tr("Создать сделку")}</Button>}
         />
       ) : (
-        <Kanban columns={columns} onMove={move} renderCard={(d) => <DealTile d={d} onOpen={onOpen} />} colWidth="w-[270px]" empty="Перетащите сделку сюда" />
+        <Kanban columns={columns} onMove={move} renderCard={(d) => <DealTile d={d} onOpen={onOpen} />} colWidth="w-[270px]" empty={tr("Перетащите сделку сюда")} />
       )}
     </>
   )
@@ -131,23 +132,23 @@ const ContactForm = ({ contact, onClose, onSaved }) => {
     <Modal
       open
       onClose={onClose}
-      title={contact?.id ? 'Клиент' : 'Новый клиент'}
+      title={contact?.id ? tr("Клиент") : 'Новый клиент'}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>Отмена</Button>
-          <Button onClick={save} loading={busy}>Сохранить</Button>
+          <Button variant="ghost" onClick={onClose}>{tr("Отмена")}</Button>
+          <Button onClick={save} loading={busy}>{tr("Сохранить")}</Button>
         </>
       }
     >
       <div className="space-y-3">
-        <Field label="Имя"><input className={inputClass} value={f.name} onChange={set('name')} maxLength={120} autoFocus /></Field>
+        <Field label={tr("Имя")}><input className={inputClass} value={f.name} onChange={set('name')} maxLength={120} autoFocus /></Field>
         <div className="grid sm:grid-cols-2 gap-3">
-          <Field label="Компания"><input className={inputClass} value={f.company || ''} onChange={set('company')} maxLength={160} /></Field>
-          <Field label="Должность"><input className={inputClass} value={f.position || ''} onChange={set('position')} maxLength={120} /></Field>
-          <Field label="Телефон"><input className={inputClass} type="tel" value={f.phone || ''} onChange={set('phone')} maxLength={40} /></Field>
+          <Field label={tr("Компания")}><input className={inputClass} value={f.company || ''} onChange={set('company')} maxLength={160} /></Field>
+          <Field label={tr("Должность")}><input className={inputClass} value={f.position || ''} onChange={set('position')} maxLength={120} /></Field>
+          <Field label={tr("Телефон")}><input className={inputClass} type="tel" value={f.phone || ''} onChange={set('phone')} maxLength={40} /></Field>
           <Field label="E-mail"><input className={inputClass} type="email" value={f.email || ''} onChange={set('email')} maxLength={160} /></Field>
         </div>
-        <Field label="Заметки"><textarea className={`${inputClass} !h-auto min-h-20 py-2.5`} value={f.notes || ''} onChange={set('notes')} maxLength={2000} /></Field>
+        <Field label={tr("Заметки")}><textarea className={`${inputClass} !h-auto min-h-20 py-2.5`} value={f.notes || ''} onChange={set('notes')} maxLength={2000} /></Field>
       </div>
     </Modal>
   )
@@ -178,10 +179,10 @@ const Contacts = ({ q }) => {
     <div className="flex-1 overflow-y-auto">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-4">
         <div className="flex justify-end mb-3">
-          <Button variant="soft" onClick={() => setEdit({})}><Icon name="plus" className="w-4 h-4" /> Клиент</Button>
+          <Button variant="soft" onClick={() => setEdit({})}><Icon name="plus" className="w-4 h-4" /> {tr("Клиент")}</Button>
         </div>
         {list.length === 0 ? (
-          <Empty icon="user" title="Клиентов пока нет" text="Клиенты появятся здесь, когда вы создадите сделку или добавите их вручную." />
+          <Empty icon="user" title={tr("Клиентов пока нет")} text={tr("Клиенты появятся здесь, когда вы создадите сделку или добавите их вручную.")} />
         ) : (
           <ul className="bg-panel rounded-2xl border border-line divide-y divide-line">
             {list.map((c) => (
@@ -195,10 +196,10 @@ const Contacts = ({ q }) => {
                   {c.phone && <a href={`tel:${c.phone}`} className="text-accent-ink hover:underline">{c.phone}</a>}
                   {c.email && <a href={`mailto:${c.email}`} className="text-muted hover:underline">{c.email}</a>}
                 </div>
-                <span className="text-[12px] font-semibold text-muted bg-raised rounded-full px-2 py-0.5 shrink-0" title="Сделок">
-                  {c.deals_count} сд.
+                <span className="text-[12px] font-semibold text-muted bg-raised rounded-full px-2 py-0.5 shrink-0" title={tr("Сделок")}>
+                  {c.deals_count} {tr("сд.")}
                 </span>
-                <IconButton icon="trash" label="Удалить клиента" onClick={() => remove(c)} />
+                <IconButton icon="trash" label={tr("Удалить клиента")} onClick={() => remove(c)} />
               </li>
             ))}
           </ul>
@@ -231,20 +232,20 @@ const Analytics = () => {
           value={days}
           onChange={setDays}
           items={[
-            { id: 7, icon: 'calendar', label: '7 дней' },
-            { id: 30, icon: 'calendar', label: '30 дней' },
-            { id: 90, icon: 'grid', label: 'Квартал' },
-            { id: 365, icon: 'chart', label: 'Год' },
+            { id: 7, icon: 'calendar', label: tr('7 дней') },
+            { id: 30, icon: 'calendar', label: tr('30 дней') },
+            { id: 90, icon: 'grid', label: tr('Квартал') },
+            { id: 365, icon: 'chart', label: tr('Год') },
           ]}
         />
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <Stat label="Выиграно" value={money(s.won_sum, 'RUB', true)} hint={`${s.won_count} сделок`} tone="ok" />
-          <Stat label="В работе" value={money(s.open_sum, 'RUB', true)} hint={`${s.open_count} сделок`} />
-          <Stat label="Конверсия" value={s.conversion == null ? '—' : `${s.conversion}%`} hint={`${s.lost_count} провалено`} tone={s.conversion != null && s.conversion < 30 ? 'bad' : undefined} />
-          <Stat label="Средний чек" value={s.avg_won ? money(s.avg_won, 'RUB', true) : '—'} hint="по выигранным" />
+          <Stat label={tr("Выиграно")} value={money(s.won_sum, 'RUB', true)} hint={`${s.won_count} сделок`} tone="ok" />
+          <Stat label={tr("В работе")} value={money(s.open_sum, 'RUB', true)} hint={`${s.open_count} сделок`} />
+          <Stat label={tr("Конверсия")} value={s.conversion == null ? '—' : `${s.conversion}%`} hint={`${s.lost_count} провалено`} tone={s.conversion != null && s.conversion < 30 ? 'bad' : undefined} />
+          <Stat label={tr("Средний чек")} value={s.avg_won ? money(s.avg_won, 'RUB', true) : '—'} hint={tr("по выигранным")} />
         </div>
         <section className="bg-panel rounded-2xl border border-line p-4">
-          <h3 className="font-bold mb-3">Воронка продаж</h3>
+          <h3 className="font-bold mb-3">{tr("Воронка продаж")}</h3>
           <div className="space-y-2">
             {s.funnel
               .filter((f) => OPEN_STAGES.some((o) => o.id === f.stage))
@@ -262,9 +263,9 @@ const Analytics = () => {
           </div>
         </section>
         <section className="bg-panel rounded-2xl border border-line p-4">
-          <h3 className="font-bold mb-3">Лучшие менеджеры</h3>
+          <h3 className="font-bold mb-3">{tr("Лучшие менеджеры")}</h3>
           {s.managers.length === 0 ? (
-            <p className="text-sm text-muted">Пока нет данных</p>
+            <p className="text-sm text-muted">{tr("Пока нет данных")}</p>
           ) : (
             <ol className="space-y-2">
               {s.managers.map((m, i) => (
@@ -274,7 +275,7 @@ const Analytics = () => {
                   <span className="flex-1 min-w-0">
                     <span className="block font-semibold truncate">{m.user.display_name}</span>
                     <span className="block text-[12.5px] text-muted">
-                      выиграно {m.won} · в работе {m.open}
+                      {tr("выиграно")} {m.won} {tr("· в работе")} {m.open}
                     </span>
                   </span>
                   <span className="font-display font-bold tabular-nums">{money(m.won_sum, 'RUB', true)}</span>
@@ -303,12 +304,12 @@ const Crm = () => {
     <div className="flex-1 min-w-0 flex flex-col bg-bg">
       <PageHeader
         nav={<WorkTabs />}
-        title="Сделки и клиенты"
-        subtitle="Сделки, клиенты и воронка продаж"
+        title={tr("Сделки и клиенты")}
+        subtitle={tr("Сделки, клиенты и воронка продаж")}
         icon="funnel"
         actions={
           <Button onClick={() => setCreating(true)} className="!h-9">
-            <Icon name="plus" className="w-4 h-4" /> <span className="hidden sm:inline">Сделка</span>
+            <Icon name="plus" className="w-4 h-4" /> <span className="hidden sm:inline">{tr("Сделка")}</span>
           </Button>
         }
       >
@@ -317,9 +318,9 @@ const Crm = () => {
             value={tab}
             onChange={setTab}
             items={[
-              { id: 'deals', label: 'Сделки', icon: 'board' },
-              { id: 'contacts', label: 'Клиенты', icon: 'user' },
-              { id: 'stats', label: 'Аналитика', icon: 'chart' },
+              { id: 'deals', label: tr('Сделки'), icon: 'board' },
+              { id: 'contacts', label: tr('Клиенты'), icon: 'user' },
+              { id: 'stats', label: tr('Аналитика'), icon: 'chart' },
             ]}
           />
           {tab !== 'stats' && (
@@ -329,14 +330,14 @@ const Crm = () => {
                   value={mine ? 'mine' : 'all'}
                   onChange={(v) => setMine(v === 'mine')}
                   items={[
-                    { id: 'all', icon: 'grid', label: 'Все' },
-                    { id: 'mine', icon: 'user', label: 'Мои' },
+                    { id: 'all', icon: 'grid', label: tr('Все') },
+                    { id: 'mine', icon: 'user', label: tr('Мои') },
                   ]}
                 />
               )}
               <div className="relative flex-1 sm:w-56">
                 <Icon name="search" className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
-                <input className={`${inputClass} !h-8.5 pl-9 text-[14px]`} placeholder={tab === 'deals' ? 'Сделка или клиент' : 'Имя, компания, телефон'} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Поиск" />
+                <input className={`${inputClass} !h-8.5 pl-9 text-[14px]`} placeholder={tab === 'deals' ? 'Сделка или клиент' : 'Имя, компания, телефон'} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tr("Поиск")} />
               </div>
             </div>
           )}

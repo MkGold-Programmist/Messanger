@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useRef, useState } from 'react'
 import { api } from '../../lib/api'
 import { imageToDataUrl } from '../../lib/format'
@@ -51,16 +52,16 @@ const NewGroupModal = ({ open, kind = 'group', onClose, onCreated }) => {
     <Modal
       open={open}
       onClose={close}
-      title={step === 1 ? (isChannel ? 'Подписчики канала' : 'Участники группы') : isChannel ? 'Новый канал' : 'Новая группа'}
+      title={step === 1 ? (isChannel ? 'Подписчики канала' : 'Участники группы') : isChannel ? tr("Новый канал") : tr("Новая группа")}
       footer={
         step === 1 ? (
           <>
-            <span className="mr-auto self-center text-sm text-muted">Выбрано: {members.length}</span>
-            <Button onClick={() => setStep(2)}>Далее</Button>
+            <span className="mr-auto self-center text-sm text-muted">{tr("Выбрано:")} {members.length}</span>
+            <Button onClick={() => setStep(2)}>{tr("Далее")}</Button>
           </>
         ) : (
           <>
-            <Button variant="ghost" onClick={() => setStep(1)}>Назад</Button>
+            <Button variant="ghost" onClick={() => setStep(1)}>{tr("Назад")}</Button>
             <Button onClick={create} loading={loading} disabled={!title.trim()}>{isChannel ? 'Создать канал' : 'Создать группу'}</Button>
           </>
         )
@@ -84,7 +85,7 @@ const NewGroupModal = ({ open, kind = 'group', onClose, onCreated }) => {
       ) : (
         <div className="space-y-4">
           <div className="flex items-center gap-4">
-            <button type="button" onClick={() => fileRef.current?.click()} className="relative cursor-pointer group" aria-label="Выбрать фото группы">
+            <button type="button" onClick={() => fileRef.current?.click()} className="relative cursor-pointer group" aria-label={tr("Выбрать фото группы")}>
               {avatar ? (
                 <Avatar src={avatar} size={72} />
               ) : (
@@ -104,19 +105,19 @@ const NewGroupModal = ({ open, kind = 'group', onClose, onCreated }) => {
               }}
             />
             <div className="flex-1">
-              <Field label="Название">
+              <Field label={tr("Название")}>
                 <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={isChannel ? 'Объявления HR' : 'Отдел продаж'} autoFocus maxLength={80} />
               </Field>
             </div>
           </div>
-          <Field label="Описание" hint="Необязательно">
+          <Field label={tr("Описание")} hint={tr("Необязательно")}>
             <textarea className={`${inputClass} h-20 py-2.5 resize-none`} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300} />
           </Field>
           {isAdmin && (
             <label className="flex items-center gap-3 py-3 border-y border-line cursor-pointer">
               <span className="flex-1">
-                <span className="block font-semibold text-[15px]">Для всей компании</span>
-                <span className="block text-[13px] text-muted">Добавить всех сотрудников сейчас и каждого нового автоматически</span>
+                <span className="block font-semibold text-[15px]">{tr("Для всей компании")}</span>
+                <span className="block text-[13px] text-muted">{tr("Добавить всех сотрудников сейчас и каждого нового автоматически")}</span>
               </span>
               <Toggle checked={everyone} onChange={setEveryone} />
             </label>

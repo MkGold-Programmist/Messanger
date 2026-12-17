@@ -1,3 +1,0 @@
-# Work command center
-
-Adds priority queue, local personal checklist, quick task/meeting creation, team group/channel directory, member and shared-file search/filter, mobile-friendly layout. Uses existing authorized payloads and project links; no new endpoints. Local checklist is per account/device and is not encrypted or synced; do not store confidential information. Fixes duplicate task cards, calendar event navigation, touch cancellation and chat preference rollback. Existing role checks are unchanged. CI and browser verification required; no new dependencies. Future work: server-synced personal plan with permissions, recurring tasks, workload reporting, channel post scheduling and analytics; these are not implemented in this PR.

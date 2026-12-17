@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { absoluteUrl, api } from '../../lib/api'
 import { uploadFile } from '../../lib/files'
@@ -70,14 +71,14 @@ const StickersTab = ({ onSticker, onError }) => {
   return (
     <div className="cw-sticker-club">
       <div className="cw-sticker-toolbar">
-        <label className="cw-sticker-search"><Icon name="search" className="w-4 h-4"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Найти стикер или эмоцию" aria-label="Поиск стикеров"/>{query&&<button type="button" onClick={()=>setQuery('')} aria-label="Очистить поиск"><Icon name="x" className="w-4 h-4"/></button>}</label>
-        <div className="cw-sticker-tabs" role="group" aria-label="Наборы стикеров">{tabs.map(([id,title])=><button key={id} type="button" aria-pressed={category===id} onClick={()=>setCategory(id)}>{title}</button>)}</div>
+        <label className="cw-sticker-search"><Icon name="search" className="w-4 h-4"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={tr("Найти стикер или эмоцию")} aria-label={tr("Поиск стикеров")}/>{query&&<button type="button" onClick={()=>setQuery('')} aria-label={tr("Очистить поиск")}><Icon name="x" className="w-4 h-4"/></button>}</label>
+        <div className="cw-sticker-tabs" role="group" aria-label={tr("Наборы стикеров")}>{tabs.map(([id,title])=><button key={id} type="button" aria-pressed={category===id} onClick={()=>setCategory(id)}>{title}</button>)}</div>
       </div>
       <div className="cw-sticker-scroll">
         {sections.map(s=><Section key={s.id} title={s.title} description={s.description}>{s.refs.map(cell)}</Section>)}
-        {!sections.length&&<p className="cw-sticker-empty">{query?'Ничего не нашлось. Попробуйте другое слово.':category==='favorites'?'Нажмите на звёздочку, чтобы сохранить стикер.':'Здесь пока нет стикеров.'}</p>}
+        {!sections.length&&<p className="cw-sticker-empty">{query?tr("Ничего не нашлось. Попробуйте другое слово."):category==='favorites'?'Нажмите на звёздочку, чтобы сохранить стикер.':'Здесь пока нет стикеров.'}</p>}
         {!data&&!failed&&<div className="py-3 grid place-items-center"><Spinner className="w-5 h-5"/></div>}
-        {failed&&<p className="cw-sticker-empty" role="status">Сетевые наборы недоступны. Встроенные стикеры можно отправлять.</p>}
+        {failed&&<p className="cw-sticker-empty" role="status">{tr("Сетевые наборы недоступны. Встроенные стикеры можно отправлять.")}</p>}
       </div>
     </div>
   )
@@ -97,7 +98,7 @@ const GifTile = ({ src, mime, onClick, onRemove, label }) => (
         type="button"
         onClick={onRemove}
         className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/60 text-white grid place-items-center opacity-0 group-hover:opacity-100 focus:opacity-100 transition cursor-pointer"
-        aria-label="Убрать из коллекции"
+        aria-label={tr("Убрать из коллекции")}
       >
         <Icon name="x" className="w-3.5 h-3.5" />
       </button>
@@ -197,11 +198,11 @@ const GifTab = ({ onGif, onError }) => {
         {data?.search_enabled ? (
           <label className="flex-1 min-w-0 flex items-center gap-2 h-9 px-3 rounded-xl bg-hover">
             <Icon name="search" className="w-4 h-4 text-faint" />
-            <input value={q} onChange={(e) => { setQ(e.target.value); if (!klipy && !e.target.value.trim()) setResults(null) }} placeholder={klipy ? 'Search KLIPY' : 'Поиск GIF'} className="flex-1 min-w-0 bg-transparent outline-none text-[16px] sm:text-[14px]" aria-label="Поиск GIF" />
+            <input value={q} onChange={(e) => { setQ(e.target.value); if (!klipy && !e.target.value.trim()) setResults(null) }} placeholder={klipy ? 'Search KLIPY' : tr("Поиск GIF")} className="flex-1 min-w-0 bg-transparent outline-none text-[16px] sm:text-[14px]" aria-label={tr("Поиск GIF")} />
             {searching && <Spinner className="w-4 h-4 shrink-0" />}
           </label>
         ) : (
-          <p className="flex-1 self-center text-[12px] text-faint px-1">Ваша коллекция: загружайте свои GIF или сохраняйте из чатов</p>
+          <p className="flex-1 self-center text-[12px] text-faint px-1">{tr("Ваша коллекция: загружайте свои GIF или сохраняйте из чатов")}</p>
         )}
         <button type="button" onClick={() => fileRef.current?.click()} disabled={busy} className="h-9 px-3 rounded-xl bg-accent-soft text-accent-ink text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60">
           {busy ? <Spinner className="w-4 h-4" /> : <Icon name="plus" className="w-4 h-4" />} GIF
@@ -220,21 +221,21 @@ const GifTab = ({ onGif, onError }) => {
               {results.map((r) => <GifTile key={r.id} src={r.preview} label={r.title || 'GIF'} onClick={() => pickExternal(r)} />)}
             </div>
           ) : (
-            <p className="py-6 text-center text-[13px] text-muted">Ничего не нашлось</p>
+            <p className="py-6 text-center text-[13px] text-muted">{tr("Ничего не нашлось")}</p>
           )}
           {provider && <p className="text-[10.5px] text-faint text-right mt-1">{provider === 'KLIPY' ? 'Powered by KLIPY' : `Поиск через ${provider}`}</p>}
         </>
       ) : data.items.length ? (
         <div className="grid grid-cols-3 sm:grid-cols-4 gap-1">
           {data.items.map((g) => (
-            <GifTile key={g.id} src={absoluteUrl(g.file.url)} mime={g.file.mime} label="Отправить GIF" onClick={() => onGif(g.file)} onRemove={() => remove(g.file.id)} />
+            <GifTile key={g.id} src={absoluteUrl(g.file.url)} mime={g.file.mime} label={tr("Отправить GIF")} onClick={() => onGif(g.file)} onRemove={() => remove(g.file.id)} />
           ))}
         </div>
       ) : (
         <p className="py-6 text-center text-[13px] text-muted">
-          Здесь будут ваши GIF.
+          {tr("Здесь будут ваши GIF.")}
           <br />
-          Нажмите «+ GIF» или «Сохранить GIF» в меню сообщения.
+          {tr("Нажмите «+ GIF» или «Сохранить GIF» в меню сообщения.")}
         </p>
       )}
     </div>

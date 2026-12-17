@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
@@ -1015,49 +1016,49 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     const special = ['round', 'location', 'contact', 'gif'].includes(msg.kind)
     const plainText = special ? null : msg.text
     const list = []
-    if (chat?.can_post) list.push({ label: 'Ответить', icon: 'reply', run: () => { setEditing(null); setReplyTo(msg) } })
+    if (chat?.can_post) list.push({ label: tr('Ответить'), icon: 'reply', run: () => { setEditing(null); setReplyTo(msg) } })
     if (isGroup && !mine && msg.sender && msg.sender.id !== user.id && open && !msg.bot_name)
-      list.push({ label: 'Ответить лично', icon: 'user', run: () => replyPrivately(msg) })
+      list.push({ label: tr('Ответить лично'), icon: 'user', run: () => replyPrivately(msg) })
     if (isGroup && open && msg.sender && !msg.bot_name)
-      list.push({ label: 'Сообщения автора', icon: 'search', run: () => setSearch({ author: msg.sender }) })
+      list.push({ label: tr('Сообщения автора'), icon: 'search', run: () => setSearch({ author: msg.sender }) })
     if (chat?.can_post && plainText && open && msg.kind !== 'poll')
-      list.push({ label: selection ? 'Цитировать выделенное' : 'Цитировать фрагмент', icon: 'quote', run: () => (selection ? quoteReply(msg, selection) : setQuoting(msg)) })
+      list.push({ label: selection ? 'Цитировать выделенное' : tr("Цитировать фрагмент"), icon: 'quote', run: () => (selection ? quoteReply(msg, selection) : setQuoting(msg)) })
     if (chat?.type === 'group') list.push({ label: msg.reply_count ? 'Открыть обсуждение' : 'Обсудить в ветке', icon: 'chat', run: () => openThread(msg) })
     if (plainText && (!secure || mine) && canRead)
-      list.push({ label: 'Копировать текст', icon: 'copy', run: () => navigator.clipboard?.writeText(plainText).then(() => toast('Текст скопирован')) })
-      if (canSpeak()) list.push({ label: 'Прочитать вслух', icon: 'speaker', run: () => speak(plainText) })
+      list.push({ label: tr('Копировать текст'), icon: 'copy', run: () => navigator.clipboard?.writeText(plainText).then(() => toast('Текст скопирован')) })
+      if (canSpeak()) list.push({ label: tr('Прочитать вслух'), icon: 'speaker', run: () => speak(plainText) })
     const loc = msg.kind === 'location' ? parseLocation(msg.text) : null
-    if (loc) list.push({ label: 'Копировать координаты', icon: 'copy', run: () => navigator.clipboard?.writeText(`${loc.lat}, ${loc.lon}`).then(() => toast('Координаты скопированы')) })
-    if (!isSecret) list.push({ label: 'Ссылка на сообщение', icon: 'link', run: () => copyLink(msg) })
-    if (mine && plainText && !msg.forwarded_from && msg.kind !== 'sticker') list.push({ label: 'Изменить', icon: 'edit', run: () => { setReplyTo(null); setEditing(msg) } })
-    if (open) list.push({ label: 'Переслать', icon: 'forward', run: () => setForwarding(msg) })
-    if (open && !chat?.is_saved) list.push({ label: 'В Избранное', icon: 'bookmark', run: () => saveToFavorites(msg) })
-    if (workspace?.ai_enabled && plainText && open && msg.kind !== 'sticker') list.push({ label: 'Перевести', icon: 'globe', run: () => setLangFor(msg) })
-    if (open && msg.kind !== 'poll') list.push({ label: 'Напомнить', icon: 'bell', run: () => setReminding(msg) })
+    if (loc) list.push({ label: tr('Копировать координаты'), icon: 'copy', run: () => navigator.clipboard?.writeText(`${loc.lat}, ${loc.lon}`).then(() => toast('Координаты скопированы')) })
+    if (!isSecret) list.push({ label: tr('Ссылка на сообщение'), icon: 'link', run: () => copyLink(msg) })
+    if (mine && plainText && !msg.forwarded_from && msg.kind !== 'sticker') list.push({ label: tr('Изменить'), icon: 'edit', run: () => { setReplyTo(null); setEditing(msg) } })
+    if (open) list.push({ label: tr('Переслать'), icon: 'forward', run: () => setForwarding(msg) })
+    if (open && !chat?.is_saved) list.push({ label: tr('В Избранное'), icon: 'bookmark', run: () => saveToFavorites(msg) })
+    if (workspace?.ai_enabled && plainText && open && msg.kind !== 'sticker') list.push({ label: tr('Перевести'), icon: 'globe', run: () => setLangFor(msg) })
+    if (open && msg.kind !== 'poll') list.push({ label: tr('Напомнить'), icon: 'bell', run: () => setReminding(msg) })
     if (open && plainText && msg.kind === 'text' && !msg.commitment && !chat?.is_saved && chat?.type !== 'channel' && !msg.pending) {
-      if (mine) list.push({ label: 'Это моё обещание', icon: 'flag', run: () => markCommitment(msg, user.id) })
+      if (mine) list.push({ label: tr('Это моё обещание'), icon: 'flag', run: () => markCommitment(msg, user.id) })
       else {
-        list.push({ label: 'Это просьба ко мне', icon: 'flag', run: () => markCommitment(msg, user.id) })
+        list.push({ label: tr('Это просьба ко мне'), icon: 'flag', run: () => markCommitment(msg, user.id) })
         if (msg.sender) list.push({ label: `Обещание: ${msg.sender.display_name.split(' ')[0]}`, icon: 'flag', run: () => markCommitment(msg, msg.sender.id) })
       }
     }
-    if (open && (plainText || (msg.file && msg.kind !== 'round'))) list.push({ label: 'Создать задачу', icon: 'tasks', run: () => setTaskFrom(msg) })
-    if (open && (plainText || (msg.file && msg.kind !== 'round')) && !chat?.is_saved) list.push({ label: 'Создать встречу', icon: 'calendar', run: () => meetingFrom(msg) })
+    if (open && (plainText || (msg.file && msg.kind !== 'round'))) list.push({ label: tr('Создать задачу'), icon: 'tasks', run: () => setTaskFrom(msg) })
+    if (open && (plainText || (msg.file && msg.kind !== 'round')) && !chat?.is_saved) list.push({ label: tr('Создать встречу'), icon: 'calendar', run: () => meetingFrom(msg) })
     if (open && msg.file?.id && (msg.file.mime === 'image/gif' || (/^video\/(mp4|webm)$/.test(msg.file.mime) && msg.file.size <= 8 * 1024 * 1024)) && msg.kind !== 'sticker')
-      list.push({ label: 'Сохранить GIF', icon: 'image', run: () => saveGif(msg) })
-    if (msg.kind === 'sticker' && msg.sticker) list.push({ label: 'Стикер в избранные', icon: 'sticker', run: () => favSticker(msg) })
+      list.push({ label: tr('Сохранить GIF'), icon: 'image', run: () => saveGif(msg) })
+    if (msg.kind === 'sticker' && msg.sticker) list.push({ label: tr('Стикер в избранные'), icon: 'sticker', run: () => favSticker(msg) })
     if (isModerator)
       list.push(
         details?.pinned?.id === msg.id
-          ? { label: 'Открепить', icon: 'pin', run: () => pin(null) }
-          : { label: 'Закрепить', icon: 'pin', run: () => pin(msg) },
+          ? { label: tr('Открепить'), icon: 'pin', run: () => pin(null) }
+          : { label: tr('Закрепить'), icon: 'pin', run: () => pin(msg) },
       )
-    if (msg.edited_at && !isSecret) list.push({ label: 'История правок', icon: 'history', run: () => setHistoryFor(msg.id) })
-    if (mine && (isGroup || msg.is_confidential)) list.push({ label: 'Кто прочитал', icon: 'eye', run: () => setViewsFor(msg.id) })
-    if (!mine && !chat?.is_saved) list.push({ label: 'Отметить непрочитанным', icon: 'eyeOff', run: () => markUnread(msg) })
-    if (!isSecret) list.push({ label: 'Выбрать', icon: 'check', run: () => setSelected(new Set([msg.id])) })
+    if (msg.edited_at && !isSecret) list.push({ label: tr('История правок'), icon: 'history', run: () => setHistoryFor(msg.id) })
+    if (mine && (isGroup || msg.is_confidential)) list.push({ label: tr('Кто прочитал'), icon: 'eye', run: () => setViewsFor(msg.id) })
+    if (!mine && !chat?.is_saved) list.push({ label: tr('Отметить непрочитанным'), icon: 'eyeOff', run: () => markUnread(msg) })
+    if (!isSecret) list.push({ label: tr('Выбрать'), icon: 'check', run: () => setSelected(new Set([msg.id])) })
     if (mine || (isGroup && ['owner', 'admin'].includes(chat?.my_role)) || ['owner', 'admin'].includes(user.role))
-      list.push({ label: 'Удалить', icon: 'trash', danger: true, run: () => remove(msg) })
+      list.push({ label: tr('Удалить'), icon: 'trash', danger: true, run: () => remove(msg) })
     return list
   }
 
@@ -1115,7 +1116,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     `${membersLabel(chat.members_count)}${chat.online_count > 1 ? `, ${chat.online_count} в сети` : ''}`
   ) : (
     <span className={chat.peer?.online ? 'text-ok' : ''}>
-      {chat.peer?.away && <span className="text-muted">🌙 не работает до {timeHM(chat.peer.back_at)}{' · '}</span>}
+      {chat.peer?.away && <span className="text-muted">{tr("🌙 не работает до")} {timeHM(chat.peer.back_at)}{' · '}</span>}
       {chat.peer?.status_emoji ? `${chat.peer.status_emoji} ` : ''}
       {chat.peer?.status_text || lastSeen(chat.peer)}
     </span>
@@ -1135,17 +1136,17 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         <ChatBackdrop wallpaper={user.wallpaper} image={user.wallpaper_image} className="-z-10" />
         {/* Шапка */}
         {selected && (
-          <div className="absolute inset-x-0 top-0 z-20 h-14 sm:h-16 flex items-center gap-1 sm:gap-2 px-1.5 sm:px-3 bg-panel border-b border-line safe-top animate-fade" role="toolbar" aria-label="Выбранные сообщения">
-            <IconButton icon="x" label="Отменить выбор" onClick={() => setSelected(null)} />
-            <p className="flex-1 font-bold">Выбрано: {selected.size}</p>
-            <IconButton icon="copy" label="Копировать выбранные" onClick={copySelected} />
-            {canForwardAll && <IconButton icon="forward" label="Переслать выбранные" onClick={() => setForwarding(selectedMsgs)} />}
-            {selectedMsgs.some(canDeleteMsg) && <IconButton icon="trash" label="Удалить выбранные" onClick={deleteSelected} className="text-danger" />}
+          <div className="absolute inset-x-0 top-0 z-20 h-14 sm:h-16 flex items-center gap-1 sm:gap-2 px-1.5 sm:px-3 bg-panel border-b border-line safe-top animate-fade" role="toolbar" aria-label={tr("Выбранные сообщения")}>
+            <IconButton icon="x" label={tr("Отменить выбор")} onClick={() => setSelected(null)} />
+            <p className="flex-1 font-bold">{tr("Выбрано:")} {selected.size}</p>
+            <IconButton icon="copy" label={tr("Копировать выбранные")} onClick={copySelected} />
+            {canForwardAll && <IconButton icon="forward" label={tr("Переслать выбранные")} onClick={() => setForwarding(selectedMsgs)} />}
+            {selectedMsgs.some(canDeleteMsg) && <IconButton icon="trash" label={tr("Удалить выбранные")} onClick={deleteSelected} className="text-danger" />}
           </div>
         )}
         <div ref={topRef} className="absolute inset-x-0 top-0 z-10 glass border-b border-glass">
         <header className="h-14 sm:h-16 flex items-center gap-1 sm:gap-2 px-1.5 sm:px-3 safe-top">
-          <IconButton icon="back" label="Назад" onClick={() => navigate('/')} className="md:hidden" />
+          <IconButton icon="back" label={tr("Назад")} onClick={() => navigate('/')} className="md:hidden" />
           <button type="button" onClick={() => { setThreadOf(null); setInfoOpen((v) => !v) }} className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer rounded-xl px-1.5 py-1 hover:bg-hover/60">
             <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={42} online={chat.peer?.online} saved={chat.is_saved} group={isGroup} />
             <span className="min-w-0">
@@ -1163,14 +1164,14 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           </button>
           {chat.type === 'direct' && !chat.is_saved && chat.peer && (
             <>
-              <IconButton icon="phone" label="Аудиозвонок" onClick={() => call(false)} />
-              <IconButton icon="video" label="Видеозвонок" onClick={() => call(true)} className="hidden sm:grid" />
+              <IconButton icon="phone" label={tr("Аудиозвонок")} onClick={() => call(false)} />
+              <IconButton icon="video" label={tr("Видеозвонок")} onClick={() => call(true)} className="hidden sm:grid" />
             </>
           )}
-          {workspace?.ai_enabled && !isSecret && <IconButton icon="sparkle" label="ИИ-помощник" onClick={() => setAiOpen(true)} className="text-accent-ink" />}
-          {isGroup && <IconButton icon="chart" label="Топ недели" onClick={() => setSearch({ category: 'popular' })} className="hidden lg:grid" />}
-          {!isSecret && <IconButton icon="search" label="Поиск в чате" onClick={() => setSearch({})} />}
-          <IconButton icon="info" label="Информация о чате" active={infoOpen} onClick={() => { setThreadOf(null); setInfoOpen((v) => !v) }} />
+          {workspace?.ai_enabled && !isSecret && <IconButton icon="sparkle" label={tr("ИИ-помощник")} onClick={() => setAiOpen(true)} className="text-accent-ink" />}
+          {isGroup && <IconButton icon="chart" label={tr("Топ недели")} onClick={() => setSearch({ category: 'popular' })} className="hidden lg:grid" />}
+          {!isSecret && <IconButton icon="search" label={tr("Поиск в чате")} onClick={() => setSearch({})} />}
+          <IconButton icon="info" label={tr("Информация о чате")} active={infoOpen} onClick={() => { setThreadOf(null); setInfoOpen((v) => !v) }} />
         </header>
 
         {topicsOn && <TopicBar topics={topics} active={topicId} onPick={pickTopic} onCreate={() => setTopicEdit({ topic: null })} onEdit={(t) => setTopicEdit({ topic: t })} />}
@@ -1183,7 +1184,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           <button type="button" onClick={() => jumpToMessage(details.pinned.id)} className="w-full flex items-center gap-3 px-4 py-2 border-t border-glass text-left cursor-pointer hover:bg-hover/40">
             <span className="w-0.5 self-stretch rounded bg-accent" />
             <span className="flex-1 min-w-0">
-              <span className="block text-[13px] font-bold text-accent-ink">Закреплённое сообщение</span>
+              <span className="block text-[13px] font-bold text-accent-ink">{tr("Закреплённое сообщение")}</span>
               <span className="block text-[13px] text-muted truncate">{details.pinned.text}</span>
             </span>
             <Icon name="pin" className="w-4 h-4 text-muted rotate-45" />
@@ -1202,7 +1203,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
               {visible.length === 0 && (
                 <div className="mt-[18vh] mx-auto w-fit max-w-xs text-center px-6 py-5 rounded-2xl bg-black/25 dark:bg-white/8 text-white backdrop-blur-sm">
                   <Icon name={chat.is_saved ? 'bookmark' : 'lock'} className="w-8 h-8 mx-auto mb-2 opacity-90" />
-                  <p className="font-bold">{chat.is_saved ? 'Избранное' : 'Начните переписку'}</p>
+                  <p className="font-bold">{chat.is_saved ? tr("Избранное") : 'Начните переписку'}</p>
                   <p className="text-sm opacity-85 mt-1">
                     {chat.is_saved ? 'Пересылайте сюда важное и храните заметки.' : 'Сообщения хранятся в зашифрованном виде на сервере вашей компании.'}
                   </p>
@@ -1225,7 +1226,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
                     {firstUnread && (
                       <div className="my-3 flex items-center gap-3 px-4" role="separator">
                         <span className="flex-1 h-px bg-gradient-to-r from-transparent to-accent/50" />
-                        <span className="px-3 py-1 rounded-full text-[12.5px] font-bold text-accent-ink glass-chip">Непрочитанные сообщения</span>
+                        <span className="px-3 py-1 rounded-full text-[12.5px] font-bold text-accent-ink glass-chip">{tr("Непрочитанные сообщения")}</span>
                         <span className="flex-1 h-px bg-gradient-to-l from-transparent to-accent/50" />
                       </div>
                     )}
@@ -1305,7 +1306,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         )}
         {activeTopic?.closed && !isChatAdmin ? (
           <p className="px-4 py-3 text-center text-[13px] text-muted glass border-t border-glass safe-bottom">
-            <Icon name="lock" className="w-4 h-4 inline -mt-0.5" /> Тема «{activeTopic.title}» закрыта — писать в неё могут администраторы
+            <Icon name="lock" className="w-4 h-4 inline -mt-0.5" /> {tr("Тема «")}{activeTopic.title}{tr("» закрыта — писать в неё могут администраторы")}
           </p>
         ) : (
         <Composer
@@ -1345,7 +1346,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
 
         {dragOver && (
           <div className="absolute inset-3 z-20 rounded-2xl border-2 border-dashed border-accent bg-accent-soft backdrop-blur-sm grid place-items-center pointer-events-none">
-            <p className="font-bold text-accent-ink flex items-center gap-2"><Icon name="clip" /> Отпустите, чтобы прикрепить файл</p>
+            <p className="font-bold text-accent-ink flex items-center gap-2"><Icon name="clip" /> {tr("Отпустите, чтобы прикрепить файл")}</p>
           </div>
         )}
       </section>

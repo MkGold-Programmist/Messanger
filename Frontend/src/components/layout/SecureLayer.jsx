@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useEffect, useMemo, useState } from 'react'
 import { useApp } from '../../context/AppContext'
 import Icon from '../ui/Icon'
@@ -61,8 +62,8 @@ const SecureLayer = () => {
             <div className="w-14 h-14 rounded-2xl bg-seal/15 text-seal grid place-items-center">
               <Icon name="lock" className="w-7 h-7" />
             </div>
-            <p className="font-bold">Содержимое скрыто</p>
-            <p className="text-sm text-muted max-w-xs">Защитный режим прячет переписку, когда окно не активно. Нажмите, чтобы продолжить.</p>
+            <p className="font-bold">{tr("Содержимое скрыто")}</p>
+            <p className="text-sm text-muted max-w-xs">{tr("Защитный режим прячет переписку, когда окно не активно. Нажмите, чтобы продолжить.")}</p>
           </div>
         </div>
       )}

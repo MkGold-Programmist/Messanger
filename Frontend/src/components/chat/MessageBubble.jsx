@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { memo, useEffect, useRef, useState } from 'react'
 import { absoluteUrl, api } from '../../lib/api'
 import { fetchFileBlob, saveBlob } from '../../lib/files'
@@ -25,7 +26,7 @@ const Countdown = ({ expiresAt }) => {
   }, [expiresAt])
   const label = left >= 86400 ? `${Math.ceil(left / 86400)}д` : left >= 3600 ? `${Math.ceil(left / 3600)}ч` : left >= 60 ? `${Math.ceil(left / 60)}м` : `${left}с`
   return (
-    <span className="inline-flex items-center gap-0.5" title="Сообщение исчезнет">
+    <span className="inline-flex items-center gap-0.5" title={tr("Сообщение исчезнет")}>
       <Icon name="timer" className="w-3 h-3" />
       {label}
     </span>
@@ -96,7 +97,7 @@ const FileBlock = ({ file, mine, progress }) => {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block font-semibold text-[14px] truncate max-w-[220px]">{file.name}</span>
-          <span className="block text-xs opacity-70">Загрузка… {Math.round(progress * 100)}% из {fileSize(file.size)}</span>
+          <span className="block text-xs opacity-70">{tr("Загрузка…")} {Math.round(progress * 100)}{tr("% из")} {fileSize(file.size)}</span>
           <Progress value={progress} mine={mine} />
         </span>
       </div>
@@ -358,33 +359,33 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
     <span className={`float-right relative top-1.5 ml-2.5 -mr-0.5 inline-flex items-center gap-1 text-[11px] leading-none select-none ${mine ? 'text-bubble-out-fg/65' : 'text-muted'}`}>
       {msg.expires_at && <Countdown expiresAt={msg.expires_at} />}
       {isChannel && !msg.pending && (
-        <span className="inline-flex items-center gap-0.5" title="Участники, прочитавшие до этой публикации (без автора)">
+        <span className="inline-flex items-center gap-0.5" title={tr("Участники, прочитавшие до этой публикации (без автора)")}>
           <Icon name="eye" className="w-3.5 h-3.5" />
           {readCount}
         </span>
       )}
-      {msg.silent && !msg.deleted && <span title="Отправлено без звука"><Icon name="bellOff" className="w-3 h-3" /></span>}
+      {msg.silent && !msg.deleted && <span title={tr("Отправлено без звука")}><Icon name="bellOff" className="w-3 h-3" /></span>}
       {msg.edited_at && !msg.deleted && (onHistory ? (
-        <button type="button" onClick={(e) => { e.stopPropagation(); onHistory(msg) }} className="underline decoration-dotted underline-offset-2 cursor-pointer hover:opacity-100" title="История изменений">изм.</button>
-      ) : <span>изм.</span>)}
+        <button type="button" onClick={(e) => { e.stopPropagation(); onHistory(msg) }} className="underline decoration-dotted underline-offset-2 cursor-pointer hover:opacity-100" title={tr("История изменений")}>{tr("изм.")}</button>
+      ) : <span>{tr("изм.")}</span>)}
       {timeHM(msg.created_at)}
       {mine && !msg.deleted && !isChannel && (
         msg.pending ? (
           msg.queued ? (
-            <span className="inline-flex items-center gap-0.5" title="Нет сети — сообщение отправится само, когда связь вернётся">
-              <Icon name="timer" className="w-3.5 h-3.5" /> ждёт сети
+            <span className="inline-flex items-center gap-0.5" title={tr("Нет сети — сообщение отправится само, когда связь вернётся")}>
+              <Icon name="timer" className="w-3.5 h-3.5" /> {tr("ждёт сети")}
             </span>
           ) : (
-            <span className="cw-delivery-status" data-state="sending" role="img" aria-label="Отправляется"><Icon name="timer" className="w-3.5 h-3.5" /></span>
+            <span className="cw-delivery-status" data-state="sending" role="img" aria-label={tr("Отправляется")}><Icon name="timer" className="w-3.5 h-3.5" /></span>
           )
         ) : msg.failed ? (
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); onRetry?.(msg) }}
             className="ml-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-white text-danger font-bold cursor-pointer"
-            title="Не отправлено — нажмите, чтобы повторить"
+            title={tr("Не отправлено — нажмите, чтобы повторить")}
           >
-            <Icon name="refresh" className="w-3 h-3" /> Повторить
+            <Icon name="refresh" className="w-3 h-3" /> {tr("Повторить")}
           </button>
         ) : (
           <span className="cw-delivery-status" data-state={readCount > 0 ? 'read' : 'sent'} role="img" aria-label={readCount > 0 ? 'Прочитано' : 'Отправлено'}><Icon name={readCount > 0 ? 'checks' : 'check'} className={`w-4 h-4 ${readCount > 0 ? 'text-bubble-out-fg' : ''}`} strokeWidth={2.2} /></span>
@@ -456,7 +457,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
             ) : jumbo ? (
               <span className={`block leading-none py-1 select-text ${jumbo === 1 ? 'text-[64px] animate-pop' : jumbo === 2 ? 'text-[52px]' : 'text-[44px]'}`} role="img" aria-label={msg.text}>{msg.text}</span>
             ) : (
-              <span className="block drop-shadow-sm" title="Стикер">
+              <span className="block drop-shadow-sm" title={tr("Стикер")}>
                 <StickerView sticker={msg.sticker} file={msg.file} size={150} />
               </span>
             )}
@@ -464,34 +465,34 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
         ) : (
         <>
         {msg.bot_name && (
-          <p className={`inline-flex items-center gap-1 text-[13px] font-bold mb-0.5 ${mine ? '' : 'text-accent-ink'}`}>🤖 {msg.bot_name}<span className={`text-[10px] font-bold uppercase px-1 rounded ${mine ? 'bg-white/20' : 'bg-accent-soft'}`}>бот</span></p>
+          <p className={`inline-flex items-center gap-1 text-[13px] font-bold mb-0.5 ${mine ? '' : 'text-accent-ink'}`}>🤖 {msg.bot_name}<span className={`text-[10px] font-bold uppercase px-1 rounded ${mine ? 'bg-white/20' : 'bg-accent-soft'}`}>{tr("бот")}</span></p>
         )}
         {showAuthor && isGroup && !isChannel && !mine && msg.sender && !msg.bot_name && (
           <p className="text-[13px] font-bold mb-0.5" style={{ color: `color-mix(in oklab, ${nameColor}, var(--fg) var(--name-mix))` }}>{msg.sender.display_name}</p>
         )}
         {msg.urgent && !msg.deleted && (
-          <p className={`inline-flex items-center gap-1 text-[12px] font-bold mb-0.5 ${mine ? 'text-white/90' : 'text-accent-ink'}`}>⚡ Срочно</p>
+          <p className={`inline-flex items-center gap-1 text-[12px] font-bold mb-0.5 ${mine ? 'text-white/90' : 'text-accent-ink'}`}>{tr("⚡ Срочно")}</p>
         )}
         {msg.forwarded_from && (
           <p className={`text-[13px] mb-1 ${mine ? 'opacity-80' : 'text-accent-ink'}`}>
             <Icon name="forward" className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />
-            Переслано от <b>{msg.forwarded_from}</b>
+            {tr("Переслано от")} <b>{msg.forwarded_from}</b>
           </p>
         )}
         {msg.reply_to && <ReplyBlock reply={msg.reply_to} mine={mine} onJump={onJump} onOpenForeign={onOpenForeign} />}
         {msg.deleted ? (
-          <p className="italic opacity-60 flex items-center gap-1.5"><Icon name="trash" className="w-4 h-4" />Сообщение удалено{meta}</p>
+          <p className="italic opacity-60 flex items-center gap-1.5"><Icon name="trash" className="w-4 h-4" />{tr("Сообщение удалено")}{meta}</p>
         ) : sealed ? (
           <p className="flex items-center gap-2 py-1 font-semibold text-seal">
             <Icon name="lock" className="w-[18px] h-[18px]" />
-            Конфиденциально — нажмите, чтобы прочитать
+            {tr("Конфиденциально — нажмите, чтобы прочитать")}
             {meta}
           </p>
         ) : (
           <>
             {msg.is_confidential && (
               <p className={`flex items-center gap-1 text-[12px] font-bold mb-0.5 ${mine ? 'opacity-90' : 'text-seal'}`}>
-                <Icon name="lock" className="w-3.5 h-3.5" /> Только для глаз{mine ? '' : ' · закроется через 20 с'}
+                <Icon name="lock" className="w-3.5 h-3.5" /> {tr("Только для глаз")}{mine ? '' : ' · закроется через 20 с'}
               </p>
             )}
             {msg.file && <FileBlock file={msg.file} mine={mine} progress={msg.uploadProgress} />}
@@ -538,7 +539,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
           <div className={`mt-1.5 pt-1.5 border-t clear-both ${mine ? 'border-white/25' : 'border-line'}`}>
             <p className={`flex items-center gap-1 text-[11.5px] font-bold mb-0.5 ${mine ? 'opacity-80' : 'text-accent-ink'}`}>
               🌐 {translation.loading ? 'Перевожу…' : translation.error ? 'Не удалось перевести' : `Перевод · ${translation.label}`}
-              <button type="button" onClick={(e) => { e.stopPropagation(); onCloseTranslation?.(msg) }} className="ml-auto opacity-70 hover:opacity-100 cursor-pointer" aria-label="Скрыть перевод">
+              <button type="button" onClick={(e) => { e.stopPropagation(); onCloseTranslation?.(msg) }} className="ml-auto opacity-70 hover:opacity-100 cursor-pointer" aria-label={tr("Скрыть перевод")}>
                 <Icon name="x" className="w-3.5 h-3.5" />
               </button>
             </p>
@@ -560,7 +561,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
             onClick={(e) => { e.stopPropagation(); onOpenRef?.(msg.ref) }}
             className={`mt-1.5 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[12.5px] font-semibold cursor-pointer ${mine ? 'bg-white/20 hover:bg-white/30' : 'bg-accent-soft text-accent-ink'}`}
           >
-            <Icon name="reply" className="w-3.5 h-3.5" /> Перейти к сообщению
+            <Icon name="reply" className="w-3.5 h-3.5" /> {tr("Перейти к сообщению")}
           </button>
         )}
         {msg.reply_count > 0 && onOpenThread && !msg.deleted && (

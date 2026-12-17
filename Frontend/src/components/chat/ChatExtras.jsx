@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import { scheduleLabel, schedulePresets } from '../../lib/format'
@@ -49,21 +50,21 @@ export const PollModal = ({ open, onClose, onCreate }) => {
     <Modal
       open={open}
       onClose={onClose}
-      title="Новый опрос"
+      title={tr("Новый опрос")}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>Отмена</Button>
-          <Button onClick={create} loading={busy} disabled={!valid}>Создать опрос</Button>
+          <Button variant="ghost" onClick={onClose}>{tr("Отмена")}</Button>
+          <Button onClick={create} loading={busy} disabled={!valid}>{tr("Создать опрос")}</Button>
         </>
       }
     >
       <div className="space-y-4">
-        <div className="flex flex-wrap gap-2"><Button variant="soft" onClick={()=>{setQuestion("Когда удобно провести встречу?");setOptions(["09:00","11:00","14:00","16:00",""]);setMultiple(true)}}>Время встречи</Button><Button variant="soft" onClick={()=>{setQuestion("Согласуем решение?");setOptions(["За","Против","Нужно обсудить",""]);setMultiple(false)}}>Решение команды</Button><Button variant="soft" onClick={()=>{setQuestion("Как вы оцениваете рабочую нагрузку на этой неделе?");setOptions(["Комфортная","Высокая","Нужна помощь",""]);setMultiple(false);setAnonymous(true)}}>Пульс команды</Button></div>
-        <Field label="Вопрос">
-          <input className={inputClass} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Когда удобно провести планёрку?" autoFocus maxLength={300} />
+        <div className="flex flex-wrap gap-2"><Button variant="soft" onClick={()=>{setQuestion("Когда удобно провести встречу?");setOptions(["09:00","11:00","14:00","16:00",""]);setMultiple(true)}}>{tr("Время встречи")}</Button><Button variant="soft" onClick={()=>{setQuestion("Согласуем решение?");setOptions(["За","Против","Нужно обсудить",""]);setMultiple(false)}}>{tr("Решение команды")}</Button><Button variant="soft" onClick={()=>{setQuestion("Как вы оцениваете рабочую нагрузку на этой неделе?");setOptions(["Комфортная","Высокая","Нужна помощь",""]);setMultiple(false);setAnonymous(true)}}>{tr("Пульс команды")}</Button></div>
+        <Field label={tr("Вопрос")}>
+          <input className={inputClass} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={tr("Когда удобно провести планёрку?")} autoFocus maxLength={300} />
         </Field>
         <div>
-          <span className="block text-[13px] font-semibold text-muted mb-1.5">Варианты ответа</span>
+          <span className="block text-[13px] font-semibold text-muted mb-1.5">{tr("Варианты ответа")}</span>
           <div className="space-y-2">
             {options.map((o, i) => (
               <div key={i} className="flex gap-2">
@@ -75,29 +76,29 @@ export const PollModal = ({ open, onClose, onCreate }) => {
                   maxLength={100}
                 />
                 {options.length > 2 && (
-                  <IconButton icon="x" label="Удалить вариант" onClick={() => setOptions(options.filter((_, j) => j !== i))} className="h-11 w-11" />
+                  <IconButton icon="x" label={tr("Удалить вариант")} onClick={() => setOptions(options.filter((_, j) => j !== i))} className="h-11 w-11" />
                 )}
               </div>
             ))}
           </div>
-          <p className="text-xs text-faint mt-1.5">До 10 вариантов.</p>
-          {duplicate && <p role="alert" className="text-xs text-danger mt-1">Варианты ответа должны отличаться.</p>}
-          <button type="button" disabled={options.length>=10 || options.some(o=>!o.trim())} onClick={()=>setOptions(v=>[...v,''])} className="mt-2 text-sm font-semibold text-accent-ink disabled:opacity-40">+ Добавить вариант</button>
+          <p className="text-xs text-faint mt-1.5">{tr("До 10 вариантов.")}</p>
+          {duplicate && <p role="alert" className="text-xs text-danger mt-1">{tr("Варианты ответа должны отличаться.")}</p>}
+          <button type="button" disabled={options.length>=10 || options.some(o=>!o.trim())} onClick={()=>setOptions(v=>[...v,''])} className="mt-2 text-sm font-semibold text-accent-ink disabled:opacity-40">{tr("+ Добавить вариант")}</button>
         </div>
-        <Field label="Завершить автоматически (необязательно)"><input type="datetime-local" className={inputClass} value={closesAt} onChange={e=>{setClosesAt(e.target.value);setDeadlineError('')}}/></Field>
+        <Field label={tr("Завершить автоматически (необязательно)")}><input type="datetime-local" className={inputClass} value={closesAt} onChange={e=>{setClosesAt(e.target.value);setDeadlineError('')}}/></Field>
         {deadlineError && <p role="alert" className="text-xs text-danger">{deadlineError}</p>}
         <div className="divide-y divide-line border-y border-line">
           <label className="flex items-center gap-3 py-3 cursor-pointer">
             <span className="flex-1">
-              <span className="block font-semibold text-[15px]">Анонимное голосование</span>
-              <span className="block text-[13px] text-muted">Никто не увидит, кто как ответил</span>
+              <span className="block font-semibold text-[15px]">{tr("Анонимное голосование")}</span>
+              <span className="block text-[13px] text-muted">{tr("Никто не увидит, кто как ответил")}</span>
             </span>
             <Toggle checked={anonymous} onChange={setAnonymous} />
           </label>
           <label className="flex items-center gap-3 py-3 cursor-pointer">
             <span className="flex-1">
-              <span className="block font-semibold text-[15px]">Несколько ответов</span>
-              <span className="block text-[13px] text-muted">Можно выбрать больше одного варианта</span>
+              <span className="block font-semibold text-[15px]">{tr("Несколько ответов")}</span>
+              <span className="block text-[13px] text-muted">{tr("Можно выбрать больше одного варианта")}</span>
             </span>
             <Toggle checked={multiple} onChange={setMultiple} />
           </label>
@@ -151,20 +152,20 @@ export const ChecklistModal = ({ open, onClose, onCreate }) => {
     <Modal
       open={open}
       onClose={onClose}
-      title="Новый чек-лист"
+      title={tr("Новый чек-лист")}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>Отмена</Button>
-          <Button onClick={create} loading={busy} disabled={!valid}>Создать чек-лист</Button>
+          <Button variant="ghost" onClick={onClose}>{tr("Отмена")}</Button>
+          <Button onClick={create} loading={busy} disabled={!valid}>{tr("Создать чек-лист")}</Button>
         </>
       }
     >
       <div className="space-y-4">
-        <Field label="Заголовок">
-          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Подготовка к релизу" autoFocus maxLength={300} />
+        <Field label={tr("Заголовок")}>
+          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={tr("Подготовка к релизу")} autoFocus maxLength={300} />
         </Field>
         <div>
-          <span className="block text-[13px] font-semibold text-muted mb-1.5">Пункты</span>
+          <span className="block text-[13px] font-semibold text-muted mb-1.5">{tr("Пункты")}</span>
           <div className="space-y-2">
             {items.map((o, i) => (
               <div key={i} className="flex gap-2 items-center">
@@ -178,25 +179,25 @@ export const ChecklistModal = ({ open, onClose, onCreate }) => {
                   maxLength={200}
                 />
                 {items.length > 1 && o && (
-                  <IconButton icon="x" label="Удалить пункт" onClick={() => setItems(items.filter((_, j) => j !== i))} className="h-11 w-11" />
+                  <IconButton icon="x" label={tr("Удалить пункт")} onClick={() => setItems(items.filter((_, j) => j !== i))} className="h-11 w-11" />
                 )}
               </div>
             ))}
           </div>
-          <p className="text-xs text-faint mt-1.5">До 50 пунктов. Можно вставить готовый список — каждая строка станет пунктом.</p>
+          <p className="text-xs text-faint mt-1.5">{tr("До 50 пунктов. Можно вставить готовый список — каждая строка станет пунктом.")}</p>
         </div>
         <div className="divide-y divide-line border-y border-line">
           <label className="flex items-center gap-3 py-3 cursor-pointer">
             <span className="flex-1">
-              <span className="block font-semibold text-[15px]">Другие могут отмечать</span>
-              <span className="block text-[13px] text-muted">Все увидят, кто и когда выполнил пункт</span>
+              <span className="block font-semibold text-[15px]">{tr("Другие могут отмечать")}</span>
+              <span className="block text-[13px] text-muted">{tr("Все увидят, кто и когда выполнил пункт")}</span>
             </span>
             <Toggle checked={othersMark} onChange={setOthersMark} />
           </label>
           <label className="flex items-center gap-3 py-3 cursor-pointer">
             <span className="flex-1">
-              <span className="block font-semibold text-[15px]">Другие могут добавлять пункты</span>
-              <span className="block text-[13px] text-muted">Удобно для общих списков дел</span>
+              <span className="block font-semibold text-[15px]">{tr("Другие могут добавлять пункты")}</span>
+              <span className="block text-[13px] text-muted">{tr("Удобно для общих списков дел")}</span>
             </span>
             <Toggle checked={othersAdd} onChange={setOthersAdd} />
           </label>
@@ -228,11 +229,11 @@ export const ScheduledModal = ({ open, chatId, onClose, onChanged, toast }) => {
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="Отложенные сообщения">
+    <Modal open={open} onClose={onClose} title={tr("Отложенные сообщения")}>
       {!items ? (
         <div className="py-8 grid place-items-center"><Spinner /></div>
       ) : items.length === 0 ? (
-        <Empty icon="timer" title="Ничего не запланировано" text="Удерживайте кнопку отправки или нажмите на неё правой кнопкой мыши, чтобы отправить сообщение позже." />
+        <Empty icon="timer" title={tr("Ничего не запланировано")} text={tr("Удерживайте кнопку отправки или нажмите на неё правой кнопкой мыши, чтобы отправить сообщение позже.")} />
       ) : (
         <ul className="divide-y divide-line">
           {items.map((m) => (
@@ -243,10 +244,10 @@ export const ScheduledModal = ({ open, chatId, onClose, onChanged, toast }) => {
               <p className="text-[14.5px] mt-1 line-clamp-3 whitespace-pre-wrap">{m.text || m.file?.name || 'Вложение'}</p>
               <div className="flex gap-2 mt-2">
                 <Button variant="soft" className="h-8 text-[13px]" onClick={() => act(() => api.post(`/api/messages/${m.id}/send-now`), 'Отправлено')}>
-                  <Icon name="send" className="w-4 h-4" /> Отправить сейчас
+                  <Icon name="send" className="w-4 h-4" /> {tr("Отправить сейчас")}
                 </Button>
                 <Button variant="danger" className="h-8 text-[13px]" onClick={() => act(() => api.del(`/api/messages/${m.id}`), 'Отменено')}>
-                  Отменить
+                  {tr("Отменить")}
                 </Button>
               </div>
             </li>
@@ -274,7 +275,7 @@ export const RemindModal = ({ message, onClose, toast }) => {
     }
   }
   return (
-    <Modal open={!!message} onClose={onClose} title="Напомнить о сообщении">
+    <Modal open={!!message} onClose={onClose} title={tr("Напомнить о сообщении")}>
       {message && (
         <p className="text-[14px] text-muted mb-3 line-clamp-2 border-l-2 border-accent pl-2.5">{message.text || message.file?.name}</p>
       )}
@@ -286,8 +287,8 @@ export const RemindModal = ({ message, onClose, toast }) => {
         ))}
       </div>
       <div className="flex gap-2 mt-3">
-        <input type="datetime-local" value={custom} onChange={(e) => setCustom(e.target.value)} className={inputClass} aria-label="Своё время" />
-        <Button disabled={!custom || busy} onClick={() => set(new Date(custom))}>Ок</Button>
+        <input type="datetime-local" value={custom} onChange={(e) => setCustom(e.target.value)} className={inputClass} aria-label={tr("Своё время")} />
+        <Button disabled={!custom || busy} onClick={() => set(new Date(custom))}>{tr("Ок")}</Button>
       </div>
     </Modal>
   )

@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from '../../lib/api'
@@ -50,28 +51,28 @@ export const FolderEditor = ({ open, folder, chats, onClose, onSaved, toast }) =
     <Modal
       open={open}
       onClose={onClose}
-      title={folder?.id ? 'Папка' : 'Новая папка'}
+      title={folder?.id ? 'Папка' : tr("Новая папка")}
       wide
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>Отмена</Button>
-          <Button loading={busy} disabled={!title.trim() || (!ids.length && !include.length)} onClick={save}>Сохранить</Button>
+          <Button variant="ghost" onClick={onClose}>{tr("Отмена")}</Button>
+          <Button loading={busy} disabled={!title.trim() || (!ids.length && !include.length)} onClick={save}>{tr("Сохранить")}</Button>
         </>
       }
     >
-      <label className="block text-[13px] font-semibold text-muted mb-1.5" htmlFor="folder-title">Название</label>
+      <label className="block text-[13px] font-semibold text-muted mb-1.5" htmlFor="folder-title">{tr("Название")}</label>
       <div className="flex gap-2 mb-2">
         <span className="w-11 h-11 rounded-xl bg-hover grid place-items-center text-2xl shrink-0" aria-hidden="true">{emoji}</span>
-        <input id="folder-title" className={inputClass} value={title} maxLength={32} onChange={(e) => setTitle(e.target.value)} placeholder="Например: Проекты" autoFocus />
+        <input id="folder-title" className={inputClass} value={title} maxLength={32} onChange={(e) => setTitle(e.target.value)} placeholder={tr("Например: Проекты")} autoFocus />
       </div>
-      <div className="flex flex-wrap gap-1 mb-4" role="radiogroup" aria-label="Значок папки">
+      <div className="flex flex-wrap gap-1 mb-4" role="radiogroup" aria-label={tr("Значок папки")}>
         {FOLDER_EMOJI.map((e) => (
           <button key={e} type="button" role="radio" aria-checked={emoji === e} onClick={() => setEmoji(e)} className={`w-9 h-9 rounded-lg text-xl cursor-pointer ${emoji === e ? 'bg-accent-soft ring-2 ring-accent' : 'hover:bg-hover'}`}>
             {e}
           </button>
         ))}
       </div>
-      <p className="text-[13px] font-semibold text-muted mb-1.5">Добавлять автоматически</p>
+      <p className="text-[13px] font-semibold text-muted mb-1.5">{tr("Добавлять автоматически")}</p>
       <div className="grid grid-cols-2 gap-1.5 mb-4">
         {FOLDER_TYPES.map(([id, label]) => (
           <label key={id} className={`flex items-center gap-2 h-10 px-3 rounded-xl border cursor-pointer text-[14px] font-semibold ${include.includes(id) ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line hover:bg-hover'}`}>
@@ -80,8 +81,8 @@ export const FolderEditor = ({ open, folder, chats, onClose, onSaved, toast }) =
           </label>
         ))}
       </div>
-      <p className="text-[13px] font-semibold text-muted mb-1.5">Чаты {ids.length > 0 && <span className="text-accent-ink">· выбрано {ids.length}</span>}</p>
-      <input className={`${inputClass} mb-2`} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Найти чат" aria-label="Найти чат" />
+      <p className="text-[13px] font-semibold text-muted mb-1.5">{tr("Чаты")} {ids.length > 0 && <span className="text-accent-ink">{tr("· выбрано")} {ids.length}</span>}</p>
+      <input className={`${inputClass} mb-2`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("Найти чат")} aria-label={tr("Найти чат")} />
       <div className="max-h-64 overflow-y-auto -mx-1">
         {list.map((c) => (
           <label key={c.id} className="flex items-center gap-3 px-2 py-1.5 rounded-xl hover:bg-hover cursor-pointer">
@@ -149,7 +150,7 @@ export const PopMenu = ({ at, items, onClose }) => {
 }
 
 export const MuteChooser = ({ onPick }) => (
-  <div className="grid grid-cols-2 gap-1.5 px-4 pb-3" role="group" aria-label="Выключить уведомления">
+  <div className="grid grid-cols-2 gap-1.5 px-4 pb-3" role="group" aria-label={tr("Выключить уведомления")}>
     {MUTE_OPTIONS.map(([sec, label]) => (
       <button key={sec} type="button" onClick={() => onPick(sec)} className="h-9 rounded-xl bg-hover hover:bg-accent-soft hover:text-accent-ink text-[13px] font-semibold cursor-pointer">
         {label}

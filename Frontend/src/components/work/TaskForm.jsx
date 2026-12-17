@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useState } from 'react'
 import { api } from '../../lib/api'
 import { useApp } from '../../context/AppContext'
@@ -17,10 +18,10 @@ const PRESETS = () => {
   fri.setDate(fri.getDate() + ((5 - fri.getDay() + 7) % 7 || 7))
   fri.setHours(18, 0, 0, 0)
   return [
-    { label: 'Сегодня', value: at(0, 18) },
-    { label: 'Завтра', value: at(1, 18) },
-    { label: 'До пятницы', value: fri.toISOString() },
-    { label: 'Через неделю', value: at(7, 18) },
+    { label: tr('Сегодня'), value: at(0, 18) },
+    { label: tr('Завтра'), value: at(1, 18) },
+    { label: tr('До пятницы'), value: fri.toISOString() },
+    { label: tr('Через неделю'), value: at(7, 18) },
   ]
 }
 
@@ -95,11 +96,11 @@ const TaskForm = ({ open, onClose, initial = {}, task = null, onSaved }) => {
       open={open}
       onClose={onClose}
       wide
-      title={editing ? 'Редактировать задачу' : 'Новая задача'}
+      title={editing ? 'Редактировать задачу' : tr("Новая задача")}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>Отмена</Button>
-          <Button onClick={save} loading={busy}>{editing ? 'Сохранить' : 'Поставить задачу'}</Button>
+          <Button variant="ghost" onClick={onClose}>{tr("Отмена")}</Button>
+          <Button onClick={save} loading={busy}>{editing ? tr("Сохранить") : 'Поставить задачу'}</Button>
         </>
       }
     >
@@ -112,25 +113,25 @@ const TaskForm = ({ open, onClose, initial = {}, task = null, onSaved }) => {
         )}
         <input
           className={`${inputClass} !h-12 text-[17px] font-semibold`}
-          placeholder="Что нужно сделать?"
+          placeholder={tr("Что нужно сделать?")}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && save()}
           maxLength={250}
           autoFocus
-          aria-label="Название задачи"
+          aria-label={tr("Название задачи")}
         />
         <textarea
           className={`${inputClass} !h-auto min-h-24 py-2.5 resize-y`}
-          placeholder="Описание, ссылки, детали"
+          placeholder={tr("Описание, ссылки, детали")}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           maxLength={8000}
-          aria-label="Описание"
+          aria-label={tr("Описание")}
         />
-        <PeopleField label="Исполнитель" single value={responsible} onChange={setResponsible} />
+        <PeopleField label={tr("Исполнитель")} single value={responsible} onChange={setResponsible} />
         <div>
-          <span className="block text-[13px] font-semibold text-muted mb-1.5">Крайний срок</span>
+          <span className="block text-[13px] font-semibold text-muted mb-1.5">{tr("Крайний срок")}</span>
           <div className="flex flex-wrap gap-1.5 mb-2">
             {presets.map((p) => (
               <button
@@ -146,43 +147,43 @@ const TaskForm = ({ open, onClose, initial = {}, task = null, onSaved }) => {
             ))}
             {deadline && (
               <button type="button" onClick={() => setDeadline('')} className="h-8 px-3 rounded-full text-[13px] text-muted hover:text-danger cursor-pointer">
-                Без срока
+                {tr("Без срока")}
               </button>
             )}
           </div>
-          <input type="datetime-local" className={inputClass} value={deadline} onChange={(e) => setDeadline(e.target.value)} aria-label="Крайний срок" />
+          <input type="datetime-local" className={inputClass} value={deadline} onChange={(e) => setDeadline(e.target.value)} aria-label={tr("Крайний срок")} />
         </div>
         <label className="flex items-center justify-between gap-3 cursor-pointer">
           <span>
-            <span className="block font-semibold text-[15px]">🔥 Важная задача</span>
-            <span className="block text-[13px] text-muted">Поднимается наверх списка у исполнителя</span>
+            <span className="block font-semibold text-[15px]">{tr("🔥 Важная задача")}</span>
+            <span className="block text-[13px] text-muted">{tr("Поднимается наверх списка у исполнителя")}</span>
           </span>
           <Toggle checked={high} onChange={setHigh} />
         </label>
 
         {!more ? (
           <button type="button" onClick={() => setMore(true)} className="text-[14px] font-semibold text-accent-ink cursor-pointer">
-            + Соисполнители, наблюдатели, чек-лист, контроль
+            {tr("+ Соисполнители, наблюдатели, чек-лист, контроль")}
           </button>
         ) : (
           <>
-            <PeopleField label="Соисполнители" value={accomplices} onChange={setAccomplices} exclude={[responsible?.id]} />
-            <PeopleField label="Наблюдатели" value={auditors} onChange={setAuditors} />
+            <PeopleField label={tr("Соисполнители")} value={accomplices} onChange={setAccomplices} exclude={[responsible?.id]} />
+            <PeopleField label={tr("Наблюдатели")} value={auditors} onChange={setAuditors} />
             <label className="flex items-center justify-between gap-3 cursor-pointer">
               <span>
-                <span className="block font-semibold text-[15px]">Принять работу после завершения</span>
-                <span className="block text-[13px] text-muted">Задача закроется только после вашей проверки</span>
+                <span className="block font-semibold text-[15px]">{tr("Принять работу после завершения")}</span>
+                <span className="block text-[13px] text-muted">{tr("Задача закроется только после вашей проверки")}</span>
               </span>
               <Toggle checked={review} onChange={setReview} />
             </label>
             {!editing && (
-              <Field label="Чек-лист">
+              <Field label={tr("Чек-лист")}>
                 <ul className="space-y-1 mb-2">
                   {checklist.map((c, i) => (
                     <li key={i} className="flex items-center gap-2 text-[14px] bg-raised rounded-lg px-2.5 py-1.5">
                       <span className="w-4 h-4 rounded border-2 border-line shrink-0" />
                       <span className="flex-1 truncate">{c}</span>
-                      <button type="button" className="text-faint hover:text-danger cursor-pointer" onClick={() => setChecklist((l) => l.filter((_, j) => j !== i))} aria-label="Удалить пункт">
+                      <button type="button" className="text-faint hover:text-danger cursor-pointer" onClick={() => setChecklist((l) => l.filter((_, j) => j !== i))} aria-label={tr("Удалить пункт")}>
                         <Icon name="x" className="w-4 h-4" />
                       </button>
                     </li>
@@ -191,7 +192,7 @@ const TaskForm = ({ open, onClose, initial = {}, task = null, onSaved }) => {
                 <div className="flex gap-2">
                   <input
                     className={inputClass}
-                    placeholder="Пункт чек-листа и Enter"
+                    placeholder={tr("Пункт чек-листа и Enter")}
                     value={checkText}
                     onChange={(e) => setCheckText(e.target.value)}
                     onKeyDown={(e) => {

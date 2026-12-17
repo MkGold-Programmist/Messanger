@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // Истории компании: общее состояние ряда кружков и просмотрщика + помощники.
 import { useEffect, useSyncExternalStore } from 'react'
 import { api } from './api'
@@ -25,11 +26,11 @@ export const BG_KEYS = Object.keys(BACKGROUNDS)
 export const REACTIONS = ['❤️', '🔥', '👏', '😂', '😮', '🎉', '👍', '🙏']
 
 export const DURATIONS = [
-  { h: 6, label: '6 ч' },
-  { h: 12, label: '12 ч' },
-  { h: 24, label: 'Сутки' },
-  { h: 48, label: '2 дня' },
-  { h: 168, label: 'Неделя' },
+  { h: 6, get label() { return tr('6 ч') } },
+  { h: 12, get label() { return tr('12 ч') } },
+  { h: 24, get label() { return tr('Сутки') } },
+  { h: 48, get label() { return tr('2 дня') } },
+  { h: 168, get label() { return tr('Неделя') } },
 ]
 
 // Сколько показывать одну историю без видео.
