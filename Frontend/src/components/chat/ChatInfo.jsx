@@ -106,7 +106,7 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
   }
 
   const deleteGroup = async () => {
-    if (!window.confirm(`Удалить ${noun} и всю переписку для всех участников?`)) return
+    if (!window.confirm(tr("Удалить {value0} и всю переписку для всех участников?", { value0: noun }))) return
     try {
       await api.del(`/api/chats/${chat.id}`)
     } catch (e) {
@@ -125,7 +125,7 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
     <aside className="fixed inset-0 z-40 md:static md:z-auto md:w-[360px] shrink-0 bg-panel md:border-l border-line flex flex-col animate-fade md:animate-none">
       <header className="h-14 sm:h-16 shrink-0 flex items-center gap-2 px-2 border-b border-line safe-top">
         <IconButton icon="x" label={tr("Закрыть")} onClick={onClose} />
-        <p className="font-bold flex-1">{isChannel ? 'Канал' : isGroup ? 'Группа' : chat.is_saved ? tr("Избранное") : tr("Профиль")}</p>
+        <p className="font-bold flex-1">{isChannel ? tr("Канал") : isGroup ? tr("Группа") : chat.is_saved ? tr("Избранное") : tr("Профиль")}</p>
         {isGroup && isAdmin && (
           <IconButton
             icon="edit"
@@ -144,7 +144,7 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
           <Avatar src={details.avatar} name={details.title} id={details.peer?.id || details.id} size={104} saved={chat.is_saved} group={isGroup} />
           <h2 className="mt-3 text-xl font-extrabold">{details.title}</h2>
           <p className={`text-sm ${peer?.online ? 'text-ok' : 'text-muted'}`}>
-            {isChannel ? `${details.members_count} ${plural(details.members_count, 'подписчик', 'подписчика', 'подписчиков')}` : isGroup ? `${membersLabel(details.members_count)}, ${details.online_count} в сети` : chat.is_saved ? 'Только вы видите этот чат' : lastSeen(peer)}
+            {isChannel ? `${details.members_count} ${plural(details.members_count, 'подписчик', 'подписчика', 'подписчиков')}` : isGroup ? tr("{value0}, {value1} в сети", { value0: membersLabel(details.members_count), value1: details.online_count }) : chat.is_saved ? tr("Только вы видите этот чат") : lastSeen(peer)}
           </p>
         </div>
 
@@ -313,7 +313,7 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
                             className="w-full px-4 py-2 text-left text-sm font-semibold hover:bg-hover cursor-pointer"
                             onClick={() => { setMemberMenu(null); run(() => api.patch(`/api/chats/${chat.id}/members/${m.id}`, { role: m.chat_role === 'admin' ? 'member' : 'admin' })) }}
                           >
-                            {m.chat_role === 'admin' ? 'Снять права админа' : 'Назначить админом'}
+                            {m.chat_role === 'admin' ? tr("Снять права админа") : tr("Назначить админом")}
                           </button>
                         )}
                         <button
@@ -358,7 +358,7 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
         </div>
 
         <div className="border-t border-line py-2 mb-6">
-          <Row icon={isGroup ? 'door' : 'trash'} label={<span className="text-danger font-semibold">{isChannel ? 'Отписаться от канала' : isGroup ? 'Покинуть группу' : chat.is_saved ? 'Очистить избранное' : 'Удалить чат'}</span>} onClick={leave} />
+          <Row icon={isGroup ? 'door' : 'trash'} label={<span className="text-danger font-semibold">{isChannel ? tr("Отписаться от канала") : isGroup ? tr("Покинуть группу") : chat.is_saved ? tr("Очистить избранное") : tr("Удалить чат")}</span>} onClick={leave} />
           {isGroup && isOwner && <Row icon="trash" label={<span className="text-danger font-semibold">{tr("Удалить")} {noun} {tr("для всех")}</span>} onClick={deleteGroup} />}
         </div>
       </div>

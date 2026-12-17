@@ -29,7 +29,7 @@ function Memory({ id }) {
     <form onSubmit={ask} className="grid gap-3">
       <label htmlFor="project-question">{tr("Вопрос по последним сообщениям проекта")}</label>
       <textarea id="project-question" maxLength={500} required className="bg-raised border border-line rounded-xl p-3" value={question} onChange={e => setQuestion(e.target.value)} />
-      <button className="justify-self-start text-accent-ink font-bold" disabled={busy || !question.trim()}>{busy ? 'Ищем ответ…' : 'Спросить помощника'}</button>
+      <button className="justify-self-start text-accent-ink font-bold" disabled={busy || !question.trim()}>{busy ? tr("Ищем ответ…") : tr("Спросить помощника")}</button>
     </form>
     {error && <p role="alert">{error}</p>}
     {answer && <div aria-live="polite" className="grid gap-3 mt-4"><p className="whitespace-pre-wrap">{answer.answer}</p>{answer.sources.map(s => <Link key={s.id} to={'/c/' + id + '?m=' + s.id} className="underline">{s.sender} · {s.excerpt}</Link>)}</div>}

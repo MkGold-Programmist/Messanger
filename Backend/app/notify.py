@@ -6,6 +6,7 @@ import re
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from .i18n import tr, render
 from . import webpush
 from .models import ONE_TO_ONE, Chat, ChatMember, Message, PushSubscription, User, Workspace
 from .security import decrypt_text, sign_reply_token
@@ -22,12 +23,6 @@ def _targets(db: Session, user_ids: list[str]) -> dict[str, list[webpush.Target]
     for sub in db.execute(select(PushSubscription).where(PushSubscription.user_id.in_(user_ids))).scalars():
         out.setdefault(sub.user_id, []).append(webpush.Target(sub.endpoint, sub.p256dh, sub.auth))
     return out
-
-
-def _chat_title(chat: Chat, sender: User | None) -> str:
-    if chat.type in ONE_TO_ONE:
-        return sender.display_name if sender else "CompWork"
-    return chat.title or "Чат"
 
 
 def message_jobs(db: Session, msg: Message) -> list[Job]:
@@ -53,7 +48,8 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
     if msg.ref_message_id and chat.direct_key == f"{msg.sender_id}:{msg.sender_id}":
         targets = _targets(db, [msg.sender_id])
         body = re.sub(r"\*\*|~~|```|`", "", text)[:180]
-        data = {"title": "🔔 Напоминание", "body": body, "tag": f"remind-{msg.id}", "url": f"/c/{msg.ref_chat_id}", "chat_id": chat.id, "message_id": msg.id}
+        language = sender.language if sender and sender.language else "ru"
+        data = {"lang": language, "title": tr(language, "🔔 Напоминание"), "body": body, "tag": f"remind-{msg.id}", "url": f"/c/{msg.ref_chat_id}", "chat_id": chat.id, "message_id": msg.id}
         return [(t, data) for t in targets.get(msg.sender_id, [])]
 
     people = {u.id: u for u in db.execute(select(User).where(User.id.in_([m.user_id for m in members]))).scalars()}
@@ -87,44 +83,42 @@ def message_jobs(db: Session, msg: Message) -> list[Job]:
     who = sender.display_name if sender else (msg.bot_name or "CompWork")
     handle = f"@{sender.username}" if sender else ""
     author = f"{who} · {handle}" if handle else who
-    if text.startswith("e2e:v1:"):
-        body = "🔒 Новое секретное сообщение"
-    elif msg.is_confidential:
-        body = "🔒 Конфиденциальное сообщение"
-    elif not previews:
-        body = "Новое сообщение"
-    elif msg.kind == "poll":
-        body = f"📊 Опрос: {text}"
-    elif msg.kind == "checklist":
-        body = f"☑️ Чек-лист: {text}"
-    elif msg.kind == "sticker":
-        body = "Стикер"
-    elif msg.kind in ("round", "location", "contact", "gif"):
-        body = preview_text(msg)
-    elif msg.file_id and not text:
-        body = "🎤 Голосовое сообщение" if msg.file and msg.file.mime.startswith("audio/") else f"📎 {msg.file.name if msg.file else 'Файл'}"
-    else:
-        body = SPOILER_RE.sub("▒▒▒", text)
-    if msg.request_kind:
-        label = {"approve": "Нужна ваша виза", "ack": "Ознакомьтесь", "task": "Вам поручение"}[msg.request_kind]
-        body = f"{label}: {body}"
-    if chat.type not in ONE_TO_ONE:
-        body = f"{author}: {body}"
-    body = re.sub(r"\*\*|~~|```|`", "", body)[:180]
-
-    payload = {
-        "title": ("⚡ Срочно · " if msg.urgent else "") + (author if chat.type in ONE_TO_ONE else _chat_title(chat, sender)),
-        "body": body,
-        "avatar": user_avatar(sender),
-        "tag": chat.id,
-        "url": f"/c/{chat.id}",
-        "chat_id": chat.id,
-        "message_id": msg.id,
-    }
+    media_preview = preview_text(msg) if msg.kind in ("round", "location", "contact", "gif") and previews and not msg.is_confidential else None
     jobs: list[Job] = []
     for uid, subs in targets.items():
-        mention = usernames.get(uid, "").lower() in mentioned
-        data = {**payload, "title": f"{payload['title']} · упомянули вас" if mention else payload["title"]}
+        language = people[uid].language or "ru"
+        if text.startswith("e2e:v1:"):
+            body = tr(language, "🔒 Новое секретное сообщение")
+        elif msg.is_confidential:
+            body = tr(language, "🔒 Конфиденциальное сообщение")
+        elif not previews:
+            body = tr(language, "Новое сообщение")
+        elif msg.kind == "poll":
+            body = tr(language, "📊 Опрос: {text}", text=text)
+        elif msg.kind == "checklist":
+            body = tr(language, "☑️ Чек-лист: {text}", text=text)
+        elif msg.kind == "sticker":
+            body = tr(language, "Стикер")
+        elif msg.kind in ("round", "location", "contact", "gif"):
+            body = tr(language, media_preview)
+        elif msg.file_id and not text:
+            body = tr(language, "🎤 Голосовое сообщение") if msg.file and msg.file.mime.startswith("audio/") else f"📎 {msg.file.name if msg.file else tr(language, 'Файл')}"
+        else:
+            body = SPOILER_RE.sub("▒▒▒", text)
+        if msg.request_kind:
+            label = {"approve": "Нужна ваша виза", "ack": "Ознакомьтесь", "task": "Вам поручение"}[msg.request_kind]
+            body = f"{tr(language, label)}: {body}"
+        if chat.type not in ONE_TO_ONE:
+            body = f"{author}: {body}"
+        body = re.sub(r"\*\*|~~|```|`", "", body)[:180]
+
+        title = author if chat.type in ONE_TO_ONE else chat.title or tr(language, "Чат")
+        if msg.urgent:
+            title = tr(language, "⚡ Срочно · {title}", title=title)
+        if usernames.get(uid, "").lower() in mentioned:
+            title = tr(language, "{title} · упомянули вас", title=title)
+        data = {"title": title, "body": body, "lang": language, "avatar": user_avatar(sender),
+                "tag": chat.id, "url": f"/c/{chat.id}", "chat_id": chat.id, "message_id": msg.id}
         # Ответить можно прямо из уведомления (кроме секретных чатов и каналов).
         if chat.type not in ("secret", "channel"):
             data["reply"] = sign_reply_token(uid, chat.id, msg.id)
@@ -138,7 +132,9 @@ def decision_jobs(db: Session, msg: Message, actor: User, decision: str) -> list
         return []
     labels = {"ack": "ознакомился(ась)", "approved": "согласовал(а) ✅", "rejected": "отклонил(а) ❌", "done": "выполнил(а) поручение ✅"}
     text = (decrypt_text(msg.text_enc) or "")[:80]
-    data = {"title": f"{actor.display_name} {labels.get(decision, decision)}", "body": text, "tag": f"visa-{msg.id}", "url": f"/c/{msg.chat_id}", "chat_id": msg.chat_id, "message_id": msg.id}
+    recipient = db.get(User, msg.sender_id)
+    language = recipient.language if recipient and recipient.language else "ru"
+    data = {"lang": language, "title": f"{actor.display_name} {tr(language, labels.get(decision, decision))}", "body": text, "tag": f"visa-{msg.id}", "url": f"/c/{msg.chat_id}", "chat_id": msg.chat_id, "message_id": msg.id}
     return [(t, data) for t in _targets(db, [msg.sender_id]).get(msg.sender_id, [])]
 
 
@@ -179,4 +175,12 @@ def deliver_simple(db_factory, user_ids: list[str], data: dict) -> None:
         return
     with db_factory() as db:
         targets = _targets(db, list(dict.fromkeys(user_ids)))
-    deliver(db_factory, [(t, data) for subs in targets.values() for t in subs])
+        if not targets:
+            return
+        languages = db.execute(select(User.id, User.language).where(User.id.in_(targets))).all()
+    jobs = []
+    for uid, preferred in languages:
+        language = preferred or "ru"
+        payload = {**data, "lang": language, "title": render(language, data["title"]), "body": render(language, data["body"])}
+        jobs.extend((target, payload) for target in targets[uid])
+    deliver(db_factory, jobs)

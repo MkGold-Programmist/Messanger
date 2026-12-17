@@ -28,8 +28,8 @@ const Row = ({ m, outgoing, onOpen }) => {
         <span className="block text-[14px] truncate mt-0.5">{m.text || m.file?.name}</span>
         <span className={`block text-[12px] mt-0.5 ${r.overdue ? 'text-danger font-semibold' : 'text-muted'}`}>
           {m.chat_type !== 'direct' ? `${m.chat_title} · ` : ''}
-          {outgoing && r.kind !== 'task' ? `${r.decisions.length} из ${r.required} · ` : ''}
-          {r.deadline ? (r.overdue ? 'срок истёк' : deadlineLabel(r.deadline)) : tr('без срока')}
+          {outgoing && r.kind !== 'task' ? tr("{value0} из {value1} · ", { value0: r.decisions.length, value1: r.required }) : ''}
+          {r.deadline ? (r.overdue ? tr("срок истёк") : deadlineLabel(r.deadline)) : tr('без срока')}
         </span>
       </span>
     </button>

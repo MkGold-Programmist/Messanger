@@ -123,7 +123,7 @@ const Digest = () => {
             <p className="text-[13px] font-semibold text-rail-muted first-letter:uppercase">{today}</p>
             <h2 className="font-display text-[22px] font-bold leading-tight mt-0.5">{d.greeting}</h2>
             <p className="text-[14px] text-white/85 mt-1">
-              {empty ? 'Срочного ничего нет.' : 'Вот что ждёт вас сегодня.'}
+              {empty ? tr("Срочного ничего нет.") : tr("Вот что ждёт вас сегодня.")}
             </p>
           </div>
         </div>
@@ -131,7 +131,7 @@ const Digest = () => {
           {d.my_celebration && (
             <div className="rounded-2xl p-3.5 bg-accent-soft text-accent-ink font-semibold flex items-center gap-3">
               <span className="text-3xl">{celebrationEmoji(d.my_celebration)}</span>
-              {d.my_celebration.kind === 'birthday' ? 'С днём рождения! Вся команда CompWork желает вам отличного дня!' : `Сегодня ${celebrationTitle(d.my_celebration)} — спасибо, что вы с нами!`}
+              {d.my_celebration.kind === 'birthday' ? tr("С днём рождения! Вся команда CompWork желает вам отличного дня!") : tr("Сегодня {value0} — спасибо, что вы с нами!", { value0: celebrationTitle(d.my_celebration) })}
             </div>
           )}
           <div className="grid grid-cols-3 gap-2">
@@ -147,7 +147,7 @@ const Digest = () => {
             <section>
               <h3 className="text-[13px] font-bold text-muted mb-1">{tr("Встречи")}</h3>
               {d.meetings.map((m) => (
-                <Row key={m.id} left={timeHM(m.starts_at)} title={m.title} sub={`до ${timeHM(m.ends_at)}${m.status === 'pending' ? ' · ждёт ответа' : ''}`} onClick={() => go('/calendar')} />
+                <Row key={m.id} left={timeHM(m.starts_at)} title={m.title} sub={tr("до {value0}{value1}", { value0: timeHM(m.ends_at), value1: m.status === 'pending' ? ' · ждёт ответа' : '' })} onClick={() => go('/calendar')} />
               ))}
             </section>
           )}
@@ -155,7 +155,7 @@ const Digest = () => {
             <section>
               <h3 className="text-[13px] font-bold text-muted mb-1">{tr("Задачи")}</h3>
               {d.overdue.map((t) => (
-                <Row key={t.id} danger left="просроч." title={`${t.high_priority ? '🔥 ' : ''}${t.title}`} sub={deadlineLabel(t.deadline)} onClick={() => go(`/tasks/${t.id}`)} />
+                <Row key={t.id} danger left={tr("просроч.")} title={`${t.high_priority ? '🔥 ' : ''}${t.title}`} sub={deadlineLabel(t.deadline)} onClick={() => go(`/tasks/${t.id}`)} />
               ))}
               {d.tasks_today.map((t) => (
                 <Row key={t.id} left={timeHM(t.deadline)} title={`${t.high_priority ? '🔥 ' : ''}${t.title}`} onClick={() => go(`/tasks/${t.id}`)} />

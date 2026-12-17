@@ -1,6 +1,8 @@
 """CRM: сделки по стадиям воронки, клиенты, история работы и аналитика."""
 from __future__ import annotations
 
+from ..i18n import Phrase
+
 from collections import defaultdict
 from datetime import datetime, timedelta
 
@@ -232,7 +234,7 @@ def create_deal(data: DealIn, background: BackgroundTasks, user: User = Depends(
     if responsible.id != user.id:
         background.add_task(
             notify.deliver_simple, SessionLocal, [responsible.id],
-            {"title": "💼 Вам передана сделка", "body": f"{user.display_name}: {data.title}"[:180], "tag": f"deal-{deal.id}", "url": f"/crm/{deal.id}"},
+            {"title": Phrase("💼 Вам передана сделка"), "body": f"{user.display_name}: {data.title}"[:180], "tag": f"deal-{deal.id}", "url": f"/crm/{deal.id}"},
         )
     return full_deal(db, deal, user)
 
@@ -272,7 +274,7 @@ def update_deal(deal_id: int, data: DealPatch, background: BackgroundTasks, user
         if new.id != user.id:
             background.add_task(
                 notify.deliver_simple, SessionLocal, [new.id],
-                {"title": "💼 Вам передана сделка", "body": dec(deal.title_enc)[:180], "tag": f"deal-{deal.id}", "url": f"/crm/{deal.id}"},
+                {"title": Phrase("💼 Вам передана сделка"), "body": dec(deal.title_enc)[:180], "tag": f"deal-{deal.id}", "url": f"/crm/{deal.id}"},
             )
     if data.stage and data.stage != deal.stage:
         if data.stage == "lost" and not (data.lost_reason or "").strip():

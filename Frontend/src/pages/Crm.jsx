@@ -24,7 +24,7 @@ const DealTile = ({ d, onOpen }) => (
     )}
     <div className="flex items-center gap-2 mt-2">
       <span className={`text-[12px] flex-1 truncate ${d.overdue ? 'text-danger font-semibold' : 'text-faint'}`}>
-        {d.close_date ? dueLabel(d.close_date) : d.days_in_stage ? `${d.days_in_stage} дн. на стадии` : 'сегодня на стадии'}
+        {d.close_date ? dueLabel(d.close_date) : d.days_in_stage ? tr("{value0} дн. на стадии", { value0: d.days_in_stage }) : tr("сегодня на стадии")}
       </span>
       {d.responsible && <Avatar src={d.responsible.avatar} name={d.responsible.display_name} id={d.responsible.id} size={22} />}
     </div>
@@ -56,10 +56,10 @@ const Deals = ({ mine, q, onOpen, reloadKey, onCreate }) => {
   }, [load, q, reloadKey])
 
   const move = async (deal, _from, to) => {
-    if (!deal.can_edit) return toast('Стадию меняет ответственный', 'error')
+    if (!deal.can_edit) return toast(tr("Стадию меняет ответственный"), 'error')
     let body = { stage: to }
     if (to === 'lost') {
-      const reason = window.prompt('Почему сделка провалена?')
+      const reason = window.prompt(tr("Почему сделка провалена?"))
       if (!reason || !reason.trim()) return
       body = { stage: to, lost_reason: reason.trim() }
     }
@@ -67,7 +67,7 @@ const Deals = ({ mine, q, onOpen, reloadKey, onCreate }) => {
     try {
       const next = await api.patch(`/api/crm/deals/${deal.id}`, body)
       setDeals((list) => list.map((d) => (d.id === deal.id ? next : d)))
-      if (to === 'won') toast(`🎉 Сделка «${deal.title}» выиграна!`)
+      if (to === 'won') toast(tr("🎉 Сделка «{value0}» выиграна!", { value0: deal.title }))
     } catch (e) {
       toast(e.message, 'error')
       load()
@@ -115,7 +115,7 @@ const ContactForm = ({ contact, onClose, onSaved }) => {
   const [f, setF] = useState({ name: '', company: '', position: '', phone: '', email: '', notes: '', ...(contact || {}) })
   const [busy, setBusy] = useState(false)
   const save = async () => {
-    if (!f.name.trim()) return toast('Укажите имя', 'error')
+    if (!f.name.trim()) return toast(tr("Укажите имя"), 'error')
     setBusy(true)
     const body = Object.fromEntries(['name', 'company', 'position', 'phone', 'email', 'notes'].map((k) => [k, (f[k] || '').trim() || null]))
     try {
@@ -132,7 +132,7 @@ const ContactForm = ({ contact, onClose, onSaved }) => {
     <Modal
       open
       onClose={onClose}
-      title={contact?.id ? tr("Клиент") : 'Новый клиент'}
+      title={contact?.id ? tr("Клиент") : tr("Новый клиент")}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>{tr("Отмена")}</Button>
@@ -165,7 +165,7 @@ const Contacts = ({ q }) => {
   }, [q, toast])
 
   const remove = async (c) => {
-    if (!window.confirm(`Удалить клиента «${c.name}»?`)) return
+    if (!window.confirm(tr("Удалить клиента «{value0}»?", { value0: c.name }))) return
     try {
       await api.del(`/api/crm/contacts/${c.id}`)
       setList((l) => l.filter((x) => x.id !== c.id))
@@ -190,7 +190,7 @@ const Contacts = ({ q }) => {
                 <Avatar name={c.name} id={`c${c.id}`} size={40} />
                 <button type="button" className="flex-1 min-w-0 text-left cursor-pointer" onClick={() => setEdit(c)}>
                   <p className="font-semibold truncate">{c.name}</p>
-                  <p className="text-[13px] text-muted truncate">{[c.company, c.position].filter(Boolean).join(', ') || 'Без компании'}</p>
+                  <p className="text-[13px] text-muted truncate">{[c.company, c.position].filter(Boolean).join(', ') || tr("Без компании")}</p>
                 </button>
                 <div className="hidden sm:flex flex-col items-end text-[13px] shrink-0">
                   {c.phone && <a href={`tel:${c.phone}`} className="text-accent-ink hover:underline">{c.phone}</a>}
@@ -239,9 +239,9 @@ const Analytics = () => {
           ]}
         />
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <Stat label={tr("Выиграно")} value={money(s.won_sum, 'RUB', true)} hint={`${s.won_count} сделок`} tone="ok" />
-          <Stat label={tr("В работе")} value={money(s.open_sum, 'RUB', true)} hint={`${s.open_count} сделок`} />
-          <Stat label={tr("Конверсия")} value={s.conversion == null ? '—' : `${s.conversion}%`} hint={`${s.lost_count} провалено`} tone={s.conversion != null && s.conversion < 30 ? 'bad' : undefined} />
+          <Stat label={tr("Выиграно")} value={money(s.won_sum, 'RUB', true)} hint={tr("{value0} сделок", { value0: s.won_count })} tone="ok" />
+          <Stat label={tr("В работе")} value={money(s.open_sum, 'RUB', true)} hint={tr("{value0} сделок", { value0: s.open_count })} />
+          <Stat label={tr("Конверсия")} value={s.conversion == null ? '—' : `${s.conversion}%`} hint={tr("{value0} провалено", { value0: s.lost_count })} tone={s.conversion != null && s.conversion < 30 ? 'bad' : undefined} />
           <Stat label={tr("Средний чек")} value={s.avg_won ? money(s.avg_won, 'RUB', true) : '—'} hint={tr("по выигранным")} />
         </div>
         <section className="bg-panel rounded-2xl border border-line p-4">
@@ -337,7 +337,7 @@ const Crm = () => {
               )}
               <div className="relative flex-1 sm:w-56">
                 <Icon name="search" className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
-                <input className={`${inputClass} !h-8.5 pl-9 text-[14px]`} placeholder={tab === 'deals' ? 'Сделка или клиент' : 'Имя, компания, телефон'} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tr("Поиск")} />
+                <input className={`${inputClass} !h-8.5 pl-9 text-[14px]`} placeholder={tab === 'deals' ? tr("Сделка или клиент") : tr("Имя, компания, телефон")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tr("Поиск")} />
               </div>
             </div>
           )}

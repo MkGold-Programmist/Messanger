@@ -20,7 +20,7 @@ const Section = ({ title, description, children }) => (
 // Send and favorite are separate keyboard-accessible controls. Right click still works.
 const StickerCell = ({ ref_, file, title, onPick, onFav, fav, busy }) => (
   <div className="cw-sticker-cell">
-    <button type="button" aria-label={`Отправить: ${title}`} title={title} onClick={()=>onPick(ref_)} onContextMenu={e=>{e.preventDefault();if(!busy)onFav(ref_)}} className="cw-sticker-send">
+    <button type="button" aria-label={tr("Отправить: {value0}", { value0: title })} title={title} onClick={()=>onPick(ref_)} onContextMenu={e=>{e.preventDefault();if(!busy)onFav(ref_)}} className="cw-sticker-send">
       {ref_.startsWith('bastion/cw-') && stickerByName[ref_.slice(8)] ? <CompWorkSticker name={ref_.slice(8)} size={60} caption={false}/> : ref_.startsWith('bastion/') ? <BastionSticker name={ref_.slice(8)} size={60} caption={false}/> : <StickerView sticker={ref_} file={file} size={60}/>}
       <span>{title}</span>
     </button>
@@ -76,7 +76,7 @@ const StickersTab = ({ onSticker, onError }) => {
       </div>
       <div className="cw-sticker-scroll">
         {sections.map(s=><Section key={s.id} title={s.title} description={s.description}>{s.refs.map(cell)}</Section>)}
-        {!sections.length&&<p className="cw-sticker-empty">{query?tr("Ничего не нашлось. Попробуйте другое слово."):category==='favorites'?'Нажмите на звёздочку, чтобы сохранить стикер.':'Здесь пока нет стикеров.'}</p>}
+        {!sections.length&&<p className="cw-sticker-empty">{query?tr("Ничего не нашлось. Попробуйте другое слово."):category==='favorites'?tr("Нажмите на звёздочку, чтобы сохранить стикер."):tr("Здесь пока нет стикеров.")}</p>}
         {!data&&!failed&&<div className="py-3 grid place-items-center"><Spinner className="w-5 h-5"/></div>}
         {failed&&<p className="cw-sticker-empty" role="status">{tr("Сетевые наборы недоступны. Встроенные стикеры можно отправлять.")}</p>}
       </div>
@@ -223,7 +223,7 @@ const GifTab = ({ onGif, onError }) => {
           ) : (
             <p className="py-6 text-center text-[13px] text-muted">{tr("Ничего не нашлось")}</p>
           )}
-          {provider && <p className="text-[10.5px] text-faint text-right mt-1">{provider === 'KLIPY' ? 'Powered by KLIPY' : `Поиск через ${provider}`}</p>}
+          {provider && <p className="text-[10.5px] text-faint text-right mt-1">{provider === 'KLIPY' ? 'Powered by KLIPY' : tr("Поиск через {value0}", { value0: provider })}</p>}
         </>
       ) : data.items.length ? (
         <div className="grid grid-cols-3 sm:grid-cols-4 gap-1">

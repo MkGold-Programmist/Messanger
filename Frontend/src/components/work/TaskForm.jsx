@@ -54,7 +54,7 @@ const TaskForm = ({ open, onClose, initial = {}, task = null, onSaved }) => {
   }
 
   const save = async () => {
-    if (!title.trim()) return toast('Назовите задачу', 'error')
+    if (!title.trim()) return toast(tr("Назовите задачу"), 'error')
     setBusy(true)
     const body = {
       title: title.trim(),
@@ -79,7 +79,7 @@ const TaskForm = ({ open, onClose, initial = {}, task = null, onSaved }) => {
           project_chat_id: initial.project_chat_id || null,
           deal_id: initial.deal_id || null,
         })
-        toast(responsible.id === user.id ? 'Задача создана' : `Задача поставлена: ${responsible.display_name}`)
+        toast(responsible.id === user.id ? tr("Задача создана") : tr("Задача поставлена: {value0}", { value0: responsible.display_name }))
       }
       workChanged()
       onSaved?.(saved)
@@ -96,11 +96,11 @@ const TaskForm = ({ open, onClose, initial = {}, task = null, onSaved }) => {
       open={open}
       onClose={onClose}
       wide
-      title={editing ? 'Редактировать задачу' : tr("Новая задача")}
+      title={editing ? tr("Редактировать задачу") : tr("Новая задача")}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>{tr("Отмена")}</Button>
-          <Button onClick={save} loading={busy}>{editing ? tr("Сохранить") : 'Поставить задачу'}</Button>
+          <Button onClick={save} loading={busy}>{editing ? tr("Сохранить") : tr("Поставить задачу")}</Button>
         </>
       }
     >

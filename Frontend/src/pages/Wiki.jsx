@@ -109,7 +109,7 @@ const TreeNode = ({ node, depth, current, open, toggle, onOpen }) => {
             toggle(node.id)
           }}
           className={`w-6 h-6 grid place-items-center rounded text-faint hover:text-fg ${hasKids ? 'cursor-pointer' : 'invisible'}`}
-          aria-label={expanded ? 'Свернуть' : 'Развернуть'}
+          aria-label={expanded ? tr("Свернуть") : tr("Развернуть")}
         >
           <Icon name="chevron" className={`w-3.5 h-3.5 transition ${expanded ? 'rotate-90' : ''}`} />
         </button>
@@ -196,7 +196,7 @@ const Editor = ({ page, parentId, pages, onCancel, onSaved }) => {
         {canAccess && (
           <label className="flex items-center gap-2 cursor-pointer">
             <Toggle checked={openEdit} onChange={setOpenEdit} />
-            <span>{openEdit ? 'Править могут все' : 'Правит только автор'}</span>
+            <span>{openEdit ? tr("Править могут все") : tr("Правит только автор")}</span>
           </label>
         )}
       </div>
@@ -212,7 +212,7 @@ const Editor = ({ page, parentId, pages, onCancel, onSaved }) => {
             </>
           )}
           <button type="button" onClick={() => setPreview((v) => !v)} className="ml-auto h-7 px-2.5 rounded-md hover:bg-hover font-semibold text-accent-ink cursor-pointer">
-            {preview ? tr("Редактировать") : 'Предпросмотр'}
+            {preview ? tr("Редактировать") : tr("Предпросмотр")}
           </button>
         </div>
         {preview ? (
@@ -222,7 +222,7 @@ const Editor = ({ page, parentId, pages, onCancel, onSaved }) => {
             value={body}
             onChange={(e) => setBody(e.target.value)}
             onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 's' && (e.preventDefault(), save())}
-            placeholder={'Пишите как в заметках.\n\n## Заголовок\n- пункт списка\n- [ ] задача\n**жирный**, _курсив_, ссылки https://…'}
+            placeholder={tr("Пишите как в заметках.\n\n## Заголовок\n- пункт списка\n- [ ] задача\n**жирный**, _курсив_, ссылки https://…")}
             aria-label={tr("Текст страницы")}
             className="w-full min-h-[420px] p-4 bg-transparent outline-none resize-y text-[14.5px] leading-relaxed font-[inherit]"
           />
@@ -245,7 +245,7 @@ const HistoryModal = ({ page, onClose, onRestored }) => {
     api.get(`/api/wiki/${page.id}/history`).then(setList).catch((e) => toast(e.message, 'error'))
   }, [page.id, toast])
   const restore = async (r) => {
-    if (!window.confirm('Вернуть эту версию? Текущая сохранится в истории.')) return
+    if (!window.confirm(tr("Вернуть эту версию? Текущая сохранится в истории."))) return
     try {
       onRestored(await api.patch(`/api/wiki/${page.id}`, { title: r.title, body: r.body }))
       onClose()
@@ -358,10 +358,10 @@ const Wiki = () => {
     setMode('view')
     if (p.id !== id) navigate(`/wiki/${p.id}`)
     else setPage(p)
-    toast('Сохранено')
+    toast(tr("Сохранено"))
   }
   const remove = async () => {
-    if (!window.confirm(`Удалить «${page.title}»? Вложенные страницы поднимутся на уровень выше.`)) return
+    if (!window.confirm(tr("Удалить «{value0}»? Вложенные страницы поднимутся на уровень выше.", { value0: page.title }))) return
     try {
       await api.del(`/api/wiki/${page.id}`)
       loadTree()
@@ -455,7 +455,7 @@ const Wiki = () => {
             <h1 className="font-display font-bold text-[28px] leading-tight break-words">{page.title}</h1>
             <p className="text-[12.5px] text-muted mt-1">
               {tr("Обновил(а)")} {page.updated_by?.display_name || page.created_by?.display_name} {when(page.updated_at)}
-              {!page.open_edit && ' · правит только автор'}
+              {!page.open_edit && tr(" · правит только автор")}
             </p>
           </div>
         </header>
@@ -463,7 +463,7 @@ const Wiki = () => {
           {page.can_edit && <Button variant="soft" className="h-8 px-3 text-[13px]" onClick={() => setMode('edit')}><Icon name="edit" className="w-4 h-4" />{tr("Изменить")}</Button>}
           <Button variant="soft" className="h-8 px-3 text-[13px]" onClick={() => startNew(page.id)}><Icon name="plus" className="w-4 h-4" />{tr("Вложенная страница")}</Button>
           {page.revisions > 0 && <Button variant="soft" className="h-8 px-3 text-[13px]" onClick={() => setHistory(true)}><Icon name="history" className="w-4 h-4" />{tr("История ·")} {page.revisions}</Button>}
-          <Button variant="soft" className="h-8 px-3 text-[13px]" onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/wiki/${page.id}`).then(() => toast('Ссылка скопирована'))}><Icon name="link" className="w-4 h-4" />{tr("Ссылка")}</Button>
+          <Button variant="soft" className="h-8 px-3 text-[13px]" onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/wiki/${page.id}`).then(() => toast(tr("Ссылка скопирована")))}><Icon name="link" className="w-4 h-4" />{tr("Ссылка")}</Button>
           {page.can_delete && <Button variant="danger" className="h-8 px-3 text-[13px]" onClick={remove}><Icon name="trash" className="w-4 h-4" />{tr("Удалить")}</Button>}
         </div>
         <div className="mt-4">{page.body.trim() ? <WikiBody text={page.body} /> : <p className="text-muted italic">{tr("Страница пока пустая.")}</p>}</div>
@@ -491,7 +491,7 @@ const Wiki = () => {
       <main className={`${id || mode === 'new' ? 'flex' : 'hidden md:flex'} flex-1 min-w-0 flex-col min-h-0`}>
         <div className="md:hidden shrink-0 h-12 flex items-center px-1.5 bg-panel border-b border-line safe-top">
           <IconButton icon="back" label={tr("К списку страниц")} onClick={() => { setMode('view'); navigate('/wiki') }} />
-          <span className="font-semibold truncate">{mode === 'new' ? tr("Новая страница") : page?.title || 'База знаний'}</span>
+          <span className="font-semibold truncate">{mode === 'new' ? tr("Новая страница") : page?.title || tr("База знаний")}</span>
         </div>
         <div className="flex-1 overflow-y-auto">{content}</div>
       </main>

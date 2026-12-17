@@ -93,7 +93,7 @@ const DealCard = ({ dealId, onClose, onChanged }) => {
 
   const close = (won) => {
     if (won) return patch({ stage: 'won' })
-    const reason = window.prompt('Почему сделка провалена? (цена, конкурент, нет бюджета…)')
+    const reason = window.prompt(tr("Почему сделка провалена? (цена, конкурент, нет бюджета…)"))
     if (reason && reason.trim()) patch({ stage: 'lost', lost_reason: reason.trim() })
   }
 
@@ -112,12 +112,12 @@ const DealCard = ({ dealId, onClose, onChanged }) => {
   }
 
   const remove = async () => {
-    if (!window.confirm('Удалить сделку вместе с историей?')) return
+    if (!window.confirm(tr("Удалить сделку вместе с историей?"))) return
     try {
       await api.del(`/api/crm/deals/${dealId}`)
       onChanged?.(null, dealId)
       onClose()
-      toast('Сделка удалена')
+      toast(tr("Сделка удалена"))
     } catch (e) {
       toast(e.message, 'error')
     }
@@ -150,7 +150,7 @@ const DealCard = ({ dealId, onClose, onChanged }) => {
             <div className="flex items-center gap-2 mb-1.5 flex-wrap">
               <Pill color={st.color} solid={closed}>{st.label}</Pill>
               {deal.overdue && <Pill color="#d71f2b">{tr("Срок закрытия прошёл")}</Pill>}
-              {!closed && <span className="text-[12px] text-muted">{deal.days_in_stage ? `${deal.days_in_stage} дн. на стадии` : 'сегодня на стадии'}</span>}
+              {!closed && <span className="text-[12px] text-muted">{deal.days_in_stage ? tr("{value0} дн. на стадии", { value0: deal.days_in_stage }) : tr("сегодня на стадии")}</span>}
             </div>
             <h2 className="font-display font-bold text-[21px] leading-snug break-words">{deal.title}</h2>
             <p className="font-display font-bold text-[28px] mt-1 tabular-nums">{money(deal.amount, deal.currency)}</p>
@@ -258,7 +258,7 @@ const DealCard = ({ dealId, onClose, onChanged }) => {
               <div className="flex gap-2">
                 <input
                   className={`${inputClass} !h-10`}
-                  placeholder={kind === 'call' ? 'Итоги звонка' : kind === 'meeting' ? 'Итоги встречи' : kind === 'email' ? 'О чём письмо' : 'Заметка по сделке'}
+                  placeholder={kind === 'call' ? tr("Итоги звонка") : kind === 'meeting' ? tr("Итоги встречи") : kind === 'email' ? tr("О чём письмо") : tr("Заметка по сделке")}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   maxLength={4000}

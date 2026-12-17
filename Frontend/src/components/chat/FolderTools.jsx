@@ -51,7 +51,7 @@ export const FolderEditor = ({ open, folder, chats, onClose, onSaved, toast }) =
     <Modal
       open={open}
       onClose={onClose}
-      title={folder?.id ? 'Папка' : tr("Новая папка")}
+      title={folder?.id ? tr("Папка") : tr("Новая папка")}
       wide
       footer={
         <>

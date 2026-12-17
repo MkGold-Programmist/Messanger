@@ -179,7 +179,7 @@ export const RoundRecorder = ({ open, onClose, onSend, onError }) => {
     <div className="fixed inset-0 z-[85] flex flex-col items-center justify-center gap-6 bg-black/80 backdrop-blur-md animate-fade" role="dialog" aria-modal="true" aria-label={tr("Видеосообщение")}>
       <p className="text-white/90 font-semibold text-[15px] flex items-center gap-2">
         {phase === 'recording' && <span className="w-2.5 h-2.5 rounded-full bg-danger animate-pulse" />}
-        {phase === 'preview' ? 'Предпросмотр' : phase === 'recording' ? fmt(seconds) : 'Включаю камеру…'}
+        {phase === 'preview' ? tr("Предпросмотр") : phase === 'recording' ? fmt(seconds) : tr("Включаю камеру…")}
         {phase === 'recording' && <span className="text-white/50 font-normal">/ {fmt(ROUND_MAX_SECONDS)}</span>}
       </p>
       <div className="relative rounded-full" style={{ width: size, height: size }}>
@@ -311,7 +311,7 @@ export const RoundVideo = ({ file }) => {
   const big = active
   return (
     <div ref={box} className={`relative select-none transition-all duration-300 ${big ? 'w-[248px] h-[248px] sm:w-[300px] sm:h-[300px]' : 'w-[200px] h-[200px] sm:w-[232px] sm:h-[232px]'}`}>
-      <button type="button" onClick={toggle} className="absolute inset-0 rounded-full overflow-hidden bg-black/20 shadow-[var(--bubble-shadow)] cursor-pointer" aria-label={active && playing ? 'Пауза' : 'Смотреть видеосообщение'}>
+      <button type="button" onClick={toggle} className="absolute inset-0 rounded-full overflow-hidden bg-black/20 shadow-[var(--bubble-shadow)] cursor-pointer" aria-label={active && playing ? tr("Пауза") : tr("Смотреть видеосообщение")}>
         {src ? (
           <video
             ref={ref}
@@ -372,7 +372,7 @@ export const LocationCard = ({ loc, mine, meta }) => {
         <MapView lat={loc.lat} lon={loc.lon} width={260} height={150} />
       </a>
       <div className="px-1.5 pt-1.5">
-        <p className="font-semibold text-[14px] flex items-center gap-1.5">📍 {loc.title || 'Геопозиция'}</p>
+        <p className="font-semibold text-[14px] flex items-center gap-1.5">📍 {loc.title || tr("Геопозиция")}</p>
         <p className={`text-[12px] ${mine ? 'opacity-75' : 'text-muted'}`}>
           {loc.lat.toFixed(5)}, {loc.lon.toFixed(5)}{loc.accuracy ? ` · ${accuracyLabel(loc.accuracy)}` : ''}
         </p>

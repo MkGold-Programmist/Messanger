@@ -99,7 +99,7 @@ const ThreadPanel = ({ root, chatMessages, meId, meUsername, isGroup, canPost, m
         <IconButton icon="x" label={tr("Закрыть обсуждение")} onClick={onClose} />
         <div className="flex-1 min-w-0">
           <p className="font-bold">{tr("Обсуждение")}</p>
-          <p className="text-[12.5px] text-muted">{replies.length ? `${replies.length} ${plural(replies.length, 'ответ', 'ответа', 'ответов')}` : 'пока без ответов'}</p>
+          <p className="text-[12.5px] text-muted">{replies.length ? `${replies.length} ${plural(replies.length, 'ответ', 'ответа', 'ответов')}` : tr("пока без ответов")}</p>
         </div>
         <IconButton icon="reply" label={tr("Показать в чате")} onClick={() => onJump(root.id)} />
       </header>
@@ -107,7 +107,7 @@ const ThreadPanel = ({ root, chatMessages, meId, meUsername, isGroup, canPost, m
         {bubble(head)}
         <div className="flex items-center gap-3 px-4 my-3 text-[12.5px] font-semibold text-muted">
           <span className="flex-1 h-px bg-line" />
-          {replies.length ? `${replies.length} ${plural(replies.length, 'ответ', 'ответа', 'ответов')}` : 'Начните обсуждение'}
+          {replies.length ? `${replies.length} ${plural(replies.length, 'ответ', 'ответа', 'ответов')}` : tr("Начните обсуждение")}
           <span className="flex-1 h-px bg-line" />
         </div>
         {loading && !replies.length ? <div className="py-6 grid place-items-center"><Spinner /></div> : replies.map(bubble)}

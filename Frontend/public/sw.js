@@ -1,3 +1,10 @@
+const pushLabels = {
+  ru: ['Ответить', 'Сообщение…', 'Прочитано', 'Не удалось отправить ответ', 'Откройте чат и отправьте сообщение ещё раз.'],
+  en: ['Reply', 'Message…', 'Mark as read', 'Could not send reply', 'Open the chat and send your message again.'],
+  tg: ['Ҷавоб додан', 'Паём…', 'Ҳамчун хондашуда қайд кардан', 'Ҷавоб фиристода нашуд', 'Чатро кушоед ва паёмро аз нав фиристед.'],
+}
+const labelsFor = lang => Object.hasOwn(pushLabels, lang) ? pushLabels[lang] : pushLabels.ru
+
 /* CompWork service worker: push-уведомления и быстрый повторный запуск. */
 const CACHE = 'compwork-shell-v4'
 
@@ -67,19 +74,21 @@ self.addEventListener('push', (event) => {
         visible.forEach((w) => w.postMessage({ type: 'bastion:push', data }))
         return
       }
+      const labels = labelsFor(data.lang)
       await self.registration.showNotification(data.title || 'CompWork', {
         body: data.body || '',
         tag: data.tag || undefined,
         renotify: Boolean(data.tag),
         icon: data.avatar?.startsWith('/api/media/u/') ? data.avatar : '/icons/icon-192.png',
         badge: '/icons/badge-72.png',
-        data: { url: data.url || '/', reply: data.reply || null },
+        lang: data.lang || 'ru',
+        data: { lang: data.lang, url: data.url || '/', reply: data.reply || null },
         vibrate: [80, 40, 80],
         // Ответ прямо из уведомления (Android, Windows, macOS Chrome) — без открытия приложения.
         actions: data.reply
           ? [
-              { action: 'reply', type: 'text', title: 'Ответить', placeholder: 'Сообщение…' },
-              { action: 'read', title: 'Прочитано' },
+              { action: 'reply', type: 'text', title: labels[0], placeholder: labels[1] },
+              { action: 'read', title: labels[2] },
             ]
           : [],
       })
@@ -105,8 +114,8 @@ self.addEventListener('notificationclick', (event) => {
           if (!res.ok) throw new Error(String(res.status))
         })
         .catch(() =>
-          self.registration.showNotification('Не удалось отправить ответ', {
-            body: 'Откройте чат и отправьте сообщение ещё раз.',
+          self.registration.showNotification(labelsFor(event.notification.data?.lang)[3], {
+            body: labelsFor(event.notification.data?.lang)[4],
             icon: '/icons/icon-192.png',
             badge: '/icons/badge-72.png',
             data: { url },

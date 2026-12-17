@@ -26,7 +26,7 @@ export const CongratsModal = ({ celebration, onClose, onDone }) => {
     setBusy(true)
     try {
       await api.post('/api/feed', { kind: 'celebrate', text: text.trim(), thanks_to: [c.user.id] })
-      toast('Поздравление опубликовано в ленте 🎉')
+      toast(tr("Поздравление опубликовано в ленте 🎉"))
       onDone?.()
       onClose()
     } catch (e) {

@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // Регистрация service worker и подписка на Web Push.
 import { api } from './api'
 
@@ -26,11 +27,11 @@ export const currentSubscription = async () => {
 
 // Включить уведомления: разрешение браузера → подписка → сохранение на сервере.
 export const enablePush = async () => {
-  if (!pushSupported()) throw new Error(isIosBrowser() ? 'На iPhone добавьте CompWork на экран «Домой» (Поделиться → На экран «Домой») и включите уведомления там.' : 'Этот браузер не поддерживает уведомления')
+  if (!pushSupported()) throw new Error(isIosBrowser() ? tr("На iPhone добавьте CompWork на экран «Домой» (Поделиться → На экран «Домой») и включите уведомления там.") : tr("Этот браузер не поддерживает уведомления"))
   const permission = await Notification.requestPermission()
-  if (permission !== 'granted') throw new Error('Уведомления запрещены. Разрешите их в настройках сайта (значок замка в адресной строке).')
+  if (permission !== 'granted') throw new Error(tr("Уведомления запрещены. Разрешите их в настройках сайта (значок замка в адресной строке)."))
   const { enabled, public_key: key } = await api.get('/api/push/key')
-  if (!enabled) throw new Error('На сервере не настроены push-уведомления')
+  if (!enabled) throw new Error(tr("На сервере не настроены push-уведомления"))
   const reg = await registerServiceWorker()
   let sub = await reg.pushManager.getSubscription()
   // Ключ сервера сменился — старая подписка недействительна.

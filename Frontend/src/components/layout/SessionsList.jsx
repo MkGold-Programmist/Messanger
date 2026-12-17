@@ -17,10 +17,10 @@ const SessionsList = () => {
   }, [load])
 
   const end = async (s) => {
-    if (!window.confirm(`Завершить сеанс «${s.device}»? На том устройстве потребуется войти заново.`)) return
+    if (!window.confirm(tr("Завершить сеанс «{value0}»? На том устройстве потребуется войти заново.", { value0: s.device }))) return
     try {
       await api.del(`/api/auth/sessions/${s.id}`)
-      toast('Сеанс завершён')
+      toast(tr("Сеанс завершён"))
       load()
     } catch (e) {
       toast(e.message, 'error')
@@ -28,10 +28,10 @@ const SessionsList = () => {
   }
 
   const endOthers = async () => {
-    if (!window.confirm('Завершить все сеансы, кроме этого?')) return
+    if (!window.confirm(tr("Завершить все сеансы, кроме этого?"))) return
     try {
       acceptAuth(await api.post('/api/auth/logout-all'))
-      toast('Остальные сеансы завершены')
+      toast(tr("Остальные сеансы завершены"))
       load()
     } catch (e) {
       toast(e.message, 'error')
@@ -53,7 +53,7 @@ const SessionsList = () => {
             <span className="flex-1 min-w-0">
               <span className="block font-semibold truncate">{s.device}</span>
               <span className="block text-[13px] text-muted truncate">
-                {s.current ? 'Это устройство' : `Активность: ${listTime(s.last_used_at)}`}
+                {s.current ? tr("Это устройство") : tr("Активность: {value0}", { value0: listTime(s.last_used_at) })}
                 {s.ip ? ` · ${s.ip}` : ''}
               </span>
             </span>

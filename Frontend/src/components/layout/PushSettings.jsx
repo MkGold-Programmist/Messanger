@@ -27,12 +27,12 @@ const PushSettings = () => {
         await enablePush()
         setState('on')
         setPushActive(true)
-        toast('Уведомления включены')
+        toast(tr("Уведомления включены"))
       } else {
         await disablePush()
         setState('off')
         setPushActive(false)
-        toast('Уведомления выключены')
+        toast(tr("Уведомления выключены"))
       }
     } catch (e) {
       if (Notification?.permission === 'denied') setState('denied')
@@ -46,7 +46,7 @@ const PushSettings = () => {
     setBusy(true)
     try {
       const r = await api.post('/api/push/test')
-      toast(r.delivered ? 'Проверочное уведомление отправлено' : 'Push-сервис не принял уведомление — попробуйте выключить и включить снова', r.delivered ? 'info' : 'error')
+      toast(r.delivered ? tr("Проверочное уведомление отправлено") : tr("Push-сервис не принял уведомление — попробуйте выключить и включить снова"), r.delivered ? 'info' : 'error')
     } catch (e) {
       toast(e.message, 'error')
     } finally {

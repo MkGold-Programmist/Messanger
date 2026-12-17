@@ -65,7 +65,7 @@ const PostComposer = ({ onPosted }) => {
       setKind('post')
       setFocused(false)
       onPosted(post)
-      toast(kind === 'thanks' ? 'Благодарность отправлена — коллеги получат уведомление' : 'Опубликовано')
+      toast(kind === 'thanks' ? tr("Благодарность отправлена — коллеги получат уведомление") : tr("Опубликовано"))
     } catch (e) {
       toast(e.message, 'error')
     } finally {
@@ -129,7 +129,7 @@ const PostComposer = ({ onPosted }) => {
             </button>
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) setFile(f); e.target.value = '' }} />
             <Button className="ml-auto" loading={busy} disabled={!ready} onClick={submit}>
-              {kind === 'thanks' ? `${badge} Поблагодарить` : 'Опубликовать'}
+              {kind === 'thanks' ? tr("{value0} Поблагодарить", { value0: badge }) : tr("Опубликовать")}
             </Button>
           </div>
         </div>
@@ -198,7 +198,7 @@ const PostCard = ({ post, onChange, onRemove, delay = 0 }) => {
     }
   }
   const remove = async () => {
-    if (!window.confirm('Удалить публикацию?')) return
+    if (!window.confirm(tr("Удалить публикацию?"))) return
     try {
       await api.del(`/api/feed/${post.id}`)
       onRemove(post.id)
@@ -213,7 +213,7 @@ const PostCard = ({ post, onChange, onRemove, delay = 0 }) => {
         <div className={`px-4 py-3 flex items-center gap-3 ${post.kind === 'thanks' ? 'bg-[linear-gradient(120deg,#fff4d6,#ffe1c7)] dark:bg-[linear-gradient(120deg,#3a2e12,#3b2418)]' : 'bg-[linear-gradient(120deg,#efe6ff,#ffe0f0)] dark:bg-[linear-gradient(120deg,#2a2140,#3a1d2e)]'}`}>
           <span className="text-4xl drop-shadow-sm" aria-hidden="true">{post.kind === 'thanks' ? post.badge || '🏆' : '🎉'}</span>
           <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-bold opacity-70">{post.kind === 'thanks' ? 'Спасибо' : 'Поздравляем'}</p>
+            <p className="text-[12px] font-bold opacity-70">{post.kind === 'thanks' ? tr("Спасибо") : tr("Поздравляем")}</p>
             <div className="flex items-center gap-2 mt-0.5 flex-wrap">
               <AvatarStack users={post.thanks_to} size={26} max={5} />
               <span className="font-bold text-[14px] truncate">{post.thanks_to.map((u) => u.display_name).join(', ')}</span>
@@ -225,7 +225,7 @@ const PostCard = ({ post, onChange, onRemove, delay = 0 }) => {
         <header className="flex items-center gap-3">
           <Avatar src={post.author?.avatar} name={post.author?.display_name} id={post.author?.id} size={40} />
           <div className="min-w-0 flex-1">
-            <p className="font-bold text-[14.5px] truncate">{post.author?.display_name || 'Сотрудник'}</p>
+            <p className="font-bold text-[14.5px] truncate">{post.author?.display_name || tr("Сотрудник")}</p>
             <p className="text-[12px] text-muted flex items-center gap-1.5 flex-wrap">
               {when(post.created_at)}
               {post.edited_at && <span>{tr("· изм.")}</span>}
@@ -291,7 +291,7 @@ const PostCard = ({ post, onChange, onRemove, delay = 0 }) => {
             className={`h-9 px-3 rounded-full inline-flex items-center gap-1.5 text-[13.5px] font-semibold cursor-pointer transition ${post.liked ? 'bg-accent-soft text-accent-ink' : 'bg-hover text-muted hover:text-fg'}`}
           >
             <span className={`text-base leading-none transition ${post.liked ? 'scale-110' : 'grayscale opacity-70'}`}>❤️</span>
-            {post.likes > 0 ? post.likes : 'Нравится'}
+            {post.likes > 0 ? post.likes : tr("Нравится")}
           </button>
           {post.likers.length > 0 && (
             <span className="flex items-center gap-1.5 text-[12px] text-muted min-w-0" title={post.likers.map((u) => u.display_name).join(', ')}>

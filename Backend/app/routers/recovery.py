@@ -80,7 +80,7 @@ def forgot(data: ForgotIn, request: Request, background: BackgroundTasks, db: Se
         ) or 0
         if sent_recently < PER_USER_HOUR:
             token = _new_reset(db, user, request, minutes=LINK_MINUTES)
-            subject, text, html = mailer.reset_email(ws.name, user.display_name, f"{cfg.app_url}/reset?token={token}", LINK_MINUTES)
+            subject, text, html = mailer.reset_email(ws.name, user.display_name, f"{cfg.app_url}/reset?token={token}", LINK_MINUTES, user.language)
             background.add_task(_send_safely, cfg, user.email, subject, text, html, ws.name)
     db.commit()
     # Одинаковый ответ для существующих и несуществующих адресов.
@@ -127,7 +127,7 @@ def reset_password(data: ResetIn, request: Request, background: BackgroundTasks,
     ws = get_workspace(db)
     cfg = mailer.config(ws)
     if cfg is not None:
-        subject, text, html = mailer.changed_email(ws.name, user.display_name, client_ip(request))
+        subject, text, html = mailer.changed_email(ws.name, user.display_name, client_ip(request), user.language)
         background.add_task(_send_safely, cfg, user.email, subject, text, html, ws.name)
     return {"ok": True, "username": user.username}
 
@@ -161,7 +161,7 @@ def test_mail(request: Request, admin: User = Depends(require_admin), db: Sessio
     cfg = mailer.config(ws)
     if cfg is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Укажите сервер SMTP и адрес отправителя")
-    subject, text, html = mailer.test_email(ws.name)
+    subject, text, html = mailer.test_email(ws.name, admin.language)
     try:
         mailer.send(cfg, admin.email, subject, text, html, ws.name)
     except mailer.MailError as exc:

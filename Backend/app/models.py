@@ -123,6 +123,7 @@ class User(Base):
     # deferred — не тянуть сотни килобайт при каждом запросе списка пользователей.
     avatar: Mapped[str | None] = mapped_column(Text, nullable=True, deferred=True)
     avatar_v: Mapped[str | None] = mapped_column(String(16), nullable=True)  # "" — нет картинки
+    language: Mapped[str | None] = mapped_column(String(2), nullable=True)
     theme: Mapped[str] = mapped_column(String(16), default="system")
     design: Mapped[str | None] = mapped_column(String(16), default="studio")
     message_font: Mapped[str | None] = mapped_column(String(16), default="system")

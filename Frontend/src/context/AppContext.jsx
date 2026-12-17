@@ -8,6 +8,8 @@ import { wipeDeviceKey } from '../lib/e2e'
 import { applyStyle } from '../lib/styles'
 import { applyAccent } from '../lib/accent'
 
+import { setLocale } from '../lib/i18n.js'
+
 const AppContext = createContext(null)
 
 const applyAppearance = (theme = 'system') => {
@@ -105,6 +107,11 @@ export const AppProvider = ({ children }) => {
   }, [user?.theme])
 
   // Цвет мессенджера: из профиля (на всех устройствах один), до входа — из памяти устройства.
+  const language = user?.language
+  useEffect(() => {
+    if (language) setLocale(language).catch(() => {})
+  }, [language])
+
   const design = user?.design
   const messageFont = user?.message_font
   const messageSize = user?.message_size

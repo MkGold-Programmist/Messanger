@@ -43,6 +43,8 @@ def get_user(user_id: str, _: User = Depends(get_current_user), db: Session = De
 @router.patch("/me")
 def update_me(data: ProfileUpdate, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     changes = data.model_dump(exclude_unset=True)
+    if changes.get("language") is None:
+        changes.pop("language", None)
     avatar_before, name_before = user.avatar_v, user.display_name
     if "username" in changes and changes["username"] != user.username:
         if db.execute(select(User.id).where(User.username == changes["username"], User.id != user.id)).first():

@@ -28,12 +28,12 @@ const CodeBlock = ({ raw, canCopy }) => {
   const language = Object.hasOwn(languages,tag) ? languages[tag] : null
   const code = language ? raw.slice(newline+1) : raw.replace(/^\n/, '')
   return <span className="message-code">
-    <span className="code-toolbar"><span>{language || 'Код'}</span>
+    <span className="code-toolbar"><span>{language || tr("Код")}</span>
       {canCopy && <button type="button" onClick={async e=>{
         e.stopPropagation()
         try { await navigator.clipboard.writeText(code); setStatus('Скопировано') }
         catch { setStatus('Копирование недоступно') }
-      }}>{status || 'Копировать'}</button>}
+      }}>{status || tr("Копировать")}</button>}
     </span><code>{code}</code>
   </span>
 }

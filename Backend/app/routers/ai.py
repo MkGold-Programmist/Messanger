@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from datetime import timedelta
 
+from ..i18n import Phrase
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -91,7 +92,7 @@ def _ask(client, prompt: str, *, max_tokens: int = 4000, effort: str = "low", sc
     except anthropic.RateLimitError as exc:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Anthropic просит подождать — слишком много запросов") from exc
     except anthropic.APIStatusError as exc:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Сервис ИИ ответил ошибкой ({exc.status_code})") from exc
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, Phrase("Сервис ИИ ответил ошибкой ({value})", value=exc.status_code)) from exc
     except anthropic.APIConnectionError as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Сервис ИИ недоступен") from exc
     if response.stop_reason == "refusal":

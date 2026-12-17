@@ -20,7 +20,7 @@ export default function FocusAgenda() {
         <time dateTime={e.starts_at}>{e.all_day ? tr("Весь день") : new Date(e.starts_at).toLocaleTimeString(getLocale(), {hour: '2-digit', minute: '2-digit'})}</time><span>{e.title}</span>
       </Link>)}
       {day.tasks.hot.slice(0, 3).map(t => <Link className="cw-resume-row" key={'task-' + t.id} to={'/tasks/' + t.id}>
-        <span className={t.overdue ? 'text-danger' : 'text-muted'}>{t.overdue ? 'Просрочено' : 'К сроку'}</span><span>{t.title}</span>
+        <span className={t.overdue ? 'text-danger' : 'text-muted'}>{t.overdue ? tr("Просрочено") : tr("К сроку")}</span><span>{t.title}</span>
       </Link>)}
       {!day.events.length && !day.tasks.hot.length && <p>{tr("На сегодня нет встреч и срочных задач.")}</p>}
     </>}

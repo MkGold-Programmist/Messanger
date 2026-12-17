@@ -95,6 +95,7 @@ class ProfileUpdate(BaseModel):
     status_text: str | None = Field(default=None, max_length=80)
     status_emoji: str | None = Field(default=None, max_length=16)
     avatar: Avatar = None
+    language: Literal["ru", "en", "tg"] | None = None
     theme: str | None = Field(default=None, pattern="^(light|dark|system)$")
     design: Literal["studio","space","study","office","terminal","garden","ocean","paper","gallery","amber","mono","alpine","atelier","noir","fjord","iris"] | None = None
     message_font: Literal["system","serif","mono","human","editorial","compact","golos"] | None = None

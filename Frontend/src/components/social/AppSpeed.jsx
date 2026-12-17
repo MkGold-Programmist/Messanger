@@ -36,7 +36,7 @@ const Cell = ({ m }) => {
         <span className="text-lg font-extrabold tabular-nums">{fmt(m.metric, m.p75)}</span>
         <span className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold ${cls}`}>{label}</span>
       </div>
-      <div className="mt-1.5 h-1.5 rounded-full bg-hover overflow-hidden" title={`${Math.round(m.good_share * 100)}% замеров — хорошо`}>
+      <div className="mt-1.5 h-1.5 rounded-full bg-hover overflow-hidden" title={tr("{value0}% замеров — хорошо", { value0: Math.round(m.good_share * 100) })}>
         <div className="h-full rounded-full bg-ok" style={{ width: `${Math.round(m.good_share * 100)}%` }} />
       </div>
       <p className="text-[11px] text-faint mt-0.5 tabular-nums">{Math.round(m.good_share * 100)}{tr("% хорошо ·")} {m.count} {plural(m.count, 'замер', 'замера', 'замеров')}</p>
@@ -71,7 +71,7 @@ const AppSpeed = () => {
         <div className="flex gap-1 p-0.5 rounded-xl bg-hover" role="group" aria-label={tr("Период")}>
           {[1, 7, 30].map((d) => (
             <button key={d} type="button" onClick={() => setDays(d)} aria-pressed={days === d} className={`h-8 px-3 rounded-lg text-[13px] font-semibold cursor-pointer ${days === d ? 'bg-panel shadow-sm' : 'text-muted'}`}>
-              {d === 1 ? tr('Сутки') : `${d} дней`}
+              {d === 1 ? tr('Сутки') : tr("{value0} дней", { value0: d })}
             </button>
           ))}
         </div>

@@ -75,7 +75,7 @@ export const PersonChip = ({ user, onRemove, sub }) => (
     <span className="truncate font-medium">{user.display_name}</span>
     {sub && <span className="text-muted text-xs">{sub}</span>}
     {onRemove && (
-      <button type="button" onClick={onRemove} className="text-faint hover:text-danger cursor-pointer" aria-label={`Убрать ${user.display_name}`}>
+      <button type="button" onClick={onRemove} className="text-faint hover:text-danger cursor-pointer" aria-label={tr("Убрать {value0}", { value0: user.display_name })}>
         <Icon name="x" className="w-3.5 h-3.5" />
       </button>
     )}
@@ -98,13 +98,13 @@ export const PeopleField = ({ label, value, onChange, single = false, exclude = 
           onClick={() => setOpen(true)}
           className="h-8 px-3 rounded-full border border-dashed border-line text-[13px] font-semibold text-accent-ink hover:bg-accent-soft cursor-pointer"
         >
-          {single && list.length ? 'Сменить' : `+ ${addLabel}`}
+          {single && list.length ? tr("Сменить") : `+ ${addLabel}`}
         </button>
       </div>
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title={label || 'Сотрудники'}
+        title={label || tr("Сотрудники")}
         footer={!single && <Button onClick={() => setOpen(false)}>{tr("Готово")}</Button>}
       >
         <UserPicker

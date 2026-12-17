@@ -5,6 +5,8 @@
 //   поэтому внедрённый скрипт не унесёт долгоживущий доступ);
 // • refresh-токен — в httpOnly-cookie, JavaScript его вообще не видит;
 // • при 401 клиент один раз тихо обновляет токен и повторяет запрос.
+import { getLocale, tr } from './i18n.js'
+
 const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 
 let accessToken = null
@@ -45,7 +47,7 @@ export const refreshSession = () => {
     if (early) window.__bootAuth = null
     refreshing = (early || fetch(`${BASE}/api/auth/refresh`, { method: 'POST', headers: { 'X-Bastion': '1' }, credentials: 'include' }))
       .then(async (res) => {
-        if (!res.ok) throw new ApiError('Сеанс завершён', res.status)
+        if (!res.ok) throw new ApiError(tr('Сеанс завершён'), res.status)
         const data = await res.json()
         accessToken = data.access_token
         return data
@@ -65,7 +67,7 @@ async function request(method, path, { body, query, signal, form, raw, keepalive
     const qs = params.toString()
     if (qs) url += `?${qs}`
   }
-  const headers = {}
+  const headers = { 'Accept-Language': getLocale() }
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`
   let payload
   if (form) payload = form
@@ -83,7 +85,7 @@ async function request(method, path, { body, query, signal, form, raw, keepalive
   } catch (err) {
     if (err.name === 'AbortError') throw err
     emitNet(false)
-    throw new ApiError('Нет связи с сервером. Проверьте подключение.', 0)
+    throw new ApiError(tr('Нет связи с сервером. Проверьте подключение.'), 0)
   }
   emitNet(true)
 
@@ -101,8 +103,8 @@ async function request(method, path, { body, query, signal, form, raw, keepalive
   const data = await res.json().catch(() => null)
   if (!res.ok) {
     const detail = data?.detail
-    const message = typeof detail === 'string' ? detail : Array.isArray(detail) ? detail[0]?.msg : detail?.message || `Ошибка ${res.status}`
-    throw new ApiError(message || 'Неизвестная ошибка', res.status, detail && typeof detail === 'object' && !Array.isArray(detail) ? detail : null)
+    const message = typeof detail === 'string' ? detail : Array.isArray(detail) ? detail[0]?.msg : detail?.message || tr('Ошибка {status}', { status: res.status })
+    throw new ApiError(message || tr("Неизвестная ошибка"), res.status, detail && typeof detail === 'object' && !Array.isArray(detail) ? detail : { code: data?.code })
   }
   return data
 }

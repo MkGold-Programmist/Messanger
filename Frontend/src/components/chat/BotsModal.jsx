@@ -51,7 +51,7 @@ const Secrets = ({ bot, onClose }) => {
       )}
       <details className="text-[12.5px]">
         <summary className="cursor-pointer font-semibold text-accent-ink">{tr("Пример")}</summary>
-        <pre className="mt-1.5 p-2.5 rounded-lg bg-hover font-mono text-[11.5px] whitespace-pre-wrap break-all">{`curl -X POST '${url}' \\\n  -H 'Content-Type: application/json' \\\n  -d '{"text": "Сборка #128 прошла ✅"}'`}</pre>
+        <pre className="mt-1.5 p-2.5 rounded-lg bg-hover font-mono text-[11.5px] whitespace-pre-wrap break-all">{tr("curl -X POST '{value0}' \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"text\": \"Сборка #128 прошла ✅\"}'", { value0: url })}</pre>
       </details>
       <div className="flex justify-end"><Button variant="soft" className="h-8 px-3 text-[13px]" onClick={onClose}>{tr("Готово")}</Button></div>
     </div>

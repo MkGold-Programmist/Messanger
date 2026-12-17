@@ -279,7 +279,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       getSince: () => syncRef.current,
       onUpdate: (upd) => {
         if (upd.gone) {
-          toast('Чат больше недоступен', 'error')
+          toast(tr("Чат больше недоступен"), 'error')
           navigate('/', { replace: true })
           return
         }
@@ -502,12 +502,12 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       if (!target) {
         const page = await api.get(`/api/chats/${chatId}/messages`, { around_id: id, limit: 80 })
         target = page.messages.find((m) => m.id === id)
-        if (!target || target.deleted) return toast('Сообщение больше недоступно')
+        if (!target || target.deleted) return toast(tr("Сообщение больше недоступно"))
         setMessages(page.messages)
         setHasMore(page.has_more)
         setInHistory(!!page.has_newer)
       }
-      if (target.deleted) return toast('Сообщение больше недоступно')
+      if (target.deleted) return toast(tr("Сообщение больше недоступно"))
       if (topicId >= 0 && (target.topic_id ?? 0) !== topicId) pickTopic(-1)
       stickRef.current = false
       setHighlight(id)
@@ -578,7 +578,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   }, [toast])
 
   const closePoll = useCallback(async (msg) => {
-    if (!window.confirm('Завершить опрос? Голосовать больше будет нельзя.')) return
+    if (!window.confirm(tr("Завершить опрос? Голосовать больше будет нельзя."))) return
     try {
       const updated = await api.post(`/api/messages/${msg.id}/poll/close`)
       setMessages((list) => mergeMessages(list, [updated]))
@@ -589,7 +589,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
 
   const send = async ({ text, file, confidential, visa, scheduledAt, urgent, silent, dlpAck, media, retryContext }) => {
     if (file && file.size > MAX_UPLOAD_MB * 1024 * 1024) {
-      toast(`Файл больше ${MAX_UPLOAD_MB} МБ`, 'error')
+      toast(tr("Файл больше {value0} МБ", { value0: MAX_UPLOAD_MB }), 'error')
       return
     }
     const plainText = text
@@ -622,7 +622,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           dlp_ack: dlpAck,
         })
         setReplyTo(null)
-        toast(`Сообщение будет отправлено ${scheduleLabel(scheduledAt.toISOString())}`)
+        toast(tr("Сообщение будет отправлено {value0}", { value0: scheduleLabel(scheduledAt.toISOString()) }))
         refreshScheduled()
         return true
       } catch (e) {
@@ -694,7 +694,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       if (queueable && !e.status) {
         setMessages((list) => list.filter((m) => m.id !== tempId))
         toQueue()
-        toast('Нет сети — сообщение отправится само, когда связь вернётся')
+        toast(tr("Нет сети — сообщение отправится само, когда связь вернётся"))
         return
       }
       // Сообщение остаётся в ленте с кнопкой «Повторить» — текст не теряется.
@@ -765,8 +765,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     try {
       const { brief, res } = await commitmentAction(msg.commitment.id, action, body)
       setMessages((list) => list.map((m) => (m.id === msg.id ? { ...m, commitment: brief } : m)))
-      if (action === 'task') toast('Задача создана — она в разделе «Работа»', 'success')
-      else if (action === 'due') toast('Срок перенесён, напомню заранее', 'success')
+      if (action === 'task') toast(tr("Задача создана — она в разделе «Работа»"), 'success')
+      else if (action === 'due') toast(tr("Срок перенесён, напомню заранее"), 'success')
       return res
     } catch (e) {
       toast(e.message, 'error')
@@ -779,7 +779,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       const c = await api.post(`/api/messages/${msg.id}/commitment`, { owner_id: ownerId })
       const brief = { id: c.id, kind: c.kind, status: c.status, due_at: c.due_at, owner: c.owner && { id: c.owner.id, display_name: c.owner.display_name }, mine: c.mine, can_act: true }
       setMessages((list) => list.map((m) => (m.id === msg.id ? { ...m, commitment: brief } : m)))
-      toast(c.due_at ? 'Договорённость сохранена — напомню до срока' : 'Договорённость сохранена — срок можно поставить на плашке', 'success')
+      toast(c.due_at ? tr("Договорённость сохранена — напомню до срока") : tr("Договорённость сохранена — срок можно поставить на плашке"), 'success')
     } catch (e) {
       toast(e.message, 'error')
     }
@@ -834,7 +834,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   }, [toast, user.id])
 
   const remove = async (msg) => {
-    if (!window.confirm('Удалить сообщение у всех участников?')) return
+    if (!window.confirm(tr("Удалить сообщение у всех участников?"))) return
     try {
       await api.del(`/api/messages/${msg.id}`)
       setMessages((list) => list.map((m) => (m.id === msg.id ? { ...m, deleted: true, text: null, file: null, reactions: [] } : m)))
@@ -879,13 +879,13 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const saveToFavorites = async (msg) => {
     try {
       await api.post(`/api/messages/${msg.id}/save`)
-      toast('Сохранено в «Избранное»')
+      toast(tr("Сохранено в «Избранное»"))
     } catch (e) {
       toast(e.message, 'error')
     }
   }
   const copyLink = (msg) =>
-    navigator.clipboard?.writeText(`${window.location.origin}/c/${chatId}?m=${msg.id}`).then(() => toast('Ссылка на сообщение скопирована — откроется у участников чата'))
+    navigator.clipboard?.writeText(`${window.location.origin}/c/${chatId}?m=${msg.id}`).then(() => toast(tr("Ссылка на сообщение скопирована — откроется у участников чата")))
   const meetingFrom = (msg) => {
     const others = chat.type === 'direct' ? (chat.peer ? [chat.peer] : []) : (details?.members || []).filter((m) => m.id !== user.id).slice(0, 30)
     const text = msg.text || msg.file?.name || ''
@@ -913,7 +913,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     try {
       const r = await api.post('/api/gifs', { file_id: msg.file.id })
       setGifs(r.items)
-      toast('GIF сохранён — он в панели стикеров, вкладка GIF')
+      toast(tr("GIF сохранён — он в панели стикеров, вкладка GIF"))
     } catch (e) {
       toast(e.message, 'error')
     }
@@ -921,7 +921,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const favSticker = async (msg) => {
     try {
       const r = await api.post('/api/stickers/favorites', { ref: msg.sticker })
-      toast(r.favorite ? 'Стикер добавлен в избранные' : 'Стикер убран из избранных')
+      toast(r.favorite ? tr("Стикер добавлен в избранные") : tr("Стикер убран из избранных"))
     } catch (e) {
       toast(e.message, 'error')
     }
@@ -979,14 +979,14 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       .filter((m) => m.text && !(m.is_confidential && m.sender?.id !== user.id))
       .map((m) => `${m.sender?.display_name || 'CompWork'}, ${timeHM(m.created_at)}:\n${m.text}`)
       .join('\n\n')
-    if (!out) return toast('В выбранных сообщениях нет текста', 'error')
-    navigator.clipboard?.writeText(out).then(() => toast(`Скопировано: ${selectedMsgs.length}`))
+    if (!out) return toast(tr("В выбранных сообщениях нет текста"), 'error')
+    navigator.clipboard?.writeText(out).then(() => toast(tr("Скопировано: {value0}", { value0: selectedMsgs.length })))
     setSelected(null)
   }
   const deleteSelected = async () => {
     const list = selectedMsgs.filter(canDeleteMsg)
     if (!list.length) return
-    if (!window.confirm(`Удалить ${list.length} ${plural(list.length, 'сообщение', 'сообщения', 'сообщений')} у всех участников?`)) return
+    if (!window.confirm(tr("Удалить {value0} {value1} у всех участников?", { value0: list.length, value1: plural(list.length, 'сообщение', 'сообщения', 'сообщений') }))) return
     const done = []
     for (const m of list) {
       try {
@@ -1025,10 +1025,10 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       list.push({ label: selection ? 'Цитировать выделенное' : tr("Цитировать фрагмент"), icon: 'quote', run: () => (selection ? quoteReply(msg, selection) : setQuoting(msg)) })
     if (chat?.type === 'group') list.push({ label: msg.reply_count ? 'Открыть обсуждение' : 'Обсудить в ветке', icon: 'chat', run: () => openThread(msg) })
     if (plainText && (!secure || mine) && canRead)
-      list.push({ label: tr('Копировать текст'), icon: 'copy', run: () => navigator.clipboard?.writeText(plainText).then(() => toast('Текст скопирован')) })
+      list.push({ label: tr('Копировать текст'), icon: 'copy', run: () => navigator.clipboard?.writeText(plainText).then(() => toast(tr("Текст скопирован"))) })
       if (canSpeak()) list.push({ label: tr('Прочитать вслух'), icon: 'speaker', run: () => speak(plainText) })
     const loc = msg.kind === 'location' ? parseLocation(msg.text) : null
-    if (loc) list.push({ label: tr('Копировать координаты'), icon: 'copy', run: () => navigator.clipboard?.writeText(`${loc.lat}, ${loc.lon}`).then(() => toast('Координаты скопированы')) })
+    if (loc) list.push({ label: tr('Копировать координаты'), icon: 'copy', run: () => navigator.clipboard?.writeText(`${loc.lat}, ${loc.lon}`).then(() => toast(tr("Координаты скопированы"))) })
     if (!isSecret) list.push({ label: tr('Ссылка на сообщение'), icon: 'link', run: () => copyLink(msg) })
     if (mine && plainText && !msg.forwarded_from && msg.kind !== 'sticker') list.push({ label: tr('Изменить'), icon: 'edit', run: () => { setReplyTo(null); setEditing(msg) } })
     if (open) list.push({ label: tr('Переслать'), icon: 'forward', run: () => setForwarding(msg) })
@@ -1106,7 +1106,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const subtitle = typing.length ? (
     <span className="text-accent-ink">
       <TypingDots />
-      {isGroup ? `${typing.map((n) => n.split(' ')[0]).join(', ')} ${typing.length > 1 ? 'печатают' : 'печатает'}` : 'печатает'}
+      {isGroup ? `${typing.map((n) => n.split(' ')[0]).join(', ')} ${typing.length > 1 ? 'печатают' : 'печатает'}` : tr("печатает")}
     </span>
   ) : chat.is_saved ? (
     'заметки и файлы для себя'
@@ -1203,9 +1203,9 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
               {visible.length === 0 && (
                 <div className="mt-[18vh] mx-auto w-fit max-w-xs text-center px-6 py-5 rounded-2xl bg-black/25 dark:bg-white/8 text-white backdrop-blur-sm">
                   <Icon name={chat.is_saved ? 'bookmark' : 'lock'} className="w-8 h-8 mx-auto mb-2 opacity-90" />
-                  <p className="font-bold">{chat.is_saved ? tr("Избранное") : 'Начните переписку'}</p>
+                  <p className="font-bold">{chat.is_saved ? tr("Избранное") : tr("Начните переписку")}</p>
                   <p className="text-sm opacity-85 mt-1">
-                    {chat.is_saved ? 'Пересылайте сюда важное и храните заметки.' : 'Сообщения хранятся в зашифрованном виде на сервере вашей компании.'}
+                    {chat.is_saved ? tr("Пересылайте сюда важное и храните заметки.") : tr("Сообщения хранятся в зашифрованном виде на сервере вашей компании.")}
                   </p>
                 </div>
               )}
@@ -1281,8 +1281,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
             type="button"
             onClick={scrollToBottom}
             className="absolute right-4 chat-fab w-11 h-11 rounded-full glass-strong grid place-items-center text-muted hover:text-fg z-10 cursor-pointer animate-pop"
-            aria-label={inHistory ? 'К последним сообщениям' : 'Вниз'}
-            title={inHistory ? 'К последним сообщениям' : 'Вниз'}
+            aria-label={inHistory ? tr("К последним сообщениям") : tr("Вниз")}
+            title={inHistory ? tr("К последним сообщениям") : tr("Вниз")}
           >
             <Icon name="back" className="w-5 h-5 -rotate-90" />
             {unreadBelow > 0 && (
@@ -1300,7 +1300,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
               className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full glass-chip !text-accent-ink text-[13px] font-semibold cursor-pointer"
             >
               <Icon name="timer" className="w-4 h-4" />
-              {isChannel ? 'План публикаций' : 'Отложенные'}: {scheduledCount}
+              {isChannel ? tr("План публикаций") : tr("Отложенные")}: {scheduledCount}
             </button>
           </div>
         )}
@@ -1429,7 +1429,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         onDone={(target, count) => {
           setForwarding(null)
           setSelected(null)
-          toast(count > 1 ? `Переслано ${count} ${plural(count, 'сообщение', 'сообщения', 'сообщений')}: ${target.title}` : `Переслано: ${target.title}`)
+          toast(count > 1 ? tr("Переслано {value0} {value1}: {value2}", { value0: count, value1: plural(count, 'сообщение', 'сообщения', 'сообщений'), value2: target.title }) : tr("Переслано: {value0}", { value0: target.title }))
           refreshChats()
         }}
       />

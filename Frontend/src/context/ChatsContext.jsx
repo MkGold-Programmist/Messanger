@@ -22,7 +22,7 @@ const RETRY_MS = 3000
   входящие визы и изменения открытого чата. Раньше это были три разных опроса.
 */
 export const ChatsProvider = ({ children }) => {
-  const { user, workspace, refreshMe } = useApp()
+  const { user, workspace, refreshMe, setUser } = useApp()
   const navigate = useNavigate()
   const [chats, setChats] = useState([])
   const [loading, setLoading] = useState(true)
@@ -78,7 +78,7 @@ export const ChatsProvider = ({ children }) => {
           const author = [last.sender_name, last.sender_username && '@' + last.sender_username].filter(Boolean).join(' · ')
           const direct = ['direct', 'secret'].includes(chat.type)
           const body = (!direct && author ? `${author}: ` : '') + (last.text || '').replace(/\*\*|~~|```|`/g, '')
-          announce({ messageId: last.id, chatId: chat.id, title: direct && author ? author : chat.title, body: workspace?.push_previews === false ? "Новое сообщение" : body, avatar: last.sender_avatar, avatarId: last.sender_id, muted: chat.is_muted })
+          announce({ messageId: last.id, chatId: chat.id, title: direct && author ? author : chat.title, body: workspace?.push_previews === false ? tr("Новое сообщение") : body, avatar: last.sender_avatar, avatarId: last.sender_id, muted: chat.is_muted })
         }
         if (last) prev.set(chat.id, last.id)
       }
@@ -103,6 +103,7 @@ export const ChatsProvider = ({ children }) => {
     try {
       const data = await api.get('/api/sync', query, { signal: ctrl.signal })
       if (ctrl.signal.aborted || !data) return
+      if (data.language) setUser(current => current && current.language !== data.language ? { ...current, language: data.language } : current)
       version.current = data.version
       if (!prefetched.current) {
         // Первый ответ: заранее подгружаем самые свежие чаты — открываться они будут мгновенно.
@@ -126,7 +127,7 @@ export const ChatsProvider = ({ children }) => {
       if (!ctrl.signal.aborted) setLoading(false)
     }
     if (controller.current === ctrl) timer.current = setTimeout(() => tickRef.current?.(), delay)
-  }, [detectNew, refreshMe])
+  }, [detectNew, refreshMe, setUser])
 
   useEffect(() => {
     tickRef.current = tick

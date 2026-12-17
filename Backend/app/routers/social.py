@@ -1,6 +1,8 @@
 """Живая лента компании, база знаний, дни рождения, утренняя сводка и поиск по всему."""
 from __future__ import annotations
 
+from ..i18n import Phrase, tr
+
 import threading
 from collections import defaultdict
 from datetime import date, datetime, timedelta
@@ -179,10 +181,10 @@ def create_post(data: PostIn, background: BackgroundTasks, user: User = Depends(
     targets: list[str] = []
     if data.kind == "announce":
         targets = list(db.scalars(select(User.id).where(User.is_active.is_(True), User.id != user.id)))
-        title = f"📣 Объявление · {user.display_name}"
+        title = Phrase("📣 Объявление · {name}", name=user.display_name)
     elif thanks:
         targets = thanks
-        title = f"{post.badge or '🏆'} {user.display_name} благодарит вас" if data.kind == "thanks" else f"🎉 {user.display_name} поздравляет вас"
+        title = Phrase("{badge} {name} благодарит вас", badge=post.badge or "🏆", name=user.display_name) if data.kind == "thanks" else Phrase("🎉 {name} поздравляет вас", name=user.display_name)
     if targets:
         background.add_task(notify.deliver_simple, SessionLocal, targets, {"title": title, "body": data.text[:180], "tag": f"feed-{post.id}", "url": "/feed"})
     return _post_dicts(db, [post], user)[0]
@@ -240,7 +242,7 @@ def comment_post(post_id: int, data: CommentIn, background: BackgroundTasks, use
     db.commit()
     if p.author_id and p.author_id != user.id:
         background.add_task(
-            notify.deliver_simple, SessionLocal, [p.author_id], {"title": f"💬 {user.display_name} — комментарий", "body": data.text[:180], "tag": f"feed-{p.id}", "url": "/feed"}
+            notify.deliver_simple, SessionLocal, [p.author_id], {"title": Phrase("💬 {name} — комментарий", name=user.display_name), "body": data.text[:180], "tag": f"feed-{p.id}", "url": "/feed"}
         )
     return _post_dicts(db, [p], user, all_comments=True)[0]
 
@@ -524,18 +526,18 @@ def digest_seen(user: User = Depends(get_current_user), db: Session = Depends(ge
     return {"ok": True}
 
 
-def _digest_text(d: dict) -> str:
+def _digest_text(d: dict, language="ru") -> str:
     parts = []
     if d["meetings"]:
-        parts.append(f"встреч: {len(d['meetings'])}")
+        parts.append(tr(language, "встреч: {count}", count=len(d["meetings"])))
     if d["tasks_today"]:
-        parts.append(f"задач на сегодня: {len(d['tasks_today'])}")
+        parts.append(tr(language, "задач на сегодня: {count}", count=len(d["tasks_today"])))
     if d["overdue"]:
-        parts.append(f"просрочено: {len(d['overdue'])}")
+        parts.append(tr(language, "просрочено: {count}", count=len(d["overdue"])))
     if d["celebrations"]:
         names = ", ".join(c["user"]["display_name"] for c in d["celebrations"][:2])
         parts.append(f"🎂 {names}")
-    return ("Сегодня " + ", ".join(parts)) if parts else "Сегодня ничего срочного — хорошего дня!"
+    return tr(language, "Сегодня {items}", items=", ".join(parts)) if parts else tr(language, "Сегодня ничего срочного — хорошего дня!")
 
 
 _digest_lock = threading.Lock()
@@ -569,7 +571,7 @@ def run_digest_push(force: bool = False) -> int:
             d = build_digest(db, u)
             u.digest_sent_on = today
             db.commit()
-            notify.deliver_simple(SessionLocal, [u.id], {"title": f"☀️ {d['greeting']}", "body": _digest_text(d), "tag": "digest", "url": "/?digest=1"})
+            notify.deliver_simple(SessionLocal, [u.id], {"title": f"☀️ {tr(u.language, d['greeting'])}", "body": _digest_text(d, u.language), "tag": "digest", "url": "/?digest=1"})
             sent += 1
     return sent
 

@@ -52,7 +52,7 @@ const NewGroupModal = ({ open, kind = 'group', onClose, onCreated }) => {
     <Modal
       open={open}
       onClose={close}
-      title={step === 1 ? (isChannel ? 'Подписчики канала' : 'Участники группы') : isChannel ? tr("Новый канал") : tr("Новая группа")}
+      title={step === 1 ? (isChannel ? tr("Подписчики канала") : tr("Участники группы")) : isChannel ? tr("Новый канал") : tr("Новая группа")}
       footer={
         step === 1 ? (
           <>
@@ -62,7 +62,7 @@ const NewGroupModal = ({ open, kind = 'group', onClose, onCreated }) => {
         ) : (
           <>
             <Button variant="ghost" onClick={() => setStep(1)}>{tr("Назад")}</Button>
-            <Button onClick={create} loading={loading} disabled={!title.trim()}>{isChannel ? 'Создать канал' : 'Создать группу'}</Button>
+            <Button onClick={create} loading={loading} disabled={!title.trim()}>{isChannel ? tr("Создать канал") : tr("Создать группу")}</Button>
           </>
         )
       }
@@ -106,7 +106,7 @@ const NewGroupModal = ({ open, kind = 'group', onClose, onCreated }) => {
             />
             <div className="flex-1">
               <Field label={tr("Название")}>
-                <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={isChannel ? 'Объявления HR' : 'Отдел продаж'} autoFocus maxLength={80} />
+                <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={isChannel ? tr("Объявления HR") : tr("Отдел продаж")} autoFocus maxLength={80} />
               </Field>
             </div>
           </div>
@@ -123,8 +123,8 @@ const NewGroupModal = ({ open, kind = 'group', onClose, onCreated }) => {
             </label>
           )}
           <p className="text-sm text-muted">
-            {everyone ? 'В чат попадут все сотрудники компании.' : `${isChannel ? 'Подписчиков' : 'Участников'}: ${members.length + 1}, включая вас.`}
-            {isChannel ? ' Публикуют только администраторы канала.' : ''}
+            {everyone ? tr("В чат попадут все сотрудники компании.") : tr("{value0}: {value1}, включая вас.", { value0: isChannel ? 'Подписчиков' : 'Участников', value1: members.length + 1 })}
+            {isChannel ? tr(" Публикуют только администраторы канала.") : ''}
           </p>
         </div>
       )}

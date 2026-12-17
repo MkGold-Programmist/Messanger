@@ -32,7 +32,7 @@ const DealForm = ({ open, onClose, deal = null, initialStage = 'new', onSaved })
   }, [cq, mode])
 
   const save = async () => {
-    if (!title.trim()) return toast('Назовите сделку', 'error')
+    if (!title.trim()) return toast(tr("Назовите сделку"), 'error')
     const sum = Number(String(amount).replace(/\s/g, '').replace(',', '.')) || 0
     const body = {
       title: title.trim(),
@@ -50,7 +50,7 @@ const DealForm = ({ open, onClose, deal = null, initialStage = 'new', onSaved })
       } else {
         if (mode === 'new' && nc.name.trim()) body.contact = { name: nc.name.trim(), company: nc.company || null, phone: nc.phone || null, email: nc.email || null }
         saved = await api.post('/api/crm/deals', { ...body, stage, comment: comment.trim() || null })
-        toast('Сделка создана')
+        toast(tr("Сделка создана"))
       }
       onSaved?.(saved)
       onClose()
@@ -66,7 +66,7 @@ const DealForm = ({ open, onClose, deal = null, initialStage = 'new', onSaved })
       open={open}
       onClose={onClose}
       wide
-      title={editing ? 'Редактировать сделку' : 'Новая сделка'}
+      title={editing ? tr("Редактировать сделку") : tr("Новая сделка")}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>{tr("Отмена")}</Button>

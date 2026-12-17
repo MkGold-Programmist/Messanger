@@ -45,7 +45,7 @@ const TwoFactor = ({ forced = false }) => {
     setUser(step.user)
     if (forced) refreshMe().catch(() => {})
     setStep(null)
-    toast('Двухэтапная проверка включена')
+    toast(tr("Двухэтапная проверка включена"))
   }
 
   const disable = async () => {
@@ -56,7 +56,7 @@ const TwoFactor = ({ forced = false }) => {
       setDisabling(false)
       setPassword('')
       setCode('')
-      toast('Двухэтапная проверка выключена')
+      toast(tr("Двухэтапная проверка выключена"))
     } catch (e) {
       toast(e.message, 'error')
     } finally {
@@ -75,7 +75,7 @@ const TwoFactor = ({ forced = false }) => {
           ))}
         </div>
         <div className="flex gap-2 mt-3 flex-wrap">
-          <Button variant="soft" onClick={() => navigator.clipboard?.writeText(step.backup.join('\n')).then(() => toast('Коды скопированы'))}>
+          <Button variant="soft" onClick={() => navigator.clipboard?.writeText(step.backup.join('\n')).then(() => toast(tr("Коды скопированы")))}>
             <Icon name="copy" className="w-4 h-4" /> {tr("Скопировать")}
           </Button>
           <Button onClick={finish}>{tr("Я сохранил(а) коды")}</Button>
