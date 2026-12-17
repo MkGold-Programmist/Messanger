@@ -1,3 +1,5 @@
+import { tr } from '../lib/i18n.js'
+import { useLocale } from '../lib/useLocale'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
@@ -10,6 +12,7 @@ import AuthFrame from './AuthFrame'
 const backTo = (state) => (typeof state?.from === 'string' && state.from.startsWith('/') && !state.from.startsWith('//') ? state.from : '/')
 
 const Login = () => {
+  useLocale()
   const { acceptAuth } = useApp()
   const navigate = useNavigate()
   const location = useLocation()
@@ -66,7 +69,7 @@ const Login = () => {
 
   if (mfa) {
     return (
-      <AuthFrame workspaceName={ws?.name} title="Код подтверждения" subtitle="Откройте приложение-аутентификатор и введите 6 цифр. Нет телефона — подойдёт резервный код.">
+      <AuthFrame workspaceName={ws?.name} title={tr("Код подтверждения")} subtitle={tr("Откройте приложение-аутентификатор и введите 6 цифр. Нет телефона — подойдёт резервный код.")}>
         <form onSubmit={submitCode} className="space-y-4" noValidate>
           <input
             className={`${inputClass} h-14 text-center text-2xl font-bold tracking-[0.5em]`}
@@ -75,15 +78,15 @@ const Login = () => {
             inputMode="numeric"
             autoComplete="one-time-code"
             autoFocus
-            aria-label="Код из приложения"
+            aria-label={tr("Код из приложения")}
             placeholder="000000"
           />
-          {error && <p role="alert" className="text-sm text-danger bg-danger/8 border border-danger/25 rounded-xl px-3.5 py-2.5">{error}</p>}
+          {error && <p role="alert" className="text-sm text-danger bg-danger/8 border border-danger/25 rounded-xl px-3.5 py-2.5">{tr(error)}</p>}
           <Button type="submit" className="w-full h-11" loading={loading} disabled={code.replace('-', '').length < 6}>
-            Войти
+            {tr("Войти")}
           </Button>
           <button type="button" onClick={() => { setMfa(null); setCode(''); setError('') }} className="w-full text-sm text-muted hover:text-fg cursor-pointer">
-            Другой аккаунт
+            {tr("Другой аккаунт")}
           </button>
         </form>
       </AuthFrame>
@@ -91,12 +94,12 @@ const Login = () => {
   }
 
   return (
-    <AuthFrame workspaceName={ws?.name} title="Вход" subtitle="Войдите под рабочей учётной записью." mode="login">
+    <AuthFrame workspaceName={ws?.name} title={tr("Вход")} subtitle={tr("Войдите под рабочей учётной записью.")} mode="login">
       <form onSubmit={submit} className="space-y-4" noValidate>
-        <Field label="Логин или email">
+        <Field label={tr("Логин или email")}>
           <input className={inputClass} value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" autoFocus={!login} required placeholder="ivan.petrov" />
         </Field>
-        <Field label="Пароль">
+        <Field label={tr("Пароль")}>
           <div className="relative">
             <input
               className={`${inputClass} pr-11`}
@@ -104,7 +107,7 @@ const Login = () => {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"
-              placeholder="Введите пароль"
+              placeholder={tr("Введите пароль")}
               autoFocus={!!login}
               required
             />
@@ -113,7 +116,7 @@ const Login = () => {
               onClick={() => setShowPassword((v) => !v)}
               className="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 grid place-items-center text-muted hover:text-fg cursor-pointer"
               aria-pressed={showPassword}
-              aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+              aria-label={showPassword ? tr("Скрыть пароль") : tr("Показать пароль")}
             >
               <Icon name={showPassword ? 'eyeOff' : 'eye'} className="w-[18px] h-[18px]" />
             </button>
@@ -121,19 +124,19 @@ const Login = () => {
         </Field>
         <div className="flex justify-end -mt-1">
           <Link to="/forgot" className="text-sm font-semibold text-accent-ink hover:underline">
-            Забыли пароль?
+            {tr("Забыли пароль?")}
           </Link>
         </div>
-        {error && <p role="alert" className="text-sm text-danger bg-danger/8 border border-danger/25 rounded-xl px-3.5 py-2.5">{error}</p>}
+        {error && <p role="alert" className="text-sm text-danger bg-danger/8 border border-danger/25 rounded-xl px-3.5 py-2.5">{tr(error)}</p>}
         <Button type="submit" className="w-full h-11" loading={loading} disabled={!login || !password}>
-          Войти
+          {tr("Войти")}
         </Button>
       </form>
       {ws?.registration_open !== false && (
         <p className="cw-auth-switch text-sm text-muted mt-6">
-          Есть код приглашения?{' '}
+          {tr("Есть код приглашения?")}{' '}
           <Link to="/register" className="font-semibold text-accent-ink hover:underline">
-            Создать учётную запись
+            {tr("Создать учётную запись")}
           </Link>
         </p>
       )}

@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useEffect, useState } from 'react'
 import { absoluteUrl, api } from '../../lib/api'
 import { dayLabel, timeHM } from '../../lib/format'
@@ -13,15 +14,15 @@ const Copy = ({ value, label }) => {
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable')
       await navigator.clipboard.writeText(value)
-      toast('Скопировано')
+      toast(tr("Скопировано"))
     } catch {
-      toast('Не удалось скопировать. Выделите и сохраните значение вручную.', 'error')
+      toast(tr("Не удалось скопировать. Выделите и сохраните значение вручную."), 'error')
     }
   }
   return (
     <div className="flex items-center gap-1.5">
       <code className="flex-1 min-w-0 truncate px-2.5 py-2 rounded-lg bg-hover text-[12.5px] font-mono" title={value}>{value}</code>
-      <IconButton icon="copy" label={`Скопировать: ${label}`} onClick={copy} size="w-4 h-4" />
+      <IconButton icon="copy" label={tr('Скопировать: {label}', { label })} onClick={copy} size="w-4 h-4" />
     </div>
   )
 }
@@ -31,28 +32,28 @@ const Secrets = ({ bot, onClose }) => {
   const url = fullUrl(bot.hook_path)
   return (
     <div className="rounded-xl border border-accent/40 bg-accent-soft/40 p-3 space-y-2.5">
-      <p className="text-[13.5px] font-semibold flex items-center gap-1.5"><Icon name="key" className="w-4 h-4" /> Сохраните сейчас — адрес больше не будет показан полностью</p>
+      <p className="text-[13.5px] font-semibold flex items-center gap-1.5"><Icon name="key" className="w-4 h-4" /> {tr("Сохраните сейчас — адрес больше не будет показан полностью")}</p>
       <div>
-        <p className="text-[12px] font-semibold text-muted mb-1">Входящий вебхук (POST, JSON {'{"text": "…"}'})</p>
-        <Copy value={url} label="адрес вебхука" />
+        <p className="text-[12px] font-semibold text-muted mb-1">{tr("Входящий вебхук (POST, JSON")} {'{"text": "…"}'})</p>
+        <Copy value={url} label={tr("адрес вебхука")} />
       </div>
       <details className="text-[12.5px]">
-        <summary className="cursor-pointer font-semibold text-accent-ink">Подключить GitHub</summary>
-        <p className="my-2">В настройках репозитория GitHub откройте Webhooks → Add webhook. Выберите Content type: application/json и события Pull requests, Workflow runs, Releases. Оставьте проверку SSL включённой.</p>
+        <summary className="cursor-pointer font-semibold text-accent-ink">{tr("Подключить GitHub")}</summary>
+        <p className="my-2">{tr("В настройках репозитория GitHub откройте Webhooks → Add webhook. Выберите Content type: application/json и события Pull requests, Workflow runs, Releases. Оставьте проверку SSL включённой.")}</p>
         <p>Payload URL</p><Copy value={url + '/github'} label="GitHub Payload URL"/>
-        <p className="mt-2">Secret — сохраните сейчас, он больше не будет показан</p><Copy value={bot.secret} label="GitHub Secret"/>
+        <p className="mt-2">{tr("Secret — сохраните сейчас, он больше не будет показан")}</p><Copy value={bot.secret} label="GitHub Secret"/>
       </details>
       {bot.outgoing_url && (
         <div>
-          <p className="text-[12px] font-semibold text-muted mb-1">Секрет подписи исходящих (заголовок X-Bastion-Signature, HMAC-SHA256)</p>
-          <Copy value={bot.secret} label="секрет" />
+          <p className="text-[12px] font-semibold text-muted mb-1">{tr("Секрет подписи исходящих (заголовок X-Bastion-Signature, HMAC-SHA256)")}</p>
+          <Copy value={bot.secret} label={tr("секрет")} />
         </div>
       )}
       <details className="text-[12.5px]">
-        <summary className="cursor-pointer font-semibold text-accent-ink">Пример</summary>
+        <summary className="cursor-pointer font-semibold text-accent-ink">{tr("Пример")}</summary>
         <pre className="mt-1.5 p-2.5 rounded-lg bg-hover font-mono text-[11.5px] whitespace-pre-wrap break-all">{`curl -X POST '${url}' \\\n  -H 'Content-Type: application/json' \\\n  -d '{"text": "Сборка #128 прошла ✅"}'`}</pre>
       </details>
-      <div className="flex justify-end"><Button variant="soft" className="h-8 px-3 text-[13px]" onClick={onClose}>Готово</Button></div>
+      <div className="flex justify-end"><Button variant="soft" className="h-8 px-3 text-[13px]" onClick={onClose}>{tr("Готово")}</Button></div>
     </div>
   )
 }
@@ -90,7 +91,7 @@ const BotsModal = ({ chat, onClose }) => {
     }
   }
   const rotate = async (b) => {
-    if (!window.confirm('Старый адрес вебхука перестанет работать. Выпустить новый?')) return
+    if (!window.confirm(tr("Старый адрес вебхука перестанет работать. Выпустить новый?"))) return
     try {
       const u = await api.post(`/api/bots/${b.id}/rotate`)
       setList((l) => l.map((x) => (x.id === u.id ? u : x)))
@@ -100,7 +101,7 @@ const BotsModal = ({ chat, onClose }) => {
     }
   }
   const remove = async (b) => {
-    if (!window.confirm(`Удалить бота «${b.name}»?`)) return
+    if (!window.confirm(tr('Удалить бота «{name}»?', { name: b.name }))) return
     try {
       await api.del(`/api/bots/${b.id}`)
       setList((l) => l.filter((x) => x.id !== b.id))
@@ -111,9 +112,9 @@ const BotsModal = ({ chat, onClose }) => {
   }
 
   return (
-    <Modal open onClose={onClose} title="Боты и вебхуки" wide>
+    <Modal open onClose={onClose} title={tr("Боты и вебхуки")} wide>
       <p className="text-[13.5px] text-muted mb-3">
-        Входящий вебхук — CI, мониторинг или CRM публикуют сообщения в «{chat.title}». Исходящий — новые сообщения группы уходят на ваш сервер, а его ответ бот публикует в чат.
+        {tr("Входящий вебхук — CI, мониторинг или CRM публикуют сообщения в «")}{chat.title}{tr("». Исходящий — новые сообщения группы уходят на ваш сервер, а его ответ бот публикует в чат.")}
       </p>
       {fresh && <div className="mb-3"><Secrets bot={fresh} onClose={() => setFresh(null)} /></div>}
       {!list ? (
@@ -127,45 +128,45 @@ const BotsModal = ({ chat, onClose }) => {
                 <span className="flex-1 min-w-0">
                   <span className="block font-semibold truncate">{b.name}</span>
                   <span className="block text-[12px] text-muted truncate">
-                    вебхук …{b.token_hint}{b.outgoing_url ? ` · исходящий: ${new URL(b.outgoing_url).host}` : ''}
-                    {b.last_used_at ? ` · ${dayLabel(b.last_used_at).toLowerCase()}, ${timeHM(b.last_used_at)}` : ' · ещё не использовался'}
+                    {tr("вебхук …")}{b.token_hint}{b.outgoing_url ? ' · ' + tr('исходящий: {host}', { host: new URL(b.outgoing_url).host }) : ''}
+                    {b.last_used_at ? ` · ${dayLabel(b.last_used_at).toLowerCase()}, ${timeHM(b.last_used_at)}` : ' · ' + tr('ещё не использовался')}
                   </span>
                 </span>
                 <Toggle checked={b.active} onChange={(v) => patch(b, { active: v })} />
               </div>
-              {b.last_error && <p className="mt-2 text-[12.5px] text-danger flex items-center gap-1"><Icon name="info" className="w-3.5 h-3.5" /> Последняя ошибка: {b.last_error}</p>}
+              {b.last_error && <p className="mt-2 text-[12.5px] text-danger flex items-center gap-1"><Icon name="info" className="w-3.5 h-3.5" /> {tr("Последняя ошибка:")} {b.last_error}</p>}
               <div className="flex flex-wrap gap-1.5 mt-2">
-                <Button variant="soft" className="h-8 px-3 text-[12.5px]" onClick={() => rotate(b)}><Icon name="refresh" className="w-3.5 h-3.5" /> Новый адрес</Button>
+                <Button variant="soft" className="h-8 px-3 text-[12.5px]" onClick={() => rotate(b)}><Icon name="refresh" className="w-3.5 h-3.5" /> {tr("Новый адрес")}</Button>
                 <Button
                   variant="soft"
                   className="h-8 px-3 text-[12.5px]"
                   onClick={() => {
-                    const url = window.prompt('Адрес исходящего вебхука (https://…). Пусто — выключить.', b.outgoing_url || '')
+                    const url = window.prompt(tr('Адрес исходящего вебхука (https://…). Пусто — выключить.'), b.outgoing_url || '')
                     if (url !== null) patch(b, { outgoing_url: url.trim() || null })
                   }}
                 >
-                  <Icon name="send" className="w-3.5 h-3.5" /> Исходящий
+                  <Icon name="send" className="w-3.5 h-3.5" /> {tr("Исходящий")}
                 </Button>
-                <Button variant="danger" className="h-8 px-3 text-[12.5px] ml-auto" onClick={() => remove(b)}><Icon name="trash" className="w-3.5 h-3.5" /> Удалить</Button>
+                <Button variant="danger" className="h-8 px-3 text-[12.5px] ml-auto" onClick={() => remove(b)}><Icon name="trash" className="w-3.5 h-3.5" /> {tr("Удалить")}</Button>
               </div>
             </li>
           ))}
-          {!list.length && !form && <li className="text-[13.5px] text-faint text-center py-3">Ботов пока нет</li>}
+          {!list.length && !form && <li className="text-[13.5px] text-faint text-center py-3">{tr("Ботов пока нет")}</li>}
         </ul>
       )}
       {form ? (
         <div className="rounded-xl bg-hover/60 p-3 space-y-3">
-          <Field label="Имя бота"><input className={inputClass} value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} maxLength={64} placeholder="GitLab CI" autoFocus /></Field>
-          <Field label="Исходящий вебхук (необязательно)" hint="Только https и публичные адреса. Запросы подписываются HMAC-SHA256.">
+          <Field label={tr("Имя бота")}><input className={inputClass} value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} maxLength={64} placeholder="GitLab CI" autoFocus /></Field>
+          <Field label={tr("Исходящий вебхук (необязательно)")} hint={tr("Только https и публичные адреса. Запросы подписываются HMAC-SHA256.")}>
             <input className={inputClass} value={form.url} onChange={(e) => setForm((f) => ({ ...f, url: e.target.value }))} placeholder="https://example.com/bastion-hook" inputMode="url" />
           </Field>
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setForm(null)}>Отмена</Button>
-            <Button loading={busy} disabled={!form.name.trim()} onClick={create}>Создать</Button>
+            <Button variant="ghost" onClick={() => setForm(null)}>{tr("Отмена")}</Button>
+            <Button loading={busy} disabled={!form.name.trim()} onClick={create}>{tr("Создать")}</Button>
           </div>
         </div>
       ) : (
-        <Button variant="soft" onClick={() => setForm({ name: '', url: '' })}><Icon name="plus" className="w-4 h-4" /> Добавить бота</Button>
+        <Button variant="soft" onClick={() => setForm({ name: '', url: '' })}><Icon name="plus" className="w-4 h-4" /> {tr("Добавить бота")}</Button>
       )}
     </Modal>
   )

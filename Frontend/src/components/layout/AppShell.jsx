@@ -1,7 +1,9 @@
+import { tr } from '../../lib/i18n.js'
 import { themeGlyph } from '../../lib/styles'
 import TabArt from '../ui/TabArt'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useLocale } from '../../lib/useLocale'
 import { useApp } from '../../context/AppContext'
 import { ChatsProvider, useChats } from '../../context/ChatsContext'
 import { Avatar, Badge, Logo } from '../ui/kit'
@@ -31,15 +33,15 @@ const StoriesHost = () => {
 }
 
 const NAV = [
-  { to: '/', icon: 'chats', label: 'Чаты', end: true, tab: true },
+  { to: '/', icon: 'chats', get label() { return tr('Чаты') }, end: true, tab: true },
   // «Работа» объединяет «Сегодня», задачи и CRM: одна вкладка вместо двух.
-  { to: '/work', icon: 'briefcase', label: 'Работа', tab: true, also: ['/tasks', '/crm'] },
-  { to: '/calendar', icon: 'calendar', label: 'Календарь', tab: true },
-  { to: '/feed', icon: 'feed', label: 'Лента', tab: true },
-  { to: '/wiki', icon: 'book', label: 'Знания' },
-  { to: '/people', icon: 'users', label: 'Сотрудники' },
-  { to: '/settings', icon: 'settings', label: 'Настройки' },
-  { to: '/admin', icon: 'shield', label: 'Защита', admin: true },
+  { to: '/work', icon: 'briefcase', get label() { return tr('Работа') }, tab: true, also: ['/tasks', '/crm'] },
+  { to: '/calendar', icon: 'calendar', get label() { return tr('Календарь') }, tab: true },
+  { to: '/feed', icon: 'feed', get label() { return tr('Лента') }, tab: true },
+  { to: '/wiki', icon: 'book', get label() { return tr('Знания') } },
+  { to: '/people', icon: 'users', get label() { return tr('Сотрудники') } },
+  { to: '/settings', icon: 'settings', get label() { return tr('Настройки') } },
+  { to: '/admin', icon: 'shield', get label() { return tr('Защита') }, admin: true },
 ]
 
 // Число на значке раздела: непрочитанные чаты, новые и просроченные задачи, приглашения.
@@ -62,6 +64,7 @@ const isChatsPath = (path) => path === '/' || path.startsWith('/c/')
 const isActive = (n, path) => (n.to === '/' ? isChatsPath(path) : [n.to, ...(n.also || [])].some((p) => path.startsWith(p)))
 
 const Rail = () => {
+  useLocale()
   const { user, workspace, isAdmin, updateProfile, toast } = useApp()
   useEffect(() => prefetchAllRoutes(isAdmin), [isAdmin])
   const badges = useNavBadges()
@@ -71,7 +74,7 @@ const Rail = () => {
   const dark = user?.theme === 'dark' || (user?.theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
   return (
-    <nav className="hidden md:flex w-[88px] shrink-0 flex-col items-center gap-0.5 py-3 glass-rail text-rail-muted border-r border-rail-line overflow-y-auto no-scrollbar" aria-label="Разделы">
+    <nav className="hidden md:flex w-[88px] shrink-0 flex-col items-center gap-0.5 py-3 glass-rail text-rail-muted border-r border-rail-line overflow-y-auto no-scrollbar" aria-label={tr("Разделы")}>
       <div className="mb-3 shrink-0" title={workspace?.name}>
         <Logo size={42} tone="rail" />
       </div>
@@ -111,8 +114,8 @@ const Rail = () => {
           type="button"
           onClick={() => window.dispatchEvent(new Event('bastion:palette'))}
           className="w-10 h-10 rounded-xl grid place-items-center hover:text-rail-fg hover:bg-rail-hover cursor-pointer"
-          title="Быстрый переход (Ctrl+K)"
-          aria-label="Быстрый переход"
+          title={tr("Быстрый переход (Ctrl+K)")}
+          aria-label={tr("Быстрый переход")}
         >
           <Icon name="search" />
         </button>
@@ -120,12 +123,12 @@ const Rail = () => {
           type="button"
           onClick={(e) => revealAppearance(e.currentTarget, () => updateProfile({ theme: dark ? 'light' : 'dark' }).catch((err) => toast(err.message, 'error')))}
           className="w-10 h-10 rounded-xl grid place-items-center hover:text-rail-fg hover:bg-rail-hover cursor-pointer"
-          title={dark ? 'Светлая тема' : 'Тёмная тема'}
-          aria-label="Сменить тему"
+          title={dark ? tr("Светлая тема") : tr("Тёмная тема")}
+          aria-label={tr("Сменить тему")}
         >
           <TabArt className="size-6" name={dark ? 'sun' : 'moon'} />
         </button>
-        <button type="button" onClick={() => navigate('/settings')} className="cursor-pointer rounded-full ring-2 ring-white/10 hover:ring-white/30 transition" aria-label="Мой профиль">
+        <button type="button" onClick={() => navigate('/settings')} className="cursor-pointer rounded-full ring-2 ring-white/10 hover:ring-white/30 transition" aria-label={tr("Мой профиль")}>
           <Avatar src={user?.avatar} name={user?.display_name} id={user?.id} size={38} online />
         </button>
       </div>
@@ -134,6 +137,7 @@ const Rail = () => {
 }
 
 const BottomTabs = () => {
+  useLocale()
   const { isAdmin, user } = useApp()
   const badges = useNavBadges()
   const { pathname } = useLocation()
@@ -146,7 +150,7 @@ const BottomTabs = () => {
   const tabCls = (active) => `relative flex-1 flex flex-col items-center gap-0.5 pt-1.5 pb-1.5 text-[11px] font-semibold transition-colors ${active ? 'text-fg' : 'text-muted'}`
   return (
     <>
-      <nav className="glass-tabs md:hidden flex shrink-0 safe-bottom" aria-label="Разделы">
+      <nav className="glass-tabs md:hidden flex shrink-0 safe-bottom" aria-label={tr("Разделы")}>
         {NAV.filter((n) => n.tab).map((n) => {
           const active = isActive(n, pathname)
           return (
@@ -169,12 +173,12 @@ const BottomTabs = () => {
             {moreActive && <span className="nav-lens absolute inset-0 rounded-full [view-transition-name:tab-pill]" />}
             <TabArt name="grid" className="relative size-6" />
           </span>
-          Ещё
+          {tr("Ещё")}
           {extra.some((n) => badges[n.to]?.n > 0) && <span className="absolute top-1.5 left-1/2 ml-2 w-2.5 h-2.5 rounded-full bg-accent" />}
         </button>
       </nav>
       {more && (
-        <div className="md:hidden fixed inset-0 z-[80] flex items-end" role="dialog" aria-modal="true" aria-label="Другие разделы">
+        <div className="md:hidden fixed inset-0 z-[80] flex items-end" role="dialog" aria-modal="true" aria-label={tr("Другие разделы")}>
           <div className="absolute inset-0 bg-black/45 animate-fade" onClick={() => setMore(false)} />
           <div className="relative w-full glass-strong border-t border-glass rounded-t-3xl p-3 pb-4 animate-sheet safe-bottom">
             <div className="w-10 h-1 rounded-full bg-line mx-auto mb-3" />
@@ -208,12 +212,12 @@ const BottomTabs = () => {
 const Require2fa = () => {
   const { workspace, logout } = useApp()
   return (
-    <div className="fixed inset-0 z-[99] bg-bg overflow-y-auto grid place-items-center p-4" role="dialog" aria-modal="true" aria-label="Нужна двухэтапная проверка">
+    <div className="fixed inset-0 z-[99] bg-bg overflow-y-auto grid place-items-center p-4" role="dialog" aria-modal="true" aria-label={tr("Нужна двухэтапная проверка")}>
       <div className="w-full max-w-lg bg-panel rounded-3xl border border-line shadow-[var(--shadow)] p-6 animate-pop">
-        <p className="font-display font-bold text-xl">Защитите аккаунт</p>
-        <p className="text-sm text-muted mt-1 mb-5">Политика «{workspace.name}» требует двухэтапную проверку. Это займёт минуту.</p>
+        <p className="font-display font-bold text-xl">{tr("Защитите аккаунт")}</p>
+        <p className="text-sm text-muted mt-1 mb-5">{tr("Политика «")}{workspace.name}{tr("» требует двухэтапную проверку. Это займёт минуту.")}</p>
         <TwoFactor forced />
-        <button type="button" onClick={logout} className="mt-5 text-sm text-muted hover:text-fg cursor-pointer">Выйти из аккаунта</button>
+        <button type="button" onClick={logout} className="mt-5 text-sm text-muted hover:text-fg cursor-pointer">{tr("Выйти из аккаунта")}</button>
       </div>
     </div>
   )

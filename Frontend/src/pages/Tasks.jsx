@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js'
 import TabArt from '../components/ui/TabArt'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -13,17 +14,17 @@ import TaskForm from '../components/work/TaskForm'
 import TaskCard from '../components/work/TaskCard'
 
 const SCOPES = [
-  { id: 'mine', icon: 'user', label: 'Все мои' },
-  { id: 'doing', icon: 'activity', label: 'Делаю' },
-  { id: 'helping', icon: 'users', label: 'Помогаю' },
-  { id: 'created', icon: 'send', label: 'Поручил' },
-  { id: 'watching', icon: 'eye', label: 'Наблюдаю' },
+  { id: 'mine', icon: 'user', get label() { return tr('Все мои') } },
+  { id: 'doing', icon: 'activity', get label() { return tr('Делаю') } },
+  { id: 'helping', icon: 'users', get label() { return tr('Помогаю') } },
+  { id: 'created', icon: 'send', get label() { return tr('Поручил') } },
+  { id: 'watching', icon: 'eye', get label() { return tr('Наблюдаю') } },
 ]
 
 const VIEWS = [
-  { id: 'list', label: 'Список', icon: 'list' },
-  { id: 'board', label: 'Канбан', icon: 'board' },
-  { id: 'plan', label: 'Мой план', icon: 'calendar' },
+  { id: 'list', get label() { return tr('Список') }, icon: 'list' },
+  { id: 'board', get label() { return tr('Канбан') }, icon: 'board' },
+  { id: 'plan', get label() { return tr('Мой план') }, icon: 'calendar' },
 ]
 
 const BOARD = ['new', 'in_progress', 'review', 'done']
@@ -73,17 +74,17 @@ const remember = (key, value) => {
 const Flags = ({ t }) => (
   <span className="flex items-center gap-2 text-[12px] text-muted shrink-0">
     {t.checklist_total > 0 && (
-      <span className={`inline-flex items-center gap-0.5 ${t.checklist_done === t.checklist_total ? 'text-ok' : ''}`} title="Чек-лист">
+      <span className={`inline-flex items-center gap-0.5 ${t.checklist_done === t.checklist_total ? 'text-ok' : ''}`} title={tr("Чек-лист")}>
         <Icon name="checks" className="w-3.5 h-3.5" /> {t.checklist_done}/{t.checklist_total}
       </span>
     )}
     {t.comments_count > 0 && (
-      <span className="inline-flex items-center gap-0.5" title="Комментарии">
+      <span className="inline-flex items-center gap-0.5" title={tr("Комментарии")}>
         <Icon name="chat" className="w-3.5 h-3.5" /> {t.comments_count}
       </span>
     )}
     {t.timer_running && (
-      <span className="inline-flex items-center gap-0.5 text-accent-ink" title="Идёт учёт времени">
+      <span className="inline-flex items-center gap-0.5 text-accent-ink" title={tr("Идёт учёт времени")}>
         <Icon name="clock" className="w-3.5 h-3.5" />
       </span>
     )}
@@ -97,9 +98,9 @@ const TaskTile = ({ t, onOpen }) => (
     className={`w-full text-left bg-panel rounded-xl border p-3 hover:shadow-[var(--shadow)] transition cursor-pointer ${t.is_new ? 'border-accent' : 'border-line'}`}
   >
     <div className="flex items-start gap-1.5">
-      {t.high_priority && <span title="Важная">🔥</span>}
+      {t.high_priority && <span title={tr("Важная")}>🔥</span>}
       <p className="font-semibold text-[14px] leading-snug break-words flex-1">{t.title}</p>
-      {t.is_new && <span className="w-2 h-2 rounded-full bg-accent mt-1.5 shrink-0" title="Новая" />}
+      {t.is_new && <span className="w-2 h-2 rounded-full bg-accent mt-1.5 shrink-0" title={tr("Новая")} />}
     </div>
     <div className="flex items-center gap-2 mt-2.5">
       <span className={`text-[12px] font-semibold flex-1 truncate ${t.overdue ? 'text-danger' : 'text-muted'}`}>
@@ -121,7 +122,7 @@ const Row = ({ t, onOpen }) => {
         <span className="flex items-center gap-1.5">
           {t.high_priority && <span>🔥</span>}
           <span className={`font-semibold truncate ${t.status === 'done' ? 'line-through text-muted' : ''}`}>{t.title}</span>
-          {t.is_new && <span className="text-[10.5px] font-bold text-accent-fg bg-accent rounded-full px-1.5 py-px shrink-0">новая</span>}
+          {t.is_new && <span className="text-[10.5px] font-bold text-accent-fg bg-accent rounded-full px-1.5 py-px shrink-0">{tr("новая")}</span>}
         </span>
         <span className="flex items-center gap-2 text-[12.5px] mt-0.5">
           <span className="text-muted shrink-0">{st.short}</span>
@@ -242,9 +243,9 @@ const Tasks = () => {
       : PLAN.map((p) => ({ ...p, items: visible.filter((t) => planBucket(t) === p.id) }))
 
   const subtitle = [
-    counters.active ? `${counters.active} в работе` : 'Нет активных задач',
-    counters.overdue ? `${counters.overdue} просрочено` : null,
-    counters.review ? `${counters.review} ждут проверки` : null,
+    counters.active ? tr('{count} в работе', { count: counters.active }) : tr('Нет активных задач'),
+    counters.overdue ? tr('{count} просрочено', { count: counters.overdue }) : null,
+    counters.review ? tr('{count} ждут проверки', { count: counters.review }) : null,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -253,12 +254,12 @@ const Tasks = () => {
     <div className="flex-1 min-w-0 flex flex-col bg-bg">
       <PageHeader
         nav={<WorkTabs />}
-        title="Задачи"
+        title={tr("Задачи")}
         subtitle={subtitle}
         icon="tasks"
         actions={
           <Button onClick={() => setCreating(true)} className="!h-9">
-            <Icon name="plus" className="w-4 h-4" /> <span className="hidden sm:inline">Задача</span>
+            <Icon name="plus" className="w-4 h-4" /> <span className="hidden sm:inline">{tr("Задача")}</span>
           </Button>
         }
       >
@@ -266,8 +267,8 @@ const Tasks = () => {
           {project ? (
             <span className="inline-flex items-center gap-2 h-8.5 pl-3 pr-1.5 rounded-full bg-accent-soft text-accent-ink text-[13px] font-semibold max-w-full">
               <Icon name="users" className="w-4 h-4 shrink-0" />
-              <span className="truncate">Проект «{projectTitle || 'группа'}»</span>
-              <button type="button" onClick={() => setParams({})} className="w-6 h-6 rounded-full grid place-items-center hover:bg-accent/15 cursor-pointer" aria-label="Все мои задачи">
+              <span className="truncate">{tr("Проект «")}{projectTitle || 'группа'}»</span>
+              <button type="button" onClick={() => setParams({})} className="w-6 h-6 rounded-full grid place-items-center hover:bg-accent/15 cursor-pointer" aria-label={tr("Все мои задачи")}>
                 <Icon name="x" className="w-3.5 h-3.5" />
               </button>
             </span>
@@ -277,9 +278,9 @@ const Tasks = () => {
           <div className="lg:ml-auto flex items-center gap-2">
             <div className="relative flex-1 lg:w-56">
               <Icon name="search" className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
-              <input className={`${inputClass} !h-8.5 pl-9 text-[14px]`} placeholder="Поиск задач" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Поиск задач" />
+              <input className={`${inputClass} !h-8.5 pl-9 text-[14px]`} placeholder={tr("Поиск задач")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tr("Поиск задач")} />
             </div>
-            <div className="flex rounded-full bg-raised border border-line p-0.5 shrink-0" role="tablist" aria-label="Вид">
+            <div className="flex rounded-full bg-raised border border-line p-0.5 shrink-0" role="tablist" aria-label={tr("Вид")}>
               {VIEWS.map((v) => (
                 <button
                   key={v.id}
@@ -302,11 +303,11 @@ const Tasks = () => {
           value={filter}
           onChange={setFilter}
           items={[
-            { id: 'active', icon: 'tasks', label: 'Активные' },
-            { id: 'overdue', icon: 'timer', label: 'Просрочены', count: counters.overdue, alert: true },
-            { id: 'review', icon: 'eye', label: 'На контроле', count: counters.review },
-            { id: 'important', icon: 'star', label: 'Важные' },
-            { id: 'all', icon: 'list', label: 'Все, включая завершённые' },
+            { id: 'active', icon: 'tasks', label: tr('Активные') },
+            { id: 'overdue', icon: 'timer', label: tr('Просрочены'), count: counters.overdue, alert: true },
+            { id: 'review', icon: 'eye', label: tr('На контроле'), count: counters.review },
+            { id: 'important', icon: 'star', label: tr('Важные') },
+            { id: 'all', icon: 'list', label: tr('Все, включая завершённые') },
           ].filter((f) => view === 'list' || f.id === 'overdue' || f.id === 'important' || f.id === 'active')}
         />
       </PageHeader>
@@ -321,8 +322,8 @@ const Tasks = () => {
             <Empty
               icon="tasks"
               title={q ? 'Ничего не нашли' : filter === 'overdue' ? 'Просроченных нет 🎉' : 'Задач пока нет'}
-              text="Ставьте задачи себе и коллегам, а прямо из чата — через меню сообщения «Создать задачу»."
-              action={<Button onClick={() => setCreating(true)}>Создать задачу</Button>}
+              text={tr("Ставьте задачи себе и коллегам, а прямо из чата — через меню сообщения «Создать задачу».")}
+              action={<Button onClick={() => setCreating(true)}>{tr("Создать задачу")}</Button>}
             />
           ) : (
             [...visible]

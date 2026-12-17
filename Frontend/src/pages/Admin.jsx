@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { dayLabel, fileSize, lastSeen, timeHM } from '../lib/format'
@@ -159,7 +160,7 @@ const Admin = () => {
         <div className="flex items-center gap-3 mb-6">
           <SectionIcon name="shield" className="w-12 h-12" />
           <div>
-            <h1 className="font-display font-bold text-2xl leading-tight">Центр безопасности</h1>
+            <h1 className="font-display font-bold text-2xl leading-tight">{tr("Центр безопасности")}</h1>
             <p className="text-sm text-muted">{workspace?.name}</p>
           </div>
         </div>
@@ -182,33 +183,33 @@ const Admin = () => {
 
             <div className="grid lg:grid-cols-2 gap-6 mb-6 [&>*]:min-w-0">
               <section className="bg-panel border border-line rounded-2xl p-5">
-                <h2 className="font-bold mb-1">Приглашение сотрудников</h2>
-                <p className="text-sm text-muted mb-4">Без этого кода зарегистрироваться нельзя. Передавайте его только по внутренним каналам.</p>
+                <h2 className="font-bold mb-1">{tr("Приглашение сотрудников")}</h2>
+                <p className="text-sm text-muted mb-4">{tr("Без этого кода зарегистрироваться нельзя. Передавайте его только по внутренним каналам.")}</p>
                 <div className="flex items-center gap-2 mb-3">
                   <code className="flex-1 min-w-0 h-12 grid place-items-center rounded-xl bg-raised border border-line text-lg sm:text-xl font-extrabold tracking-[0.12em] sm:tracking-[0.25em] truncate">{workspace?.invite_code}</code>
-                  <Button variant="soft" className="h-12 shrink-0" aria-label="Скопировать код" onClick={() => navigator.clipboard?.writeText(workspace.invite_code).then(() => toast('Код скопирован'))}>
+                  <Button variant="soft" className="h-12 shrink-0" aria-label={tr("Скопировать код")} onClick={() => navigator.clipboard?.writeText(workspace.invite_code).then(() => toast('Код скопирован'))}>
                     <Icon name="copy" className="w-4 h-4" />
                   </Button>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button variant="soft" onClick={() => navigator.clipboard?.writeText(inviteLink).then(() => toast('Ссылка скопирована'))}>
-                    <Icon name="forward" className="w-4 h-4" /> Ссылка-приглашение
+                    <Icon name="forward" className="w-4 h-4" /> {tr("Ссылка-приглашение")}
                   </Button>
-                  <Button variant="soft" onClick={rotate}><Icon name="refresh" className="w-4 h-4" /> Выпустить новый</Button>
+                  <Button variant="soft" onClick={rotate}><Icon name="refresh" className="w-4 h-4" /> {tr("Выпустить новый")}</Button>
                 </div>
                 <div className="mt-5 space-y-3">
                   <label className="block">
-                    <span className="block text-[13px] font-semibold text-muted mb-1.5">Название компании</span>
+                    <span className="block text-[13px] font-semibold text-muted mb-1.5">{tr("Название компании")}</span>
                     <div className="flex gap-2">
                       <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
-                      <Button variant="soft" className="h-11" disabled={!name.trim() || name === workspace?.name} onClick={() => updateWs({ name })}>Сохранить</Button>
+                      <Button variant="soft" className="h-11" disabled={!name.trim() || name === workspace?.name} onClick={() => updateWs({ name })}>{tr("Сохранить")}</Button>
                     </div>
                   </label>
                   <label className="block">
-                    <span className="block text-[13px] font-semibold text-muted mb-1.5">Разрешённый домен почты</span>
+                    <span className="block text-[13px] font-semibold text-muted mb-1.5">{tr("Разрешённый домен почты")}</span>
                     <div className="flex gap-2">
-                      <input className={inputClass} value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="company.ru — пусто: любой" />
-                      <Button variant="soft" className="h-11" disabled={domain === (workspace?.allowed_email_domain || '')} onClick={() => updateWs({ allowed_email_domain: domain })}>Сохранить</Button>
+                      <input className={inputClass} value={domain} onChange={(e) => setDomain(e.target.value)} placeholder={tr("company.ru — пусто: любой")} />
+                      <Button variant="soft" className="h-11" disabled={domain === (workspace?.allowed_email_domain || '')} onClick={() => updateWs({ allowed_email_domain: domain })}>{tr("Сохранить")}</Button>
                     </div>
                   </label>
                 </div>
@@ -216,50 +217,50 @@ const Admin = () => {
 
               <section className="bg-panel border border-line rounded-2xl px-5 py-2 divide-y divide-line">
                 <Setting
-                  title="Защитный режим"
-                  text="Водяной знак с именем зрителя на каждом экране, скрытие переписки при переключении окна."
+                  title={tr("Защитный режим")}
+                  text={tr("Водяной знак с именем зрителя на каждом экране, скрытие переписки при переключении окна.")}
                   checked={workspace?.secure_mode}
                   onChange={(v) => updateWs({ secure_mode: v })}
                 />
                 <Setting
-                  title="Разрешить копирование текста"
-                  text="Если выключено, в защитном режиме текст чужих сообщений нельзя выделить и скопировать."
+                  title={tr("Разрешить копирование текста")}
+                  text={tr("Если выключено, в защитном режиме текст чужих сообщений нельзя выделить и скопировать.")}
                   checked={workspace?.allow_copy}
                   onChange={(v) => updateWs({ allow_copy: v })}
                 />
                 <div className="flex items-start gap-4 py-3.5">
                   <div className="flex-1 min-w-0">
-                    <p className="font-semibold">Страж утечек (DLP)</p>
+                    <p className="font-semibold">{tr("Страж утечек (DLP)")}</p>
                     <p className="text-sm text-muted mt-0.5">
-                      Номера карт и счетов, пароли, ключи доступа и паспортные данные в обычных сообщениях: предупреждать отправителя или требовать «конфиденциально».
+                      {tr("Номера карт и счетов, пароли, ключи доступа и паспортные данные в обычных сообщениях: предупреждать отправителя или требовать «конфиденциально».")}
                     </p>
                   </div>
                   <select
                     value={workspace?.dlp_mode || 'warn'}
                     onChange={(e) => updateWs({ dlp_mode: e.target.value })}
                     className="shrink-0 max-w-[45%] h-9 px-2 rounded-lg bg-raised border border-line text-sm font-semibold outline-none cursor-pointer"
-                    aria-label="Режим DLP"
+                    aria-label={tr("Режим DLP")}
                   >
-                    <option value="warn">Предупреждать</option>
-                    <option value="block">Запрещать</option>
-                    <option value="off">Выключен</option>
+                    <option value="warn">{tr("Предупреждать")}</option>
+                    <option value="block">{tr("Запрещать")}</option>
+                    <option value="off">{tr("Выключен")}</option>
                   </select>
                 </div>
                 <Setting
-                  title="Обязательная двухэтапная проверка"
-                  text="Каждый сотрудник должен подключить приложение-аутентификатор. Без него работа в мессенджере будет недоступна."
+                  title={tr("Обязательная двухэтапная проверка")}
+                  text={tr("Каждый сотрудник должен подключить приложение-аутентификатор. Без него работа в мессенджере будет недоступна.")}
                   checked={!!workspace?.require_2fa}
                   onChange={(v) => updateWs({ require_2fa: v })}
                 />
                 <Setting
-                  title="Текст сообщений в уведомлениях"
-                  text="Если выключить, на экране блокировки будет только «Новое сообщение» без содержимого."
+                  title={tr("Текст сообщений в уведомлениях")}
+                  text={tr("Если выключить, на экране блокировки будет только «Новое сообщение» без содержимого.")}
                   checked={workspace?.push_previews !== false}
                   onChange={(v) => updateWs({ push_previews: v })}
                 />
                 <Setting
-                  title="Открытая регистрация по коду"
-                  text="Выключите, когда все сотрудники подключены: новые учётные записи создать будет нельзя."
+                  title={tr("Открытая регистрация по коду")}
+                  text={tr("Выключите, когда все сотрудники подключены: новые учётные записи создать будет нельзя.")}
                   checked={workspace?.registration_open}
                   onChange={(v) => updateWs({ registration_open: v })}
                 />
@@ -273,22 +274,22 @@ const Admin = () => {
             <div className="mb-6">
               <MailSettings key={workspace?.mail?.host || 'mail'} updateWs={updateWs} />
             </div>
-            <Modal open={!!resetLink} onClose={() => setResetLink(null)} title="Ссылка для смены пароля">
+            <Modal open={!!resetLink} onClose={() => setResetLink(null)} title={tr("Ссылка для смены пароля")}>
               {resetLink && (
                 <div className="space-y-4">
                   <p className="text-sm text-muted">
-                    Передайте ссылку <b className="text-fg">{resetLink.name}</b> лично или в мессенджере. Она сработает один раз в течение {resetLink.hours} ч; после смены пароля все устройства сотрудника выйдут из аккаунта.
+                    {tr("Передайте ссылку")} <b className="text-fg">{resetLink.name}</b> {tr("лично или в мессенджере. Она сработает один раз в течение")} {resetLink.hours} {tr("ч; после смены пароля все устройства сотрудника выйдут из аккаунта.")}
                   </p>
-                  <input className={`${inputClass} text-[13px] font-mono`} readOnly value={resetLink.link} onFocus={(e) => e.target.select()} aria-label="Ссылка для смены пароля" />
+                  <input className={`${inputClass} text-[13px] font-mono`} readOnly value={resetLink.link} onFocus={(e) => e.target.select()} aria-label={tr("Ссылка для смены пароля")} />
                   <Button className="w-full" onClick={() => navigator.clipboard?.writeText(resetLink.link).then(() => toast('Ссылка скопирована'), () => toast('Скопируйте ссылку вручную', 'error'))}>
-                    <Icon name="copy" className="w-4 h-4" /> Скопировать
+                    <Icon name="copy" className="w-4 h-4" /> {tr("Скопировать")}
                   </Button>
                 </div>
               )}
             </Modal>
 
             <section className="bg-panel border border-line rounded-2xl mb-6 overflow-hidden">
-              <h2 className="font-bold px-5 pt-5 pb-3">Сотрудники · {users.length}</h2>
+              <h2 className="font-bold px-5 pt-5 pb-3">{tr("Сотрудники ·")} {users.length}</h2>
               <ul className="divide-y divide-line">
                 {users.map((u) => {
                   const editable = u.id !== user.id && u.role !== 'owner' && (isOwner || u.role === 'member')
@@ -298,12 +299,12 @@ const Admin = () => {
                       <div className="flex-1 min-w-0 basis-[160px]">
                         <p className="flex flex-wrap items-center gap-x-2 font-semibold break-words">
                           {u.display_name} <RoleTag role={u.role} />
-                          {!u.is_active && <span className="text-[11px] font-bold text-danger">заблокирован</span>}
+                          {!u.is_active && <span className="text-[11px] font-bold text-danger">{tr("заблокирован")}</span>}
                         </p>
                         <p className="text-[13px] text-muted truncate">@{u.username} · {u.email} · {lastSeen({ ...u, online: u.online, last_seen_hidden: false })}</p>
                       </div>
-                      <label className="flex items-center gap-1.5 text-[12px] text-muted" title="Дата приёма на работу — для годовщин в ленте">
-                        в компании с
+                      <label className="flex items-center gap-1.5 text-[12px] text-muted" title={tr("Дата приёма на работу — для годовщин в ленте")}>
+                        {tr("в компании с")}
                         <input
                           type="date"
                           defaultValue={u.hired_at || ''}
@@ -320,18 +321,18 @@ const Admin = () => {
                               value={u.role}
                               onChange={(e) => updateUser(u, { role: e.target.value })}
                               className="h-9 px-2 rounded-lg bg-raised border border-line text-sm font-semibold outline-none cursor-pointer"
-                              aria-label="Роль"
+                              aria-label={tr("Роль")}
                             >
-                              <option value="member">Сотрудник</option>
-                              <option value="admin">Администратор</option>
+                              <option value="member">{tr("Сотрудник")}</option>
+                              <option value="admin">{tr("Администратор")}</option>
                             </select>
                           )}
                           {u.is_active && (
-                            <Button variant="soft" className="h-9 px-3" onClick={() => issueResetLink(u)} title="Ссылка для сброса пароля" aria-label={`Сброс пароля: ${u.display_name}`}>
+                            <Button variant="soft" className="h-9 px-3" onClick={() => issueResetLink(u)} title={tr("Ссылка для сброса пароля")} aria-label={`Сброс пароля: ${u.display_name}`}>
                               <Icon name="key" className="w-4 h-4" />
                             </Button>
                           )}
-                          <Button variant="soft" className="h-9 px-3" onClick={() => revoke(u)} title="Завершить сеансы" aria-label="Завершить сеансы">
+                          <Button variant="soft" className="h-9 px-3" onClick={() => revoke(u)} title={tr("Завершить сеансы")} aria-label={tr("Завершить сеансы")}>
                             <Icon name="logout" className="w-4 h-4" />
                           </Button>
                           <Button variant={u.is_active ? 'danger' : 'soft'} className="h-9 px-3" onClick={() => updateUser(u, { is_active: !u.is_active })}>
@@ -347,21 +348,21 @@ const Admin = () => {
 
             <section className="bg-panel border border-line rounded-2xl overflow-hidden mb-10">
               <div className="flex flex-wrap items-center gap-3 px-5 pt-5 pb-3">
-                <h2 className="font-bold flex-1">Журнал событий</h2>
+                <h2 className="font-bold flex-1">{tr("Журнал событий")}</h2>
                 <select value={filter} onChange={(e) => setFilter(e.target.value)} className="h-9 px-2 rounded-lg bg-raised border border-line text-sm font-semibold outline-none cursor-pointer">
-                  <option value="">Все события</option>
-                  <option value="auth">Входы и пароли</option>
-                  <option value="admin">Действия админов</option>
-                  <option value="message">Сообщения</option>
-                  <option value="chat">Чаты</option>
-                  <option value="file">Файлы</option>
-                  <option value="dlp">Страж утечек</option>
-                  <option value="visa">Визы</option>
-                  <option value="workspace">Настройки компании</option>
+                  <option value="">{tr("Все события")}</option>
+                  <option value="auth">{tr("Входы и пароли")}</option>
+                  <option value="admin">{tr("Действия админов")}</option>
+                  <option value="message">{tr("Сообщения")}</option>
+                  <option value="chat">{tr("Чаты")}</option>
+                  <option value="file">{tr("Файлы")}</option>
+                  <option value="dlp">{tr("Страж утечек")}</option>
+                  <option value="visa">{tr("Визы")}</option>
+                  <option value="workspace">{tr("Настройки компании")}</option>
                 </select>
               </div>
               {audit.length === 0 ? (
-                <p className="px-5 pb-6 text-sm text-muted">Событий нет.</p>
+                <p className="px-5 pb-6 text-sm text-muted">{tr("Событий нет.")}</p>
               ) : (
                 <ul className="divide-y divide-line">
                   {audit.map((a) => {

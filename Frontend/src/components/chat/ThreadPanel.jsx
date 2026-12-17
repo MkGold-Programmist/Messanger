@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../lib/api'
 import { plural } from '../../lib/format'
@@ -93,14 +94,14 @@ const ThreadPanel = ({ root, chatMessages, meId, meUsername, isGroup, canPost, m
   )
 
   return (
-    <aside className="fixed inset-0 z-40 md:static md:z-auto md:w-[380px] shrink-0 bg-panel md:border-l border-line flex flex-col animate-fade md:animate-none" aria-label="Обсуждение">
+    <aside className="fixed inset-0 z-40 md:static md:z-auto md:w-[380px] shrink-0 bg-panel md:border-l border-line flex flex-col animate-fade md:animate-none" aria-label={tr("Обсуждение")}>
       <header className="h-14 sm:h-16 shrink-0 flex items-center gap-2 px-2 border-b border-line safe-top">
-        <IconButton icon="x" label="Закрыть обсуждение" onClick={onClose} />
+        <IconButton icon="x" label={tr("Закрыть обсуждение")} onClick={onClose} />
         <div className="flex-1 min-w-0">
-          <p className="font-bold">Обсуждение</p>
+          <p className="font-bold">{tr("Обсуждение")}</p>
           <p className="text-[12.5px] text-muted">{replies.length ? `${replies.length} ${plural(replies.length, 'ответ', 'ответа', 'ответов')}` : 'пока без ответов'}</p>
         </div>
-        <IconButton icon="reply" label="Показать в чате" onClick={() => onJump(root.id)} />
+        <IconButton icon="reply" label={tr("Показать в чате")} onClick={() => onJump(root.id)} />
       </header>
       <div className="flex-1 overflow-y-auto py-3 bg-raised/40">
         {bubble(head)}
@@ -117,8 +118,8 @@ const ThreadPanel = ({ root, chatMessages, meId, meUsername, isGroup, canPost, m
           {target && (
             <div className="flex items-center gap-2 px-2 pb-1.5 text-[12.5px]">
               <Icon name="reply" className="w-4 h-4 text-accent-ink" />
-              <span className="flex-1 truncate text-muted">Ответ {target.sender?.display_name}: {target.text}</span>
-              <IconButton icon="x" label="Отменить ответ" onClick={() => setTarget(null)} className="w-7 h-7" size="w-3.5 h-3.5" />
+              <span className="flex-1 truncate text-muted">{tr("Ответ")} {target.sender?.display_name}: {target.text}</span>
+              <IconButton icon="x" label={tr("Отменить ответ")} onClick={() => setTarget(null)} className="w-7 h-7" size="w-3.5 h-3.5" />
             </div>
           )}
           <div className="flex items-end gap-1 rounded-[20px] bg-raised border border-line px-1">
@@ -133,8 +134,8 @@ const ThreadPanel = ({ root, chatMessages, meId, meUsername, isGroup, canPost, m
                   send()
                 }
               }}
-              placeholder="Ответить в обсуждении"
-              aria-label="Ответ в обсуждении"
+              placeholder={tr("Ответить в обсуждении")}
+              aria-label={tr("Ответ в обсуждении")}
               className="flex-1 resize-none bg-transparent outline-none focus-visible:outline-none py-2.5 px-2 text-[15px] max-h-32"
             />
             <button
@@ -142,14 +143,14 @@ const ThreadPanel = ({ root, chatMessages, meId, meUsername, isGroup, canPost, m
               onClick={send}
               disabled={!text.trim() || busy}
               className="m-1 w-9 h-9 rounded-full grid place-items-center bg-accent text-accent-fg disabled:opacity-40 cursor-pointer shrink-0"
-              aria-label="Отправить в обсуждение"
+              aria-label={tr("Отправить в обсуждение")}
             >
               <Icon name="send" className="w-[18px] h-[18px]" />
             </button>
           </div>
         </div>
       ) : (
-        <p className="shrink-0 p-3 text-center text-sm text-muted border-t border-line safe-bottom">Писать здесь могут только администраторы</p>
+        <p className="shrink-0 p-3 text-center text-sm text-muted border-t border-line safe-bottom">{tr("Писать здесь могут только администраторы")}</p>
       )}
     </aside>
   )

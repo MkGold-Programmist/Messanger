@@ -1,3 +1,5 @@
+import { tr } from '../lib/i18n.js'
+import LanguageSelect from '../components/ui/LanguageSelect'
 import Silk from '../components/ui/Silk'
 import ConversationArt from '../components/ui/ConversationArt'
 import { Logo } from '../components/ui/kit'
@@ -12,16 +14,16 @@ const AuthFrame = ({ workspaceName, title, subtitle, children, mode }) => (
         <Logo size={46} inverted />
         <div className="min-w-0">
           <p className="font-brand font-bold text-lg leading-tight">CompWork</p>
-          <p className="text-sm text-white/85 break-words">{workspaceName || 'Корпоративный мессенджер'}</p>
+          <p className="text-sm text-white/85 break-words">{workspaceName || tr("Корпоративный мессенджер")}</p>
         </div>
       </div>
       <div className="cw-auth-story mx-auto max-w-md">
         <ConversationArt className="mx-auto mb-7 w-[230px] max-h-[26vh] text-white" />
-        <h2 className="font-display font-bold text-[clamp(36px,3.6vw,58px)] leading-[1.07]">Свои разговоры — за своими стенами.</h2>
-        <p className="mt-5 text-[17px] leading-relaxed text-white/85">Обсуждайте проекты, ставьте задачи и согласовывайте решения в чате команды.</p>
+        <h2 className="font-display font-bold text-[clamp(36px,3.6vw,58px)] leading-[1.07]">{tr("Свои разговоры — за своими стенами.")}</h2>
+        <p className="mt-5 text-[17px] leading-relaxed text-white/85">{tr("Обсуждайте проекты, ставьте задачи и согласовывайте решения в чате команды.")}</p>
       </div>
       <div className="cw-auth-trust flex items-center gap-2 text-sm text-white/90">
-        <Icon name="shield" /> Доступ по приглашению компании
+        <Icon name="shield" /> {tr("Доступ по приглашению компании")}
       </div>
     </aside>
 
@@ -31,9 +33,10 @@ const AuthFrame = ({ workspaceName, title, subtitle, children, mode }) => (
           <Logo size={44} />
           <div>
             <p className="font-brand font-bold text-lg leading-tight">Comp<span className="text-accent-ink">Work</span></p>
-            <p className="text-sm text-muted break-words">{workspaceName || 'Корпоративный мессенджер'}</p>
+            <p className="text-sm text-muted break-words">{workspaceName || tr("Корпоративный мессенджер")}</p>
           </div>
         </div>
+        <LanguageSelect />
         <h1 className="font-display font-bold text-[28px]">{title}</h1>
         {subtitle && <p className="text-muted mt-2 mb-8">{subtitle}</p>}
         {children}

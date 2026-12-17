@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useState } from 'react'
 import { deadlineLabel, timeHM } from '../../lib/format'
 import { Avatar } from '../ui/kit'
@@ -68,7 +69,7 @@ const VisaCard = ({ request, mine, onDecide }) => {
         ))}
       </div>
       <button type="button" onClick={() => setOpen((v) => !v)} className="mt-1.5 text-[13px] text-muted hover:text-fg cursor-pointer flex items-center gap-1">
-        {isTask ? (request.status === 'done' ? 'Выполнено' : 'В работе') : `${done} из ${request.required} ${isApprove ? 'поставили визу' : 'ознакомились'}`}
+        {isTask ? (request.status === 'done' ? tr("Выполнено") : tr("В работе")) : `${done} из ${request.required} ${isApprove ? 'поставили визу' : 'ознакомились'}`}
         <Icon name="chevron" className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-90' : ''}`} />
       </button>
 
@@ -88,7 +89,7 @@ const VisaCard = ({ request, mine, onDecide }) => {
           {request.waiting.map((w) => (
             <li key={w.user_id} className="flex items-center gap-2 text-[13px] text-muted">
               <Avatar src={w.avatar} name={w.display_name} id={w.user_id} size={22} />
-              {w.display_name} — ждём
+              {w.display_name} {tr("— ждём")}
             </li>
           ))}
         </ul>
@@ -102,16 +103,16 @@ const VisaCard = ({ request, mine, onDecide }) => {
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && reason.trim() && decide('rejected', reason)}
-              placeholder="Причина отказа"
+              placeholder={tr("Причина отказа")}
               maxLength={300}
               className="w-full h-9 px-3 rounded-lg bg-raised border border-line outline-none focus:border-accent text-[14px]"
             />
             <div className="flex gap-2 mt-2">
               <button type="button" disabled={!reason.trim() || busy} onClick={() => decide('rejected', reason)} className="flex-1 h-9 rounded-lg bg-danger text-white font-semibold disabled:opacity-50 cursor-pointer">
-                Отклонить
+                {tr("Отклонить")}
               </button>
               <button type="button" onClick={() => setRejecting(false)} className="h-9 px-3 rounded-lg text-muted hover:bg-hover font-semibold cursor-pointer">
-                Отмена
+                {tr("Отмена")}
               </button>
             </div>
           </div>
@@ -119,27 +120,27 @@ const VisaCard = ({ request, mine, onDecide }) => {
           <div className="flex gap-2 mt-3">
             {isTask ? (
               <button type="button" disabled={busy} onClick={() => decide('done')} className="flex-1 h-9 rounded-lg bg-accent text-accent-fg font-semibold hover:brightness-110 cursor-pointer disabled:opacity-50">
-                Отметить выполненным
+                {tr("Отметить выполненным")}
               </button>
             ) : isApprove ? (
               <>
                 <button type="button" disabled={busy} onClick={() => decide('approved')} className="flex-1 h-9 rounded-lg bg-accent text-accent-fg font-semibold hover:brightness-110 cursor-pointer disabled:opacity-50">
-                  Согласовать
+                  {tr("Согласовать")}
                 </button>
                 <button type="button" disabled={busy} onClick={() => setRejecting(true)} className="flex-1 h-9 rounded-lg border border-line font-semibold hover:bg-hover cursor-pointer">
-                  Отклонить
+                  {tr("Отклонить")}
                 </button>
               </>
             ) : (
               <button type="button" disabled={busy} onClick={() => decide('ack')} className="flex-1 h-9 rounded-lg bg-accent text-accent-fg font-semibold hover:brightness-110 cursor-pointer disabled:opacity-50">
-                Ознакомлен(а)
+                {tr("Ознакомлен(а)")}
               </button>
             )}
           </div>
         )
       )}
       {request.my_decision && (
-        <p className="mt-2 text-[13px] text-muted">Ваша виза: <b className={request.my_decision === 'rejected' ? 'text-danger' : 'text-ok'}>{DECISION_LABEL[request.my_decision]}</b></p>
+        <p className="mt-2 text-[13px] text-muted">{tr("Ваша виза:")} <b className={request.my_decision === 'rejected' ? 'text-danger' : 'text-ok'}>{DECISION_LABEL[request.my_decision]}</b></p>
       )}
     </div>
   )

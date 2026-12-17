@@ -1,3 +1,4 @@
+import { getLocale, tr } from '../../lib/i18n.js'
 import TabArt from '../ui/TabArt'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { deadlineLabel, deadlinePresets, fileSize, scheduleLabel, schedulePresets } from '../../lib/format'
@@ -29,11 +30,11 @@ const VisaPicker = ({ initialKind, members, isGroup, meId, onPick, onClose }) =>
   return (
     <div className="px-3 pt-3 pb-1 border-b border-line animate-fade">
       <div className="flex items-center justify-between mb-2">
-        <p className="text-[13px] font-bold">{kind === 'task' ? 'Поручение' : 'Виза на сообщение'}</p>
-        <button type="button" onClick={onClose} className="text-[13px] text-muted hover:text-fg cursor-pointer">Закрыть</button>
+        <p className="text-[13px] font-bold">{kind === 'task' ? tr('Поручение') : 'Виза на сообщение'}</p>
+        <button type="button" onClick={onClose} className="text-[13px] text-muted hover:text-fg cursor-pointer">{tr("Закрыть")}</button>
       </div>
       <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-raised mb-2.5" role="radiogroup">
-        {[['approve', 'Согласовать'], ['ack', 'Ознакомиться'], ['task', 'Поручить']].map(([k, label]) => (
+        {[['approve', tr("Согласовать")], ['ack', 'Ознакомиться'], ['task', 'Поручить']].map(([k, label]) => (
           <button
             key={k}
             type="button"
@@ -48,7 +49,7 @@ const VisaPicker = ({ initialKind, members, isGroup, meId, onPick, onClose }) =>
       </div>
       {needAssignee && (
         <>
-          <p className="text-[12px] text-muted mb-1.5">Исполнитель</p>
+          <p className="text-[12px] text-muted mb-1.5">{tr("Исполнитель")}</p>
           <HScroll className="-mx-1" innerClassName="gap-1.5 pb-2 px-1">
             {people.map((p) => (
               <button
@@ -95,8 +96,8 @@ const SchedulePicker = ({ onPick, onClose, onSilent, peerAway }) => {
         >
           <span className="w-9 h-9 rounded-full bg-accent-soft text-accent-ink grid place-items-center shrink-0"><Icon name="bellOff" className="w-[18px] h-[18px]" /></span>
           <span className="min-w-0">
-            <span className="block text-[14px] font-semibold">Отправить без звука</span>
-            <span className="block text-[12px] text-muted">Придёт сразу, но без уведомления — для нерабочих мелочей и поздних сообщений.</span>
+            <span className="block text-[14px] font-semibold">{tr("Отправить без звука")}</span>
+            <span className="block text-[12px] text-muted">{tr("Придёт сразу, но без уведомления — для нерабочих мелочей и поздних сообщений.")}</span>
           </span>
         </button>
       )}
@@ -108,14 +109,14 @@ const SchedulePicker = ({ onPick, onClose, onSilent, peerAway }) => {
         >
           <span className="w-9 h-9 rounded-full bg-accent text-accent-fg grid place-items-center shrink-0"><Icon name="sunrise" className="w-[18px] h-[18px]" /></span>
           <span className="min-w-0">
-            <span className="block text-[14px] font-semibold">Когда {peerAway.name} начнёт работу</span>
-            <span className="block text-[12px] text-muted">{scheduleLabel(peerAway.at)} по вашему времени — первым сообщением в начале дня, без ночных уведомлений.</span>
+            <span className="block text-[14px] font-semibold">{tr("Когда")} {peerAway.name} {tr("начнёт работу")}</span>
+            <span className="block text-[12px] text-muted">{scheduleLabel(peerAway.at)} {tr("по вашему времени — первым сообщением в начале дня, без ночных уведомлений.")}</span>
           </span>
         </button>
       )}
       <div className="flex items-center justify-between mb-2">
-        <p className="text-[13px] font-bold flex items-center gap-1.5"><Icon name="timer" className="w-4 h-4 text-accent-ink" /> Отправить позже</p>
-        <button type="button" onClick={onClose} className="text-[13px] text-muted hover:text-fg cursor-pointer">Закрыть</button>
+        <p className="text-[13px] font-bold flex items-center gap-1.5"><Icon name="timer" className="w-4 h-4 text-accent-ink" /> {tr("Отправить позже")}</p>
+        <button type="button" onClick={onClose} className="text-[13px] text-muted hover:text-fg cursor-pointer">{tr("Закрыть")}</button>
       </div>
       <div className="flex flex-wrap gap-1.5">
         {schedulePresets().map((p) => (
@@ -130,7 +131,7 @@ const SchedulePicker = ({ onPick, onClose, onSilent, peerAway }) => {
           value={custom}
           onChange={(e) => setCustom(e.target.value)}
           className="flex-1 h-9 px-2.5 rounded-lg bg-raised border border-line text-[13px] outline-none focus:border-accent"
-          aria-label="Дата и время отправки"
+          aria-label={tr("Дата и время отправки")}
         />
         <button
           type="button"
@@ -138,7 +139,7 @@ const SchedulePicker = ({ onPick, onClose, onSilent, peerAway }) => {
           onClick={() => onPick(new Date(custom))}
           className="h-9 px-3 rounded-lg bg-accent text-accent-fg text-[13px] font-semibold disabled:opacity-40 cursor-pointer"
         >
-          Запланировать
+          {tr("Запланировать")}
         </button>
       </div>
     </div>
@@ -191,7 +192,7 @@ const useRecorder = (onDone, onError, transcribe = false) => {
       if (SR) {
         try {
           recog = new SR()
-          recog.lang = 'ru-RU'
+          recog.lang = getLocale()
           recog.continuous = true
           recog.interimResults = false
           recog.onresult = (ev) => {
@@ -257,7 +258,7 @@ const mentionQuery = (text, caret) => {
 }
 
 const MentionList = ({ items, active, onPick }) => (
-  <div className="absolute bottom-full left-2 sm:left-4 mb-2 z-20 w-72 max-h-64 overflow-y-auto py-1.5 rounded-2xl glass-strong border border-glass animate-pop" role="listbox" aria-label="Упомянуть">
+  <div className="absolute bottom-full left-2 sm:left-4 mb-2 z-20 w-72 max-h-64 overflow-y-auto py-1.5 rounded-2xl glass-strong border border-glass animate-pop" role="listbox" aria-label={tr("Упомянуть")}>
     {items.map((u, i) => (
       <button
         key={u.id}
@@ -282,8 +283,8 @@ const MentionList = ({ items, active, onPick }) => (
 )
 
 const QuickReplyList = ({ items, active, onPick, empty }) => (
-  <div className="absolute bottom-full left-2 sm:left-4 mb-2 z-20 w-80 max-w-[calc(100%-1rem)] max-h-72 overflow-y-auto py-1.5 rounded-2xl glass-strong border border-glass animate-pop" role="listbox" aria-label="Быстрые ответы">
-    <p className="px-3 pt-0.5 pb-1 text-[13px] font-bold text-muted">Быстрые ответы</p>
+  <div className="absolute bottom-full left-2 sm:left-4 mb-2 z-20 w-80 max-w-[calc(100%-1rem)] max-h-72 overflow-y-auto py-1.5 rounded-2xl glass-strong border border-glass animate-pop" role="listbox" aria-label={tr("Быстрые ответы")}>
+    <p className="px-3 pt-0.5 pb-1 text-[13px] font-bold text-muted">{tr("Быстрые ответы")}</p>
     {items.length === 0 && <p className="px-3 py-2 text-[13px] text-muted">{empty}</p>}
     {items.map((q, i) => (
       <button
@@ -295,7 +296,7 @@ const QuickReplyList = ({ items, active, onPick, empty }) => (
         className={`w-full flex items-start gap-2.5 px-3 py-2 text-left cursor-pointer ${i === active ? 'bg-hover' : 'hover:bg-hover'}`}
       >
         <span className="shrink-0 mt-0.5 px-1.5 rounded-md bg-accent-soft text-accent-ink text-[12.5px] font-bold">/{q.shortcut}</span>
-        <span className="min-w-0 text-[13px] text-muted line-clamp-2">{q.company && <span className="mr-1" title="Шаблон компании">🏢</span>}{q.text}</span>
+        <span className="min-w-0 text-[13px] text-muted line-clamp-2">{q.company && <span className="mr-1" title={tr("Шаблон компании")}>🏢</span>}{q.text}</span>
       </button>
     ))}
   </div>
@@ -764,17 +765,17 @@ const Composer = ({
     requestAnimationFrame(() => areaRef.current?.focus({ preventScroll: true }))
   }
   const menuItems = [
-    { id:'file', group:'Вложения', icon:'file', label:'Файл или фото', hint:'Документы, изображения', run:'file' },
-    onLocation && { id:'location', group:'Вложения', icon:'location', label:'Геопозиция', hint:'Поделиться местом', run:()=>setSheet('location') },
-    onContact && { id:'contact', group:'Вложения', icon:'contact', label:'Контакт коллеги', hint:'Карточка сотрудника', run:()=>setSheet('contact') },
-    onPoll && { id:'poll', group:'Работа в команде', icon:'chart', label:'Опрос', hint:'Собрать мнения и выбрать решение', run:onPoll },
-    onChecklist && { id:'checklist', group:'Работа в команде', icon:'tasks', label:'Чек-лист', hint:'Список действий для команды', run:onChecklist },
-    allowVisa && { id:'visa', group:'Работа в команде', icon:'stamp', label:'Согласование', hint:'Виза или ознакомление', run:()=>setPanel('visa') },
-    allowVisa && { id:'task', group:'Работа в команде', icon:'check', label:'Поручение', hint:'Исполнитель и срок', run:()=>setPanel('task') },
-    { id:'templates', group:'Работа в команде', icon:'edit', label:'Рабочие шаблоны', hint:'Отчёт, встреча, проблема, передача', run:()=>setPanel('templates') },
-    { id:'privacy', group:'Режим отправки', icon:'lock', label:'Конфиденциально', hint:confidential?'Включено':'Только для глаз', active:confidential, run:togglePrivacy },
-    { id:'schedule', group:'Режим отправки', icon:'timer', label:'Отправить позже', hint:'Выбрать дату и время', run:()=>setPanel('schedule') },
-    { id:'urgent', group:'Режим отправки', icon:'bell', label:'Срочно', hint:urgent?'Включено':'Уведомление вне рабочего времени', active:urgent, run:()=>setUrgent(v=>!v) },
+    { id:'file', group:'Вложения', icon:'file', label:tr('Файл или фото'), hint:tr('Документы, изображения'), run:'file' },
+    onLocation && { id:'location', group:'Вложения', icon:'location', label:tr('Геопозиция'), hint:tr('Поделиться местом'), run:()=>setSheet('location') },
+    onContact && { id:'contact', group:'Вложения', icon:'contact', label:tr('Контакт коллеги'), hint:tr('Карточка сотрудника'), run:()=>setSheet('contact') },
+    onPoll && { id:'poll', group:'Работа в команде', icon:'chart', label:tr('Опрос'), hint:tr('Собрать мнения и выбрать решение'), run:onPoll },
+    onChecklist && { id:'checklist', group:'Работа в команде', icon:'tasks', label:tr("Чек-лист"), hint:tr('Список действий для команды'), run:onChecklist },
+    allowVisa && { id:'visa', group:'Работа в команде', icon:'stamp', label:tr('Согласование'), hint:tr('Виза или ознакомление'), run:()=>setPanel('visa') },
+    allowVisa && { id:'task', group:'Работа в команде', icon:'check', label:tr('Поручение'), hint:tr('Исполнитель и срок'), run:()=>setPanel('task') },
+    { id:'templates', group:'Работа в команде', icon:'edit', label:tr("Рабочие шаблоны"), hint:tr('Отчёт, встреча, проблема, передача'), run:()=>setPanel('templates') },
+    { id:'privacy', group:'Режим отправки', icon:'lock', label:tr('Конфиденциально'), hint:confidential?'Включено':tr("Только для глаз"), active:confidential, run:togglePrivacy },
+    { id:'schedule', group:'Режим отправки', icon:'timer', label:tr("Отправить позже"), hint:tr('Выбрать дату и время'), run:()=>setPanel('schedule') },
+    { id:'urgent', group:'Режим отправки', icon:'bell', label:tr('Срочно'), hint:urgent?'Включено':'Уведомление вне рабочего времени', active:urgent, run:()=>setUrgent(v=>!v) },
   ].filter(Boolean)
   const menuGroups = [...new Set(menuItems.map(m=>m.group))]
 
@@ -814,15 +815,15 @@ const Composer = ({
         {panel === 'menu' && (
           <>
             <div className="fixed inset-0 z-10" onClick={()=>{setPanel(null);plusRef.current?.focus()}}/>
-            <div ref={menuRef} id="cw-composer-actions" className="cw-action-menu glass-strong border border-glass" role="region" aria-label="Действия в чате">
-              <header><div><strong>Добавить в разговор</strong><p>Всё для работы и общения</p></div><button type="button" onClick={()=>{setPanel(null);plusRef.current?.focus()}} aria-label="Закрыть действия"><Icon name="x" className="w-4 h-4"/></button></header>
-              <div className="cw-action-scroll">{menuGroups.map(group=><section key={group}><h3>{group}</h3>{menuItems.filter(m=>m.group===group).map(m=><button key={m.id} type="button" className="cw-action-item" aria-pressed={m.active===undefined?undefined:m.active} onClick={()=>{setPanel(null);if(m.run==='file')fileRef.current?.click();else m.run()}}><span className="cw-action-icon"><Icon name={m.icon} className="w-[19px] h-[19px]"/></span><span className="cw-action-copy"><strong>{m.label}</strong><small>{m.hint}</small></span>{m.active&&<Icon name="check" className="w-4 h-4 text-accent-ink"/>}</button>)}</section>)}</div>
+            <div ref={menuRef} id="cw-composer-actions" className="cw-action-menu glass-strong border border-glass" role="region" aria-label={tr("Действия в чате")}>
+              <header><div><strong>{tr("Добавить в разговор")}</strong><p>{tr("Всё для работы и общения")}</p></div><button type="button" onClick={()=>{setPanel(null);plusRef.current?.focus()}} aria-label={tr("Закрыть действия")}><Icon name="x" className="w-4 h-4"/></button></header>
+              <div className="cw-action-scroll">{menuGroups.map(group=><section key={group}><h3>{tr(group)}</h3>{menuItems.filter(m=>m.group===group).map(m=><button key={m.id} type="button" className="cw-action-item" aria-pressed={m.active===undefined?undefined:m.active} onClick={()=>{setPanel(null);if(m.run==='file')fileRef.current?.click();else m.run()}}><span className="cw-action-icon"><Icon name={m.icon} className="w-[19px] h-[19px]"/></span><span className="cw-action-copy"><strong>{m.label}</strong><small>{m.hint}</small></span>{m.active&&<Icon name="check" className="w-4 h-4 text-accent-ink"/>}</button>)}</section>)}</div>
             </div>
           </>
         )}
         {panel === 'templates' && (
-          <div className="cw-action-menu glass-strong border border-glass" role="region" aria-label="Рабочие шаблоны">
-            <header><div><strong>Рабочие шаблоны</strong><p>Добавляются в черновик, не отправляются сразу</p></div><button type="button" aria-label="Закрыть шаблоны" onClick={()=>setPanel(null)}><Icon name="x" className="w-4 h-4"/></button></header>
+          <div className="cw-action-menu glass-strong border border-glass" role="region" aria-label={tr("Рабочие шаблоны")}>
+            <header><div><strong>{tr("Рабочие шаблоны")}</strong><p>{tr("Добавляются в черновик, не отправляются сразу")}</p></div><button type="button" aria-label={tr("Закрыть шаблоны")} onClick={()=>setPanel(null)}><Icon name="x" className="w-4 h-4"/></button></header>
             <div className="cw-action-scroll">{WORK_TEMPLATES.map(t=><button key={t.id} type="button" className="cw-action-item" onClick={()=>{applyTemplate(t);setPanel(null)}}><span className="cw-action-icon"><Icon name="edit" className="w-5 h-5"/></span><span className="cw-action-copy"><strong>{t.label}</strong><small>{t.description}</small></span></button>)}</div>
           </div>
         )}
@@ -832,11 +833,11 @@ const Composer = ({
               <Icon name={editing ? 'edit' : 'reply'} className="w-5 h-5 text-accent-ink shrink-0" />
               <div className="flex-1 min-w-0 border-l-2 border-accent pl-2.5">
                 <p className="text-[13px] font-bold text-accent-ink truncate">
-                  {editing ? 'Редактирование' : banner._fromChat ? `Лично · ${banner.sender?.display_name || ''} в «${banner._fromChat}»` : `${banner._quote ? 'Цитата' : 'Ответ'} ${banner.sender?.display_name || ''}`}
+                  {editing ? 'Редактирование' : banner._fromChat ? `Лично · ${banner.sender?.display_name || ''} в «${banner._fromChat}»` : `${banner._quote ? tr("Цитата") : tr("Ответ")} ${banner.sender?.display_name || ''}`}
                 </p>
                 <p className="text-[13px] text-muted truncate">{banner._quote ? `«${banner._quote}»` : shortPreview(banner)}</p>
               </div>
-              <IconButton icon="x" label="Отменить" onClick={onCancel} className="w-8 h-8" size="w-4 h-4" />
+              <IconButton icon="x" label={tr("Отменить")} onClick={onCancel} className="w-8 h-8" size="w-4 h-4" />
             </div>
           )}
           {attachFile && (
@@ -850,25 +851,25 @@ const Composer = ({
                 <p className="text-sm font-semibold truncate">{attachFile.name}</p>
                 <p className="text-xs text-muted">{fileSize(attachFile.size)}</p>
               </div>
-              <IconButton icon="x" label="Убрать файл" onClick={() => setAttachFile(null)} className="w-8 h-8" size="w-4 h-4" />
+              <IconButton icon="x" label={tr("Убрать файл")} onClick={() => setAttachFile(null)} className="w-8 h-8" size="w-4 h-4" />
             </div>
           )}
           {slowLeft > 0 && !editing && (
             <p className="flex items-center gap-2 px-3 pt-2.5 text-[13px] text-muted" role="status">
               <Icon name="timer" className="w-4 h-4 text-accent-ink" />
-              <span className="flex-1">Медленный режим: следующее сообщение через <b className="tabular-nums text-fg">{fmtSec(slowLeft)}</b>. Можно отложить отправку.</span>
+              <span className="flex-1">{tr("Медленный режим: следующее сообщение через")} <b className="tabular-nums text-fg">{fmtSec(slowLeft)}</b>{tr(". Можно отложить отправку.")}</span>
             </p>
           )}
           {peerAway && !urgent && !editing && (
             <p className="flex items-center gap-2 px-3 pt-2.5 text-[13px] text-muted">
               <span>🌙</span>
-              <span className="flex-1">{peerAway.name} сейчас не работает (до {peerAway.back}) — уведомление не придёт до начала рабочего дня.</span>
+              <span className="flex-1">{peerAway.name} {tr("сейчас не работает (до")} {peerAway.back}{tr(") — уведомление не придёт до начала рабочего дня.")}</span>
               {peerAway.at && hasContent && !attachFile && (
                 <button type="button" onClick={() => submit(new Date(peerAway.at))} className="font-semibold text-accent-ink hover:underline cursor-pointer shrink-0" title={`Отправить ${scheduleLabel(peerAway.at)}`}>
-                  🌅 К началу дня
+                  {tr("🌅 К началу дня")}
                 </button>
               )}
-              <button type="button" onClick={() => setUrgent(true)} className="font-semibold text-accent-ink hover:underline cursor-pointer shrink-0">⚡ Срочно</button>
+              <button type="button" onClick={() => setUrgent(true)} className="font-semibold text-accent-ink hover:underline cursor-pointer shrink-0">{tr("⚡ Срочно")}</button>
             </p>
           )}
           {dlp && (
@@ -876,7 +877,7 @@ const Composer = ({
               <p className="flex items-start gap-2 text-[13.5px] leading-snug">
                 <Icon name="shield" className="w-5 h-5 text-accent-ink shrink-0" />
                 <span>
-                  <b>Похоже, в сообщении {dlp.findings.map((f) => DLP_LABELS[f]).join(', ')}.</b>{' '}
+                  <b>{tr("Похоже, в сообщении")} {dlp.findings.map((f) => DLP_LABELS[f]).join(', ')}.</b>{' '}
                   {dlpMode === 'block'
                     ? 'Политика компании разрешает отправить такое только как конфиденциальное.'
                     : 'Отправьте его как конфиденциальное: оно откроется по нажатию, его нельзя переслать, а каждое открытие попадёт в журнал.'}
@@ -884,15 +885,15 @@ const Composer = ({
               </p>
               <div className="flex flex-wrap gap-2 mt-2.5">
                 <button type="button" onClick={() => submit(dlp.scheduledAt, { confidential: true })} className="h-8 px-3 rounded-lg bg-accent text-accent-fg text-[13px] font-semibold cursor-pointer inline-flex items-center gap-1.5">
-                  <Icon name="lock" className="w-4 h-4" /> Отправить конфиденциально
+                  <Icon name="lock" className="w-4 h-4" /> {tr("Отправить конфиденциально")}
                 </button>
                 {dlpMode !== 'block' && (
                   <button type="button" onClick={() => submit(dlp.scheduledAt, { dlpAck: true })} className="h-8 px-3 rounded-lg border border-line bg-panel text-[13px] font-semibold cursor-pointer">
-                    Всё равно отправить
+                    {tr("Всё равно отправить")}
                   </button>
                 )}
                 <button type="button" onClick={() => { setDlp(null); areaRef.current?.focus() }} className="h-8 px-3 rounded-lg text-[13px] font-semibold text-muted hover:text-fg cursor-pointer">
-                  Исправить
+                  {tr("Исправить")}
                 </button>
               </div>
             </div>
@@ -905,23 +906,23 @@ const Composer = ({
                   {KIND_LABEL[visa.kind]}
                   {visa.assignee ? ` → ${visa.assignee.display_name.split(' ')[0]}` : ''}
                   {visa.deadline ? `, ${deadlineLabel(visa.deadline.toISOString())}` : ''}
-                  <button type="button" onClick={() => setVisa(null)} className="w-5 h-5 grid place-items-center rounded-full hover:bg-accent/15 cursor-pointer" aria-label="Убрать">
+                  <button type="button" onClick={() => setVisa(null)} className="w-5 h-5 grid place-items-center rounded-full hover:bg-accent/15 cursor-pointer" aria-label={tr("Убрать")}>
                     <Icon name="x" className="w-3 h-3" />
                   </button>
                 </span>
               )}
               {urgent && (
                 <span className="inline-flex items-center gap-1.5 h-7 pl-2 pr-1 rounded-full bg-accent text-accent-fg text-[12.5px] font-semibold">
-                  ⚡ Срочно
-                  <button type="button" onClick={() => setUrgent(false)} className="w-5 h-5 grid place-items-center rounded-full hover:bg-white/20 cursor-pointer" aria-label="Убрать">
+                  {tr("⚡ Срочно")}
+                  <button type="button" onClick={() => setUrgent(false)} className="w-5 h-5 grid place-items-center rounded-full hover:bg-white/20 cursor-pointer" aria-label={tr("Убрать")}>
                     <Icon name="x" className="w-3 h-3" />
                   </button>
                 </span>
               )}
               {confidential && (
                 <span className="inline-flex items-center gap-1.5 h-7 pl-2 pr-1 rounded-full bg-fg text-panel text-[12.5px] font-semibold">
-                  <Icon name="lock" className="w-3.5 h-3.5" /> Только для глаз
-                  <button type="button" onClick={togglePrivacy} className="w-5 h-5 grid place-items-center rounded-full hover:bg-white/15 cursor-pointer" aria-label="Убрать">
+                  <Icon name="lock" className="w-3.5 h-3.5" /> {tr("Только для глаз")}
+                  <button type="button" onClick={togglePrivacy} className="w-5 h-5 grid place-items-center rounded-full hover:bg-white/15 cursor-pointer" aria-label={tr("Убрать")}>
                     <Icon name="x" className="w-3 h-3" />
                   </button>
                 </span>
@@ -947,8 +948,8 @@ const Composer = ({
             />
           )}
           {panel === 'emoji' && !secret && onSticker && (
-            <div className="flex gap-1 px-2 pt-2" role="tablist" aria-label="Эмодзи, стикеры и GIF">
-              {[['emoji', 'Эмодзи', 'smile'], ['stickers', 'Стикеры', 'sticker'], ['gif', 'GIF', 'image']].map(([id, label, icon]) => (
+            <div className="flex gap-1 px-2 pt-2" role="tablist" aria-label={tr("Эмодзи, стикеры и GIF")}>
+              {[['emoji', 'Эмодзи', 'smile'], ['stickers', tr("Стикеры"), 'sticker'], ['gif', 'GIF', 'image']].map(([id, label, icon]) => (
                 <button
                   key={id}
                   type="button"
@@ -981,21 +982,21 @@ const Composer = ({
               </Suspense>
               <div className="flex flex-wrap items-center gap-1 px-2 py-1.5 border-t border-line mt-1">
                 {[['**', 'Ж', 'font-bold'], ['_', 'К', 'italic'], ['~~', 'З', 'line-through'], ['||','Спойлер','text-xs'], ['`', '</>', 'font-mono text-[12px]']].map(([w, l, cls]) => (
-                  <button key={w} type="button" onClick={() => insertFormat(w)} className={`h-8 min-w-9 px-2 rounded-lg hover:bg-hover cursor-pointer ${cls}`} title="Форматирование выделенного текста">
+                  <button key={w} type="button" onClick={() => insertFormat(w)} className={`h-8 min-w-9 px-2 rounded-lg hover:bg-hover cursor-pointer ${cls}`} title={tr("Форматирование выделенного текста")}>
                     {l}
                   </button>
                 ))}
-                <select aria-label="Вставить блок кода" className="bg-raised rounded-lg p-1 text-xs" value="" onChange={e=>insertFormat('```' + e.target.value + '\n', '```')}>
-                  <option value="" disabled>Блок кода…</option>
+                <select aria-label={tr("Вставить блок кода")} className="bg-raised rounded-lg p-1 text-xs" value="" onChange={e=>insertFormat('```' + e.target.value + '\n', '```')}>
+                  <option value="" disabled>{tr("Блок кода…")}</option>
                   {['javascript','typescript','python','sql','json','html','css','bash','go','rust','java','cpp','text'].map(lang=><option key={lang}>{lang}</option>)}
                 </select>
-                <span className="ml-auto self-center text-[11px] text-faint pr-1">выделите текст и нажмите</span>
+                <span className="ml-auto self-center text-[11px] text-faint pr-1">{tr("выделите текст и нажмите")}</span>
               </div>
             </div>
           )}
 
           {topicLabel && !recorder.recording && (
-            <p className="px-3 pt-1.5 -mb-1 text-[11.5px] font-semibold text-muted truncate">В теме: {topicLabel}</p>
+            <p className="px-3 pt-1.5 -mb-1 text-[11.5px] font-semibold text-muted truncate">{tr("В теме:")} {topicLabel}</p>
           )}
           {recorder.recording ? (
             <div className="flex items-center gap-3 px-3 py-2">
@@ -1009,12 +1010,12 @@ const Composer = ({
               {hold ? (
                 <>
                   <span className="text-[13px] font-semibold text-muted whitespace-nowrap select-none" style={{ transform: `translateX(${hold.dx}px)`, opacity: Math.max(0.25, 1 + hold.dx / 140) }}>
-                    ‹ влево — отмена
+                    {tr("‹ влево — отмена")}
                   </span>
                   <span
                     className="hidden min-[380px]:inline-flex items-center gap-0.5 h-7 px-2 rounded-full bg-hover text-muted text-[12px] font-semibold shrink-0 select-none"
                     style={{ transform: `translateY(${Math.max(-10, hold.dy / 6)}px)` }}
-                    title="Проведите вверх — запись продолжится без пальца"
+                    title={tr("Проведите вверх — запись продолжится без пальца")}
                   >
                     ↑ <Icon name="lock" className="w-3.5 h-3.5" />
                   </span>
@@ -1024,8 +1025,8 @@ const Composer = ({
                 </>
               ) : (
                 <>
-                  <button type="button" onClick={() => recorder.stop(false)} className="text-[13px] font-semibold text-muted hover:text-danger cursor-pointer">Отмена</button>
-                  <button type="button" onClick={() => recorder.stop(true)} className="w-10 h-10 rounded-full grid place-items-center bg-accent text-accent-fg cursor-pointer" aria-label="Отправить голосовое">
+                  <button type="button" onClick={() => recorder.stop(false)} className="text-[13px] font-semibold text-muted hover:text-danger cursor-pointer">{tr("Отмена")}</button>
+                  <button type="button" onClick={() => recorder.stop(true)} className="w-10 h-10 rounded-full grid place-items-center bg-accent text-accent-fg cursor-pointer" aria-label={tr("Отправить голосовое")}>
                     <Icon name="send" className="w-5 h-5" />
                   </button>
                 </>
@@ -1034,7 +1035,7 @@ const Composer = ({
           ) : (
             <div className="flex items-end gap-0.5 px-1 py-1">
               {!editing && !secret && (
-                <button ref={plusRef} type="button" className="cw-plus-button" aria-label="Действия и вложения" aria-expanded={panel==='menu'} aria-controls={panel==='menu'?'cw-composer-actions':undefined} onClick={()=>setPanel(panel==='menu'?null:'menu')}><span aria-hidden="true"/></button>
+                <button ref={plusRef} type="button" className="cw-plus-button" aria-label={tr("Действия и вложения")} aria-expanded={panel==='menu'} aria-controls={panel==='menu'?'cw-composer-actions':undefined} onClick={()=>setPanel(panel==='menu'?null:'menu')}><span aria-hidden="true"/></button>
               )}
               <textarea
                 ref={areaRef}
@@ -1043,11 +1044,11 @@ const Composer = ({
                 onChange={change}
                 onKeyDown={onKeyDown}
                 onPaste={onPaste}
-                placeholder={secret ? 'Секретное сообщение' : visa?.kind === 'task' ? 'Что нужно сделать?' : visa ? 'Что нужно согласовать или прочитать?' : confidential ? 'Конфиденциальное сообщение…' : 'Сообщение'}
+                placeholder={secret ? tr("Секретное сообщение") : visa?.kind === 'task' ? tr("Что нужно сделать?") : visa ? tr("Что нужно согласовать или прочитать?") : confidential ? tr("Конфиденциальное сообщение…") : tr("Сообщение")}
                 className="flex-1 resize-none bg-transparent outline-none focus-visible:outline-none py-2.5 px-1 text-[15px] leading-[1.38] placeholder:text-faint max-h-[180px]"
-                aria-label="Текст сообщения"
+                aria-label={tr("Текст сообщения")}
               />
-              <IconButton icon="smile" label={secret ? 'Эмодзи и форматирование' : 'Эмодзи, стикеры и GIF'} active={panel === 'emoji'} onClick={() => setPanel(panel === 'emoji' ? null : 'emoji')} />
+              <IconButton icon="smile" label={secret ? 'Эмодзи и форматирование' : tr("Эмодзи, стикеры и GIF")} active={panel === 'emoji'} onClick={() => setPanel(panel === 'emoji' ? null : 'emoji')} />
               <input
                 ref={fileRef}
                 type="file"
@@ -1068,8 +1069,8 @@ const Composer = ({
                   onClick={sendClick}
                   onContextMenu={(e) => { e.preventDefault(); if (!editing) setPanel('schedule') }}
                   className={`cw-send-button w-10 h-10 rounded-full grid place-items-center bg-accent text-accent-fg shrink-0 transition cursor-pointer animate-swap ${slowLeft && !editing ? 'opacity-50' : ''}`}
-                  aria-label={editing ? 'Сохранить' : 'Отправить (удерживайте, чтобы отложить)'}
-                  title={editing ? 'Сохранить' : 'Отправить · правый клик — отправить позже'}
+                  aria-label={editing ? tr("Сохранить") : tr("Отправить (удерживайте, чтобы отложить)")}
+                  title={editing ? tr("Сохранить") : tr("Отправить · правый клик — отправить позже")}
                 >
                   <Icon name={editing ? 'check' : 'send'} className="w-5 h-5" strokeWidth={2.1} />
                 </button>
@@ -1080,8 +1081,8 @@ const Composer = ({
                     type="button"
                     onClick={() => !afterSend() && setSheet('round')}
                     className="w-10 h-10 rounded-full grid place-items-center text-muted hover:text-accent-ink hover:bg-accent-soft shrink-0 transition cursor-pointer"
-                    aria-label="Записать видеосообщение"
-                    title="Видеосообщение (кружок)"
+                    aria-label={tr("Записать видеосообщение")}
+                    title={tr("Видеосообщение (кружок)")}
                   >
                     <Icon name="round" className="w-[22px] h-[22px]" />
                   </button>
@@ -1092,8 +1093,8 @@ const Composer = ({
                   onClick={(e) => e.detail === 0 && !afterSend() && recorder.start()}
                   onContextMenu={(e) => e.preventDefault()}
                   className="w-10 h-10 rounded-full grid place-items-center text-muted hover:text-accent-ink hover:bg-accent-soft shrink-0 transition cursor-pointer touch-none select-none animate-swap"
-                  aria-label="Записать голосовое сообщение"
-                  title="Голосовое: удерживайте и говорите · вверх — без рук · влево — отмена"
+                  aria-label={tr("Записать голосовое сообщение")}
+                  title={tr("Голосовое: удерживайте и говорите · вверх — без рук · влево — отмена")}
                 >
                   <Icon name="mic" className="w-[22px] h-[22px]" />
                 </button>

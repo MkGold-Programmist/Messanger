@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, absoluteUrl } from '../lib/api'
 import { uploadFile } from '../lib/files'
@@ -14,17 +15,17 @@ import { useSearchParams } from 'react-router-dom'
 import './feedPolish.css'
 
 const FILTERS = [
-  { id: 'all', icon: 'grid', label: 'Все' },
-  { id: 'announce', label: 'Объявления', icon: 'megaphone' },
-  { id: 'thanks', label: 'Благодарности', icon: 'heart' },
-  { id: 'celebrate', label: 'Поздравления', icon: 'gift' },
-  { id: 'post', label: 'Посты', icon: 'feed' },
+  { id: 'all', icon: 'grid', get label() { return tr('Все') } },
+  { id: 'announce', get label() { return tr('Объявления') }, icon: 'megaphone' },
+  { id: 'thanks', get label() { return tr('Благодарности') }, icon: 'heart' },
+  { id: 'celebrate', get label() { return tr('Поздравления') }, icon: 'gift' },
+  { id: 'post', get label() { return tr('Посты') }, icon: 'feed' },
 ]
 
 const KIND_META = {
-  announce: { label: 'Объявление', icon: 'megaphone', cls: 'bg-accent text-accent-fg' },
-  thanks: { label: 'Благодарность', icon: 'heart', cls: 'bg-[#f2b02d]/18 text-[#a86b00] dark:text-[#f2c45d]' },
-  celebrate: { label: 'Поздравление', icon: 'gift', cls: 'bg-[#8b5cf6]/15 text-[#6d3fd6] dark:text-[#b49cff]' },
+  announce: { get label() { return tr('Объявление') }, icon: 'megaphone', cls: 'bg-accent text-accent-fg' },
+  thanks: { get label() { return tr('Благодарность') }, icon: 'heart', cls: 'bg-[#f2b02d]/18 text-[#a86b00] dark:text-[#f2c45d]' },
+  celebrate: { get label() { return tr('Поздравление') }, icon: 'gift', cls: 'bg-[#8b5cf6]/15 text-[#6d3fd6] dark:text-[#b49cff]' },
 }
 
 const when = (iso) => `${dayLabel(iso)}, ${timeHM(iso)}`
@@ -44,11 +45,11 @@ const PostComposer = ({ onPosted }) => {
   useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview])
 
   const kinds = [
-    { id: 'post', label: 'Пост', icon: 'feed' },
-    { id: 'thanks', label: 'Поблагодарить', icon: 'heart' },
-    ...(isAdmin ? [{ id: 'announce', label: 'Объявление', icon: 'megaphone' }] : []),
+    { id: 'post', label: tr('Пост'), icon: 'feed' },
+    { id: 'thanks', label: tr('Поблагодарить'), icon: 'heart' },
+    ...(isAdmin ? [{ id: 'announce', label: tr('Объявление'), icon: 'megaphone' }] : []),
   ]
-  const placeholder = kind === 'thanks' ? 'За что благодарите? Например: «Спасибо за помощь с отчётом в выходные!»' : kind === 'announce' ? 'Важное для всей компании — его закрепят наверху ленты' : 'Что нового?'
+  const placeholder = kind === 'thanks' ? 'За что благодарите? Например: «Спасибо за помощь с отчётом в выходные!»' : kind === 'announce' ? 'Важное для всей компании — его закрепят наверху ленты' : tr("Что нового?")
   const ready = text.trim() && (kind !== 'thanks' || people.length)
 
   const submit = async () => {
@@ -85,7 +86,7 @@ const PostComposer = ({ onPosted }) => {
           rows={expanded ? 3 : 1}
           maxLength={6000}
           placeholder={placeholder}
-          aria-label="Текст публикации"
+          aria-label={tr("Текст публикации")}
           className="flex-1 min-h-10 py-2 bg-transparent outline-none resize-none text-[15px] placeholder:text-faint"
         />
       </div>
@@ -93,9 +94,9 @@ const PostComposer = ({ onPosted }) => {
         <div className="mt-2 space-y-3 animate-fade">
           {kind === 'thanks' && (
             <div className="rounded-xl bg-hover/60 p-3 space-y-3">
-              <PeopleField label="Кого благодарите" value={people} onChange={setPeople} exclude={[user.id]} addLabel="Выбрать коллег" />
+              <PeopleField label={tr("Кого благодарите")} value={people} onChange={setPeople} exclude={[user.id]} addLabel="Выбрать коллег" />
               <div>
-                <span className="block text-[13px] font-semibold text-muted mb-1.5">Значок</span>
+                <span className="block text-[13px] font-semibold text-muted mb-1.5">{tr("Значок")}</span>
                 <div className="flex flex-wrap gap-1.5">
                   {THANKS_BADGES.map(([b, label]) => (
                     <button
@@ -116,14 +117,14 @@ const PostComposer = ({ onPosted }) => {
           {preview && (
             <div className="relative w-fit">
               <img src={preview} alt="" className="max-h-48 rounded-xl" />
-              <button type="button" onClick={() => setFile(null)} className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-black/60 text-white grid place-items-center cursor-pointer" aria-label="Убрать картинку">
+              <button type="button" onClick={() => setFile(null)} className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-black/60 text-white grid place-items-center cursor-pointer" aria-label={tr("Убрать картинку")}>
                 <Icon name="x" className="w-4 h-4" />
               </button>
             </div>
           )}
           <div className="flex items-center gap-2 flex-wrap">
             <Segmented items={kinds} value={kind} onChange={setKind} />
-            <button type="button" onClick={() => fileRef.current?.click()} className="w-9 h-9 rounded-full grid place-items-center text-muted hover:text-fg hover:bg-hover cursor-pointer" aria-label="Добавить картинку" title="Картинка">
+            <button type="button" onClick={() => fileRef.current?.click()} className="w-9 h-9 rounded-full grid place-items-center text-muted hover:text-fg hover:bg-hover cursor-pointer" aria-label={tr("Добавить картинку")} title={tr("Картинка")}>
               <Icon name="image" className="w-5 h-5" />
             </button>
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) setFile(f); e.target.value = '' }} />
@@ -227,19 +228,19 @@ const PostCard = ({ post, onChange, onRemove, delay = 0 }) => {
             <p className="font-bold text-[14.5px] truncate">{post.author?.display_name || 'Сотрудник'}</p>
             <p className="text-[12px] text-muted flex items-center gap-1.5 flex-wrap">
               {when(post.created_at)}
-              {post.edited_at && <span>· изм.</span>}
+              {post.edited_at && <span>{tr("· изм.")}</span>}
               {meta && (
                 <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[11px] font-bold ${meta.cls}`}>
                   <Icon name={meta.icon} className="w-3 h-3" />
                   {meta.label}
                 </span>
               )}
-              {post.pinned && <span className="inline-flex items-center gap-0.5 text-accent-ink font-semibold"><Icon name="pin" className="w-3 h-3" />закреплено</span>}
+              {post.pinned && <span className="inline-flex items-center gap-0.5 text-accent-ink font-semibold"><Icon name="pin" className="w-3 h-3" />{tr("закреплено")}</span>}
             </p>
           </div>
           {(post.can_edit || isAdmin) && (
             <div className="relative">
-              <button type="button" onClick={() => setMenu((v) => !v)} className="w-8 h-8 rounded-full grid place-items-center text-muted hover:bg-hover cursor-pointer" aria-label="Действия с публикацией" aria-expanded={menu}>
+              <button type="button" onClick={() => setMenu((v) => !v)} className="w-8 h-8 rounded-full grid place-items-center text-muted hover:bg-hover cursor-pointer" aria-label={tr("Действия с публикацией")} aria-expanded={menu}>
                 <Icon name="more" className="w-5 h-5" />
               </button>
               {menu && (
@@ -248,16 +249,16 @@ const PostCard = ({ post, onChange, onRemove, delay = 0 }) => {
                   <div className="absolute right-0 top-9 z-20 w-48 py-1.5 rounded-xl bg-panel border border-line shadow-[var(--shadow)] animate-pop">
                     {post.author?.id === user.id && (
                       <button type="button" onClick={() => { setMenu(false); setDraft(post.text); setEditing(true) }} className="w-full flex items-center gap-2.5 px-3 py-2 text-[14px] hover:bg-hover cursor-pointer">
-                        <Icon name="edit" className="w-4 h-4 text-muted" /> Изменить
+                        <Icon name="edit" className="w-4 h-4 text-muted" /> {tr("Изменить")}
                       </button>
                     )}
                     {isAdmin && (
                       <button type="button" onClick={() => { setMenu(false); pin() }} className="w-full flex items-center gap-2.5 px-3 py-2 text-[14px] hover:bg-hover cursor-pointer">
-                        <Icon name="pin" className="w-4 h-4 text-muted" /> {post.pinned ? 'Открепить' : 'Закрепить'}
+                        <Icon name="pin" className="w-4 h-4 text-muted" /> {post.pinned ? tr("Открепить") : tr("Закрепить")}
                       </button>
                     )}
                     <button type="button" onClick={() => { setMenu(false); remove() }} className="w-full flex items-center gap-2.5 px-3 py-2 text-[14px] text-danger hover:bg-hover cursor-pointer">
-                      <Icon name="trash" className="w-4 h-4" /> Удалить
+                      <Icon name="trash" className="w-4 h-4" /> {tr("Удалить")}
                     </button>
                   </div>
                 </>
@@ -267,10 +268,10 @@ const PostCard = ({ post, onChange, onRemove, delay = 0 }) => {
         </header>
         {editing ? (
           <div className="mt-3">
-            <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={4} maxLength={6000} className="w-full rounded-xl bg-hover px-3 py-2 text-[15px] outline-none resize-y" aria-label="Текст публикации" />
+            <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={4} maxLength={6000} className="w-full rounded-xl bg-hover px-3 py-2 text-[15px] outline-none resize-y" aria-label={tr("Текст публикации")} />
             <div className="flex justify-end gap-2 mt-2">
-              <Button variant="ghost" onClick={() => setEditing(false)}>Отмена</Button>
-              <Button disabled={!draft.trim()} onClick={save}>Сохранить</Button>
+              <Button variant="ghost" onClick={() => setEditing(false)}>{tr("Отмена")}</Button>
+              <Button disabled={!draft.trim()} onClick={save}>{tr("Сохранить")}</Button>
             </div>
           </div>
         ) : (
@@ -306,7 +307,7 @@ const PostCard = ({ post, onChange, onRemove, delay = 0 }) => {
           <div className="mt-3 pt-3 border-t border-line space-y-2.5">
             {post.comments_count > post.comments.length && (
               <button type="button" onClick={allComments} className="text-[13px] font-semibold text-accent-ink hover:underline cursor-pointer">
-                Показать все комментарии ({post.comments_count})
+                {tr("Показать все комментарии (")}{post.comments_count})
               </button>
             )}
             {post.comments.map((c) => (
@@ -317,7 +318,7 @@ const PostCard = ({ post, onChange, onRemove, delay = 0 }) => {
                     {c.author?.display_name}
                     <span className="font-normal text-faint">{timeHM(c.created_at)}</span>
                     {c.mine && (
-                      <button type="button" onClick={() => delComment(c.id)} className="ml-auto opacity-0 group-hover:opacity-100 focus:opacity-100 text-faint hover:text-danger cursor-pointer" aria-label="Удалить комментарий">
+                      <button type="button" onClick={() => delComment(c.id)} className="ml-auto opacity-0 group-hover:opacity-100 focus:opacity-100 text-faint hover:text-danger cursor-pointer" aria-label={tr("Удалить комментарий")}>
                         <Icon name="trash" className="w-3.5 h-3.5" />
                       </button>
                     )}
@@ -333,12 +334,12 @@ const PostCard = ({ post, onChange, onRemove, delay = 0 }) => {
                 onChange={(e) => setComment(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && sendComment()}
                 maxLength={2000}
-                placeholder="Написать комментарий…"
-                aria-label="Комментарий"
+                placeholder={tr("Написать комментарий…")}
+                aria-label={tr("Комментарий")}
                 className="flex-1 h-9 px-3.5 rounded-full bg-hover outline-none text-[14px]"
               />
               {comment.trim() && (
-                <button type="button" onClick={sendComment} disabled={busy} className="w-9 h-9 rounded-full bg-accent text-accent-fg grid place-items-center cursor-pointer disabled:opacity-60" aria-label="Отправить комментарий">
+                <button type="button" onClick={sendComment} disabled={busy} className="w-9 h-9 rounded-full bg-accent text-accent-fg grid place-items-center cursor-pointer disabled:opacity-60" aria-label={tr("Отправить комментарий")}>
                   <Icon name="send" className="w-4 h-4" />
                 </button>
               )}
@@ -353,11 +354,11 @@ const PostCard = ({ post, onChange, onRemove, delay = 0 }) => {
 // ---------- Боковые виджеты ----------
 const Celebrations = ({ list, onCongrats }) => (
   <section className="rounded-2xl bg-panel border border-line p-4">
-    <h2 className="font-bold text-[15px] flex items-center gap-2 mb-2"><Icon name="gift" className="w-[18px] h-[18px] text-accent-ink" /> Праздники</h2>
+    <h2 className="font-bold text-[15px] flex items-center gap-2 mb-2"><Icon name="gift" className="w-[18px] h-[18px] text-accent-ink" /> {tr("Праздники")}</h2>
     {!list ? (
       <div className="py-3 grid place-items-center"><Spinner className="w-5 h-5" /></div>
     ) : !list.length ? (
-      <p className="text-[13px] text-muted">В ближайшие две недели праздников нет. Дни рождения появятся, когда коллеги укажут их в профиле.</p>
+      <p className="text-[13px] text-muted">{tr("В ближайшие две недели праздников нет. Дни рождения появятся, когда коллеги укажут их в профиле.")}</p>
     ) : (
       <ul className="space-y-1">
         {list.slice(0, 8).map((c) => (
@@ -371,7 +372,7 @@ const Celebrations = ({ list, onCongrats }) => (
             </span>
             {!c.is_me && c.in_days <= 1 && (
               <button type="button" onClick={() => onCongrats(c)} className="h-7 px-2.5 rounded-full bg-accent-soft text-accent-ink text-[12px] font-bold cursor-pointer hover:brightness-95">
-                Поздравить
+                {tr("Поздравить")}
               </button>
             )}
           </li>
@@ -384,14 +385,14 @@ const Celebrations = ({ list, onCongrats }) => (
 const Leaders = ({ list }) =>
   list?.length > 0 && (
     <section className="rounded-2xl bg-panel border border-line p-4">
-      <h2 className="font-bold text-[15px] flex items-center gap-2 mb-2"><Icon name="star" className="text-amber-500" /> Доска почёта <span className="text-[12px] font-normal text-muted">за 30 дней</span></h2>
+      <h2 className="font-bold text-[15px] flex items-center gap-2 mb-2"><Icon name="star" className="text-amber-500" /> {tr("Доска почёта")} <span className="text-[12px] font-normal text-muted">{tr("за 30 дней")}</span></h2>
       <ol className="space-y-1.5">
         {list.map((l, i) => (
           <li key={l.user.id} className="flex items-center gap-2.5">
             <span className="w-5 text-center font-bold text-[13px] text-muted">{['🥇', '🥈', '🥉'][i] || i + 1}</span>
             <Avatar src={l.user.avatar} name={l.user.display_name} id={l.user.id} size={30} />
             <span className="flex-1 min-w-0 text-[13.5px] font-semibold truncate">{l.user.display_name}</span>
-            <span className="text-[12px] text-muted">{l.count} × спасибо</span>
+            <span className="text-[12px] text-muted">{l.count} {tr("× спасибо")}</span>
           </li>
         ))}
       </ol>
@@ -456,7 +457,7 @@ const Feed = () => {
   const posts = data ? [...new Map([...data.pinned, ...data.items].map(p=>[p.id,p])).values()] : []
   return (
     <div className="cw-feed flex-1 flex flex-col min-w-0 bg-bg">
-      <PageHeader title="Живая лента" subtitle="Новости компании, благодарности и праздники" icon="feed">
+      <PageHeader title={tr("Живая лента")} subtitle={tr("Новости компании, благодарности и праздники")} icon="feed">
         <Segmented items={FILTERS} value={filter} onChange={setFilter} />
       </PageHeader>
       <div className="cw-feed-scroll flex-1 overflow-y-auto">
@@ -470,13 +471,13 @@ const Feed = () => {
             {!data ? (
               <div className="py-10 grid place-items-center"><Spinner /></div>
             ) : !posts.length ? (
-              <Empty icon="feed" title="Пока тихо" text="Поделитесь новостью или поблагодарите коллегу — это первая запись в ленте компании." />
+              <Empty icon="feed" title={tr("Пока тихо")} text={tr("Поделитесь новостью или поблагодарите коллегу — это первая запись в ленте компании.")} />
             ) : (
               posts.map((p, i) => <PostCard key={p.id} post={p} onChange={replace} onRemove={drop} delay={Math.min(i, 8) * 45} />)
             )}
             {data?.has_more && (
               <div className="flex justify-center py-2">
-                <Button variant="soft" loading={loadingMore} onClick={more}>Показать ещё</Button>
+                <Button variant="soft" loading={loadingMore} onClick={more}>{tr("Показать ещё")}</Button>
               </div>
             )}
           </div>

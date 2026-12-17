@@ -1,3 +1,6 @@
+import { tr } from '../lib/i18n.js'
+import LanguageSelect from '../components/ui/LanguageSelect'
+import { useLocale } from '../lib/useLocale'
 import { revealAppearance } from '../lib/nav'
 import { StudioSettings } from '../components/layout/ProductivityHub'
 import CollectionPicker from '../components/ui/CollectionPicker'
@@ -19,9 +22,9 @@ import { BirthdaySettings, DigestSettings, QuickReactionSettings, QuickReplies }
 import Icon from '../components/ui/Icon'
 
 const THEMES = [
-  { id: 'light', label: 'Светлая', icon: 'sun' },
-  { id: 'dark', label: 'Тёмная', icon: 'moon' },
-  { id: 'system', label: 'Как в системе', icon: 'settings' },
+  { id: 'light', get label() { return tr('Светлая') }, icon: 'sun' },
+  { id: 'dark', get label() { return tr('Тёмная') }, icon: 'moon' },
+  { id: 'system', get label() { return tr('Как в системе') }, icon: 'settings' },
 ]
 const STATUSES = [
   { emoji: '💼', text: 'На встрече' },
@@ -45,19 +48,19 @@ const WorkHours = ({ user, save }) => {
     <div>
       <div className="flex items-center gap-4">
         <div className="flex-1">
-          <p className="font-semibold">Не беспокоить вне рабочего времени</p>
-          <p className="text-sm text-muted">Часовой пояс: {tz}</p>
+          <p className="font-semibold">{tr("Не беспокоить вне рабочего времени")}</p>
+          <p className="text-sm text-muted">{tr("Часовой пояс:")} {tz}</p>
         </div>
         <Toggle checked={!!user.work_enabled} onChange={(v) => save({ work_enabled: v, timezone: tz }, v ? 'Рабочее время включено' : null)} />
       </div>
       {user.work_enabled && (
         <div className="mt-4 space-y-3">
           <div className="flex items-center gap-2">
-            <input type="time" value={user.work_start} onChange={(e) => e.target.value && save({ work_start: e.target.value }, null)} className={`${inputClass} w-32`} aria-label="Начало" />
+            <input type="time" value={user.work_start} onChange={(e) => e.target.value && save({ work_start: e.target.value }, null)} className={`${inputClass} w-32`} aria-label={tr("Начало")} />
             <span className="text-muted">—</span>
-            <input type="time" value={user.work_end} onChange={(e) => e.target.value && save({ work_end: e.target.value }, null)} className={`${inputClass} w-32`} aria-label="Конец" />
+            <input type="time" value={user.work_end} onChange={(e) => e.target.value && save({ work_end: e.target.value }, null)} className={`${inputClass} w-32`} aria-label={tr("Конец")} />
           </div>
-          <div className="flex gap-1.5" role="group" aria-label="Рабочие дни">
+          <div className="flex gap-1.5" role="group" aria-label={tr("Рабочие дни")}>
             {DAYS.map(([d, label]) => (
               <button
                 key={d}
@@ -65,11 +68,11 @@ const WorkHours = ({ user, save }) => {
                 onClick={() => toggleDay(d)}
                 className={`w-10 h-10 rounded-xl text-[13px] font-semibold cursor-pointer transition ${days.includes(d) ? 'bg-select text-select-fg' : 'bg-raised text-muted hover:bg-hover'}`}
               >
-                {label}
+                {tr(label)}
               </button>
             ))}
           </div>
-          {user.away && <p className="text-sm text-muted">🌙 Сейчас нерабочее время — уведомления приходят только о срочном.</p>}
+          {user.away && <p className="text-sm text-muted">{tr("🌙 Сейчас нерабочее время — уведомления приходят только о срочном.")}</p>}
         </div>
       )}
     </div>
@@ -85,6 +88,7 @@ const Section = ({ icon, title, children, description }) => (
 )
 
 const Settings = () => {
+  useLocale()
   const { user, workspace, updateProfile, acceptAuth, logout, toast } = useApp()
   const [profile, setProfile] = useState({
     display_name: user.display_name || '',
@@ -103,7 +107,7 @@ const Settings = () => {
   const set = (k) => (e) => setProfile((p) => ({ ...p, [k]: e.target.value }))
   const dirty = Object.entries(profile).some(([k, v]) => (user[k] || '') !== v)
 
-  const save = async (patch, message = 'Изменения сохранены') => {
+  const save = async (patch, message = tr("Изменения сохранены")) => {
     try {
       await updateProfile(patch)
       if (message) toast(message)
@@ -138,11 +142,12 @@ const Settings = () => {
   return (
     <div className="flex-1 overflow-y-auto bg-bg">
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-5 sm:py-8 safe-top">
-        <h1 className="font-display font-bold text-2xl mb-6 flex items-center gap-3"><SectionIcon name="settings" className="w-11 h-11" /> Настройки</h1>
+        <h1 className="font-display font-bold text-2xl mb-6 flex items-center gap-3"><SectionIcon name="settings" className="w-11 h-11" /> {tr("Настройки")}</h1>
 
+        <LanguageSelect />
         {/* Карточка профиля */}
         <div className="section-head flex items-center gap-4 mb-6 border border-line bg-panel p-4 rounded-2xl">
-          <button type="button" onClick={() => fileRef.current?.click()} className="relative group cursor-pointer" aria-label="Сменить фото">
+          <button type="button" onClick={() => fileRef.current?.click()} className="relative group cursor-pointer" aria-label={tr("Сменить фото")}>
             <Avatar src={user.avatar} name={user.display_name} id={user.id} size={84} />
             <span className="absolute inset-0 rounded-full bg-black/40 text-white grid place-items-center opacity-0 group-hover:opacity-100 transition">
               <Icon name="image" className="w-6 h-6" />
@@ -164,13 +169,13 @@ const Settings = () => {
             <p className="text-muted truncate">@{user.username}</p>
             {user.avatar && (
               <button type="button" onClick={() => save({ avatar: '' }, 'Фото удалено')} className="text-sm text-danger font-semibold mt-1 cursor-pointer hover:underline">
-                Удалить фото
+                {tr("Удалить фото")}
               </button>
             )}
           </div>
         </div>
 
-        <Section icon="smile" title="Статус">
+        <Section icon="smile" title={tr("Статус")}>
           <div className="flex flex-wrap gap-2">
             {STATUSES.map((s) => {
               const active = user.status_text === s.text
@@ -181,32 +186,32 @@ const Settings = () => {
                   onClick={() => save(active ? { status_text: '', status_emoji: '' } : { status_text: s.text, status_emoji: s.emoji }, null)}
                   className={`h-9 px-3 rounded-full text-sm font-semibold border transition cursor-pointer ${active ? 'bg-select text-select-fg border-select' : 'border-line hover:bg-hover'}`}
                 >
-                  {s.emoji} {s.text}
+                  {s.emoji} {tr(s.text)}
                 </button>
               )
             })}
           </div>
-          <p className="text-xs text-faint mt-3">Коллеги видят статус в чате и в справочнике. Нажмите ещё раз, чтобы снять.</p>
+          <p className="text-xs text-faint mt-3">{tr("Коллеги видят статус в чате и в справочнике. Нажмите ещё раз, чтобы снять.")}</p>
         </Section>
 
-        <Section icon="user" title="Профиль">
+        <Section icon="user" title={tr("Профиль")}>
           <form onSubmit={saveProfile} className="space-y-4">
             <div className="grid sm:grid-cols-2 gap-4">
-              <Field label="Имя и фамилия"><input className={inputClass} value={profile.display_name} onChange={set('display_name')} maxLength={64} /></Field>
-              <Field label="Логин"><input className={inputClass} value={profile.username} onChange={set('username')} maxLength={32} /></Field>
-              <Field label="Должность"><input className={inputClass} value={profile.position} onChange={set('position')} placeholder="Финансовый аналитик" maxLength={80} /></Field>
-              <Field label="Отдел"><input className={inputClass} value={profile.department} onChange={set('department')} placeholder="Финансы" maxLength={80} /></Field>
+              <Field label={tr("Имя и фамилия")}><input className={inputClass} value={profile.display_name} onChange={set('display_name')} maxLength={64} /></Field>
+              <Field label={tr("Логин")}><input className={inputClass} value={profile.username} onChange={set('username')} maxLength={32} /></Field>
+              <Field label={tr("Должность")}><input className={inputClass} value={profile.position} onChange={set('position')} placeholder={tr("Финансовый аналитик")} maxLength={80} /></Field>
+              <Field label={tr("Отдел")}><input className={inputClass} value={profile.department} onChange={set('department')} placeholder={tr("Финансы")} maxLength={80} /></Field>
             </div>
             <Field label="Email"><input className={inputClass} type="email" value={profile.email} onChange={set('email')} /></Field>
-            <Field label="О себе"><textarea className={`${inputClass} h-20 py-2.5 resize-none`} value={profile.bio} onChange={set('bio')} maxLength={300} /></Field>
+            <Field label={tr("О себе")}><textarea className={`${inputClass} h-20 py-2.5 resize-none`} value={profile.bio} onChange={set('bio')} maxLength={300} /></Field>
             <div className="flex justify-end">
-              <Button type="submit" loading={saving} disabled={!dirty}>Сохранить профиль</Button>
+              <Button type="submit" loading={saving} disabled={!dirty}>{tr("Сохранить профиль")}</Button>
             </div>
           </form>
         </Section>
 
-        <Section icon="palette" title="Оформление">
-          <p className="text-sm font-semibold mb-2">Режим интерфейса</p>
+        <Section icon="palette" title={tr("Оформление")}>
+          <p className="text-sm font-semibold mb-2">{tr("Режим интерфейса")}</p>
           <div className="grid grid-cols-3 gap-2 mb-5">
             {THEMES.map((t) => (
               <button
@@ -225,7 +230,7 @@ const Settings = () => {
           <CollectionPicker user={user} save={save}/>
           <AccentPicker user={user} save={save} />
           <DesignPicker user={user} save={save} />
-          <p className="text-sm font-semibold mb-2">Фон чата</p>
+          <p className="text-sm font-semibold mb-2">{tr("Фон чата")}</p>
           <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
             {WALLPAPERS.map((w) => {
               const active = user.wallpaper !== 'custom' && findWallpaper(user.wallpaper).id === w.id
@@ -255,7 +260,7 @@ const Settings = () => {
                 {user.wallpaper_image ? <ChatBackdrop wallpaper="custom" image={user.wallpaper_image} className="-z-10" /> : null}
                 <span className="w-9 h-9 rounded-full bg-panel/90 grid place-items-center shadow-[var(--bubble-shadow)]"><Icon name="image" className="w-[18px] h-[18px]" /></span>
               </div>
-              <span className="block text-xs font-semibold px-2 py-1.5">{user.wallpaper_image ? 'Своё фото' : 'Загрузить фото'}</span>
+              <span className="block text-xs font-semibold px-2 py-1.5">{user.wallpaper_image ? tr("Своё фото") : tr("Загрузить фото")}</span>
             </button>
             <input
               ref={wallRef}
@@ -276,69 +281,69 @@ const Settings = () => {
           </div>
           {user.wallpaper === 'custom' && (
             <button type="button" onClick={() => save({ wallpaper: 'doodles', wallpaper_image: '' }, 'Своё фото удалено')} className="mt-3 text-sm font-semibold text-danger hover:underline cursor-pointer">
-              Удалить своё фото
+              {tr("Удалить своё фото")}
             </button>
           )}
         </Section>
 
-        <Section icon="clock" title="Рабочее время" description="Вне рабочего времени уведомления приходят только о срочном, @упоминаниях и адресованных вам визах. Коллеги увидят, когда вы снова на связи.">
+        <Section icon="clock" title={tr("Рабочее время")} description={tr("Вне рабочего времени уведомления приходят только о срочном, @упоминаниях и адресованных вам визах. Коллеги увидят, когда вы снова на связи.")}>
           <WorkHours user={user} save={save} />
         </Section>
 
-        <Section icon="gift" title="Праздники" description="Дни рождения и годовщины работы видны коллегам в ленте и утренней сводке — команда сможет поздравить.">
+        <Section icon="gift" title={tr("Праздники")} description={tr("Дни рождения и годовщины работы видны коллегам в ленте и утренней сводке — команда сможет поздравить.")}>
           <BirthdaySettings save={save} />
         </Section>
 
-        <Section icon="sunrise" title="Утренняя сводка">
+        <Section icon="sunrise" title={tr("Утренняя сводка")}>
           <DigestSettings save={save} />
         </Section>
 
-        <Section icon="heart" title="Быстрая реакция">
+        <Section icon="heart" title={tr("Быстрая реакция")}>
           <QuickReactionSettings />
         </Section>
 
-        <Section icon="reply" title="Быстрые ответы" description="Шаблоны для частых сообщений: реквизиты, адрес, ответы клиентам.">
+        <Section icon="reply" title={tr("Быстрые ответы")} description={tr("Шаблоны для частых сообщений: реквизиты, адрес, ответы клиентам.")}>
           <QuickReplies />
         </Section>
 
-        <Section icon="bell" title="Приватность и уведомления">
+        <Section icon="bell" title={tr("Приватность и уведомления")}>
           <div className="flex items-center gap-4">
             <div className="flex-1">
-              <p className="font-semibold">Показывать время последнего визита</p>
-              <p className="text-sm text-muted">Если выключить, коллеги увидят «был(а) недавно».</p>
+              <p className="font-semibold">{tr("Показывать время последнего визита")}</p>
+              <p className="text-sm text-muted">{tr("Если выключить, коллеги увидят «был(а) недавно».")}</p>
             </div>
             <Toggle checked={user.show_last_seen} onChange={(v) => save({ show_last_seen: v }, null)} />
           </div>
           <PushSettings />
         </Section>
 
-        <Section icon="shield" title="Безопасность" description={workspace?.secure_mode ? 'В компании включён защитный режим: на экране есть водяной знак с вашим именем.' : undefined}>
+        <Section icon="shield" title={tr("Безопасность")} description={workspace?.secure_mode ? 'В компании включён защитный режим: на экране есть водяной знак с вашим именем.' : undefined}>
           <form onSubmit={changePassword} className="space-y-4">
             <div className="grid sm:grid-cols-2 gap-4">
-              <Field label="Текущий пароль">
+              <Field label={tr("Текущий пароль")}>
                 <input className={inputClass} type="password" autoComplete="current-password" value={pwd.current_password} onChange={(e) => setPwd((p) => ({ ...p, current_password: e.target.value }))} />
               </Field>
-              <Field label="Новый пароль" hint="Не короче 8 символов">
+              <Field label={tr("Новый пароль")} hint={tr("Не короче 8 символов")}>
                 <input className={inputClass} type="password" autoComplete="new-password" value={pwd.new_password} onChange={(e) => setPwd((p) => ({ ...p, new_password: e.target.value }))} />
               </Field>
             </div>
             <div className="flex flex-wrap justify-between gap-2">
 <span />
-              <Button type="submit" loading={pwdSaving} disabled={!pwd.current_password || pwd.new_password.length < 8}>Сменить пароль</Button>
+              <Button type="submit" loading={pwdSaving} disabled={!pwd.current_password || pwd.new_password.length < 8}>{tr("Сменить пароль")}</Button>
             </div>
           </form>
         </Section>
 
-        <Section icon="key" title="Двухэтапная проверка">
+        <Section icon="key" title={tr("Двухэтапная проверка")}>
           <TwoFactor />
         </Section>
 
-        <Section icon="monitor" title="Активные сеансы" description="Если видите незнакомое устройство — завершите сеанс и смените пароль.">
+        <Section icon="monitor" title={tr("Активные сеансы")} description={tr("Если видите незнакомое устройство — завершите сеанс и смените пароль.")}>
           <SessionsList />
         </Section>
 
         <Button variant="danger" className="w-full mb-10 border border-line bg-panel" onClick={logout}>
-          <Icon name="logout" className="w-4 h-4" /> Выйти из аккаунта
+          <Icon name="logout" className="w-4 h-4" /> {tr("Выйти из аккаунта")}
         </Button>
       </div>
     </div>

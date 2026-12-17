@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import TabArt from '../ui/TabArt'
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
@@ -28,7 +29,7 @@ const Row = ({ m, outgoing, onOpen }) => {
         <span className={`block text-[12px] mt-0.5 ${r.overdue ? 'text-danger font-semibold' : 'text-muted'}`}>
           {m.chat_type !== 'direct' ? `${m.chat_title} · ` : ''}
           {outgoing && r.kind !== 'task' ? `${r.decisions.length} из ${r.required} · ` : ''}
-          {r.deadline ? (r.overdue ? 'срок истёк' : deadlineLabel(r.deadline)) : 'без срока'}
+          {r.deadline ? (r.overdue ? 'срок истёк' : deadlineLabel(r.deadline)) : tr('без срока')}
         </span>
       </span>
     </button>
@@ -66,9 +67,9 @@ const DealsPanel = ({ pending, onOpen }) => {
         <div className="py-10 grid place-items-center"><Spinner /></div>
       ) : list.length === 0 ? (
         tab === 'in' ? (
-          <Empty icon="stamp" title="Всё сделано" text="Когда коллеги попросят согласовать документ, ознакомиться с приказом или выполнить поручение, запрос появится здесь." />
+          <Empty icon="stamp" title={tr("Всё сделано")} text={tr("Когда коллеги попросят согласовать документ, ознакомиться с приказом или выполнить поручение, запрос появится здесь.")} />
         ) : (
-          <Empty icon="check" title="Вы ещё ничего не отправляли" text="Нажмите «+» в чате и выберите визу или поручение — здесь будет видно, кто уже отметился." />
+          <Empty icon="check" title={tr("Вы ещё ничего не отправляли")} text={tr("Нажмите «+» в чате и выберите визу или поручение — здесь будет видно, кто уже отметился.")} />
         )
       ) : (
         list.map((m) => <Row key={m.id} m={m} outgoing={tab === 'out'} onOpen={onOpen} />)

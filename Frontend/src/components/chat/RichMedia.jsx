@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
@@ -175,7 +176,7 @@ export const RoundRecorder = ({ open, onClose, onSend, onError }) => {
   if (!open) return null
   const size = 280
   return createPortal(
-    <div className="fixed inset-0 z-[85] flex flex-col items-center justify-center gap-6 bg-black/80 backdrop-blur-md animate-fade" role="dialog" aria-modal="true" aria-label="Видеосообщение">
+    <div className="fixed inset-0 z-[85] flex flex-col items-center justify-center gap-6 bg-black/80 backdrop-blur-md animate-fade" role="dialog" aria-modal="true" aria-label={tr("Видеосообщение")}>
       <p className="text-white/90 font-semibold text-[15px] flex items-center gap-2">
         {phase === 'recording' && <span className="w-2.5 h-2.5 rounded-full bg-danger animate-pulse" />}
         {phase === 'preview' ? 'Предпросмотр' : phase === 'recording' ? fmt(seconds) : 'Включаю камеру…'}
@@ -184,7 +185,7 @@ export const RoundRecorder = ({ open, onClose, onSend, onError }) => {
       <div className="relative rounded-full" style={{ width: size, height: size }}>
         <div className="absolute inset-[6px] rounded-full overflow-hidden bg-black">
           {phase === 'preview' && preview ? (
-            <video key={preview.url} src={preview.url} autoPlay loop playsInline className="w-full h-full object-cover" aria-label="Записанное видеосообщение" />
+            <video key={preview.url} src={preview.url} autoPlay loop playsInline className="w-full h-full object-cover" aria-label={tr("Записанное видеосообщение")} />
           ) : (
             <video ref={videoRef} muted playsInline className={`w-full h-full object-cover ${facing === 'user' ? '-scale-x-100' : ''}`} />
           )}
@@ -195,27 +196,27 @@ export const RoundRecorder = ({ open, onClose, onSend, onError }) => {
       </div>
       <canvas ref={canvasRef} width={360} height={360} className="hidden" />
       <div className="flex items-center gap-3">
-        <button type="button" onClick={cancel} className="h-12 px-5 rounded-full bg-white/12 text-white font-semibold hover:bg-white/20 cursor-pointer">Отмена</button>
+        <button type="button" onClick={cancel} className="h-12 px-5 rounded-full bg-white/12 text-white font-semibold hover:bg-white/20 cursor-pointer">{tr("Отмена")}</button>
         {phase === 'recording' && canFlip && (
-          <button type="button" onClick={flip} className="w-12 h-12 rounded-full grid place-items-center bg-white/12 text-white hover:bg-white/20 cursor-pointer" aria-label="Сменить камеру">
+          <button type="button" onClick={flip} className="w-12 h-12 rounded-full grid place-items-center bg-white/12 text-white hover:bg-white/20 cursor-pointer" aria-label={tr("Сменить камеру")}>
             <Icon name="refresh" className="w-5 h-5" />
           </button>
         )}
         {phase === 'recording' && (
-          <button type="button" onClick={stop} className="w-12 h-12 rounded-full grid place-items-center bg-white/12 text-white hover:bg-white/20 cursor-pointer" aria-label="Остановить и посмотреть">
+          <button type="button" onClick={stop} className="w-12 h-12 rounded-full grid place-items-center bg-white/12 text-white hover:bg-white/20 cursor-pointer" aria-label={tr("Остановить и посмотреть")}>
             <span className="w-4 h-4 rounded-[3px] bg-danger" />
           </button>
         )}
         {phase === 'preview' && (
           <button type="button" onClick={() => setSession((n) => n + 1)} className="h-12 px-5 rounded-full bg-white/12 text-white font-semibold hover:bg-white/20 cursor-pointer">
-            Переснять
+            {tr("Переснять")}
           </button>
         )}
-        <button type="button" onClick={send} disabled={phase === 'starting'} className="w-14 h-14 rounded-full grid place-items-center bg-accent text-accent-fg shadow-lg hover:brightness-110 disabled:opacity-50 cursor-pointer" aria-label="Отправить видеосообщение">
+        <button type="button" onClick={send} disabled={phase === 'starting'} className="w-14 h-14 rounded-full grid place-items-center bg-accent text-accent-fg shadow-lg hover:brightness-110 disabled:opacity-50 cursor-pointer" aria-label={tr("Отправить видеосообщение")}>
           <Icon name="send" className="w-6 h-6" />
         </button>
       </div>
-      <p className="text-white/55 text-[12.5px] text-center px-6">До минуты. ■ — остановить и посмотреть, ➤ — отправить сразу</p>
+      <p className="text-white/55 text-[12.5px] text-center px-6">{tr("До минуты. ■ — остановить и посмотреть, ➤ — отправить сразу")}</p>
     </div>,
     document.body,
   )
@@ -341,7 +342,7 @@ export const RoundVideo = ({ file }) => {
         {fmt(active ? time : duration || 0)}
       </span>
       {active && (
-        <button type="button" onClick={changeRate} className="absolute right-2 top-2 h-7 px-2 rounded-full text-[12px] font-bold text-white bg-black/45 backdrop-blur-sm cursor-pointer" aria-label="Скорость воспроизведения">
+        <button type="button" onClick={changeRate} className="absolute right-2 top-2 h-7 px-2 rounded-full text-[12px] font-bold text-white bg-black/45 backdrop-blur-sm cursor-pointer" aria-label={tr("Скорость воспроизведения")}>
           {rateLabel(rate)}
         </button>
       )}
@@ -367,7 +368,7 @@ export const LocationCard = ({ loc, mine, meta }) => {
   const links = mapLinks(loc.lat, loc.lon)
   return (
     <div className="-mx-1.5 -mt-1 mb-0.5 w-[260px] max-w-full">
-      <a href={links.yandex} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="block rounded-xl overflow-hidden" aria-label="Открыть на карте">
+      <a href={links.yandex} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="block rounded-xl overflow-hidden" aria-label={tr("Открыть на карте")}>
         <MapView lat={loc.lat} lon={loc.lon} width={260} height={150} />
       </a>
       <div className="px-1.5 pt-1.5">
@@ -376,7 +377,7 @@ export const LocationCard = ({ loc, mine, meta }) => {
           {loc.lat.toFixed(5)}, {loc.lon.toFixed(5)}{loc.accuracy ? ` · ${accuracyLabel(loc.accuracy)}` : ''}
         </p>
         <p className="flex items-center gap-2.5 mt-1 text-[12.5px] font-semibold whitespace-nowrap">
-          <a href={links.yandex} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={mine ? 'underline' : 'text-accent-ink hover:underline'}>Яндекс Карты</a>
+          <a href={links.yandex} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={mine ? 'underline' : 'text-accent-ink hover:underline'}>{tr("Яндекс Карты")}</a>
           <a href={links.google} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={mine ? 'underline' : 'text-accent-ink hover:underline'}>Google Maps</a>
           <span className="ml-auto">{meta}</span>
         </p>
@@ -407,16 +408,16 @@ export const LocationPicker = ({ open, onClose, onSend }) => {
     <Modal
       open={open}
       onClose={onClose}
-      title="Отправить геопозицию"
+      title={tr("Отправить геопозицию")}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>Отмена</Button>
-          <Button disabled={!pos} onClick={() => { onSend({ ...pos, title: title.trim() || undefined }); onClose() }}>Отправить</Button>
+          <Button variant="ghost" onClick={onClose}>{tr("Отмена")}</Button>
+          <Button disabled={!pos} onClick={() => { onSend({ ...pos, title: title.trim() || undefined }); onClose() }}>{tr("Отправить")}</Button>
         </>
       }
     >
       {state.busy ? (
-        <div className="py-10 flex flex-col items-center gap-2 text-muted text-[13.5px]"><Spinner />Определяю местоположение…</div>
+        <div className="py-10 flex flex-col items-center gap-2 text-muted text-[13.5px]"><Spinner />{tr("Определяю местоположение…")}</div>
       ) : state.error ? (
         <p className="text-danger text-[14px] py-4">{state.error}</p>
       ) : (
@@ -425,8 +426,8 @@ export const LocationPicker = ({ open, onClose, onSend }) => {
             <MapView lat={pos.lat} lon={pos.lon} width={400} height={200} />
           </div>
           <p className="text-[12.5px] text-muted mb-3">{accuracyLabel(pos.accuracy)}</p>
-          <label className="block text-[13px] font-semibold text-muted mb-1.5" htmlFor="loc-title">Подпись (необязательно)</label>
-          <input id="loc-title" className={inputClass} value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="Например: вход со двора" />
+          <label className="block text-[13px] font-semibold text-muted mb-1.5" htmlFor="loc-title">{tr("Подпись (необязательно)")}</label>
+          <input id="loc-title" className={inputClass} value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder={tr("Например: вход со двора")} />
         </>
       )}
     </Modal>
@@ -437,7 +438,7 @@ export const LocationPicker = ({ open, onClose, onSend }) => {
 export const ContactCard = ({ user, mine, meta }) => {
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
-  if (!user) return <p className="italic opacity-70">Контакт недоступен{meta}</p>
+  if (!user) return <p className="italic opacity-70">{tr("Контакт недоступен")}{meta}</p>
   const write = async (e) => {
     e.stopPropagation()
     setBusy(true)
@@ -459,7 +460,7 @@ export const ContactCard = ({ user, mine, meta }) => {
       </div>
       <div className={`flex items-center gap-2 mt-2 pt-2 border-t ${mine ? 'border-white/25' : 'border-line'}`}>
         <button type="button" onClick={write} disabled={busy} className={`flex-1 h-8 rounded-lg text-[13px] font-semibold cursor-pointer ${mine ? 'bg-white/20 hover:bg-white/30' : 'bg-accent-soft text-accent-ink hover:brightness-95'}`}>
-          {busy ? '…' : 'Написать'}
+          {busy ? '…' : tr("Написать")}
         </button>
         <span className="shrink-0">{meta}</span>
       </div>
@@ -468,7 +469,7 @@ export const ContactCard = ({ user, mine, meta }) => {
 }
 
 export const ContactPicker = ({ open, onClose, onPick }) => (
-  <Modal open={open} onClose={onClose} title="Поделиться контактом">
+  <Modal open={open} onClose={onClose} title={tr("Поделиться контактом")}>
     {open && (
       <UserPicker
         single

@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 // Истории в списке чатов — как в Telegram: ряд кружков сверху, «стопка» аватаров
 // в шапке, когда ряд уехал за край, и кольцо вокруг аватара в личном чате.
 import { useApp } from '../../context/AppContext'
@@ -33,8 +34,8 @@ const Chip = ({ group, label, mine, delay, onAdd }) => {
           type="button"
           onClick={onAdd}
           className="absolute left-[calc(50%+10px)] top-[38px] w-5 h-5 rounded-full bg-accent text-accent-fg grid place-items-center ring-[2.5px] ring-[var(--panel)] cursor-pointer hover:scale-110 active:scale-95 transition-transform"
-          aria-label="Новая история"
-          title="Новая история"
+          aria-label={tr("Новая история")}
+          title={tr("Новая история")}
         >
           <Icon name="plus" className="w-3 h-3" strokeWidth={3.2} />
         </button>
@@ -50,9 +51,9 @@ export const ChatStories = () => {
   const data = useStories()
   if (!data || (!data.mine && !data.groups.length)) return null
   return (
-    <section className="chat-stories pb-1.5 mb-1 border-b border-line/70" aria-label="Истории">
-      <HScroll innerClassName="flex gap-0.5 px-1 pt-1" label="Истории">
-        <Chip group={data.mine || { author: user, stories: [], unseen: 0 }} label={data.mine ? 'Моя история' : 'Добавить'} mine delay={0} onAdd={openStoryComposer} />
+    <section className="chat-stories pb-1.5 mb-1 border-b border-line/70" aria-label={tr("Истории")}>
+      <HScroll innerClassName="flex gap-0.5 px-1 pt-1" label={tr("Истории")}>
+        <Chip group={data.mine || { author: user, stories: [], unseen: 0 }} label={data.mine ? 'Моя история' : tr("Добавить")} mine delay={0} onAdd={openStoryComposer} />
         {data.groups.map((g, i) => (
           <Chip key={g.author.id} group={g} label={g.author.display_name.split(' ')[0]} delay={Math.min(i + 1, 10) * 30} />
         ))}

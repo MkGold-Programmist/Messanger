@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
@@ -65,9 +66,9 @@ const People = () => {
         <div className="flex items-center gap-3">
           <SectionIcon name="users" className="w-12 h-12" />
           <div>
-            <h1 className="font-display font-bold text-2xl">Сотрудники</h1>
+            <h1 className="font-display font-bold text-2xl">{tr("Сотрудники")}</h1>
             <p className="text-sm text-muted mt-1">
-              {users ? `${users.length} коллег, ${onlineCount} сейчас в сети` : 'Загрузка…'}
+              {users ? `${users.length} коллег, ${onlineCount} сейчас в сети` : tr("Загрузка…")}
             </p>
           </div>
         </div>
@@ -77,7 +78,7 @@ const People = () => {
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Имя, логин, отдел или должность"
+              placeholder={tr("Имя, логин, отдел или должность")}
               className="w-full h-11 pl-10 pr-3 rounded-xl bg-panel border border-line outline-none focus:border-accent text-[15px]"
             />
           </div>
@@ -86,13 +87,13 @@ const People = () => {
             onClick={() => setOnlyOnline((v) => !v)}
             className={`h-11 px-4 rounded-xl text-sm font-semibold border cursor-pointer transition ${onlyOnline ? 'bg-accent-soft text-accent-ink border-accent/40' : 'bg-panel border-line text-muted hover:text-fg'}`}
           >
-            В сети
+            {tr("В сети")}
           </button>
         </div>
 
         {celebrations.length > 0 && !q && (
           <section className="mb-6">
-            <h2 className="text-[13px] font-bold text-muted mb-2 px-1"><Icon name="gift" className="inline w-4 h-4 mr-1 text-accent-ink" /> Праздники на неделе</h2>
+            <h2 className="text-[13px] font-bold text-muted mb-2 px-1"><Icon name="gift" className="inline w-4 h-4 mr-1 text-accent-ink" /> {tr("Праздники на неделе")}</h2>
             <HScroll innerClassName="gap-2 pb-1">
               {celebrations.map((c) => (
                 <div key={`${c.kind}-${c.user.id}`} className={`shrink-0 w-44 rounded-2xl border p-3 flex flex-col items-center text-center gap-1.5 ${c.in_days === 0 ? 'bg-accent-soft border-accent/40' : 'bg-panel border-line'}`}>
@@ -104,7 +105,7 @@ const People = () => {
                   <p className="text-[12px] text-muted leading-tight">{celebrationTitle(c)}<br /><b className={c.in_days === 0 ? 'text-accent-ink' : ''}>{whenLabel(c)}</b></p>
                   {!c.is_me && (
                     <button type="button" onClick={() => setCongrats(c)} className="mt-1 h-8 px-3 rounded-full bg-accent text-accent-fg text-[12.5px] font-bold cursor-pointer hover:brightness-110">
-                      Поздравить
+                      {tr("Поздравить")}
                     </button>
                   )}
                 </div>
@@ -116,7 +117,7 @@ const People = () => {
         {!users ? (
           <div className="py-16 grid place-items-center"><Spinner /></div>
         ) : groups.length === 0 ? (
-          <Empty icon="users" title="Никого не нашли" text="Пригласите коллег: код приглашения есть в разделе «Защита» у администратора." />
+          <Empty icon="users" title={tr("Никого не нашли")} text={tr("Пригласите коллег: код приглашения есть в разделе «Защита» у администратора.")} />
         ) : (
           groups.map(([dept, list]) => (
             <section key={dept} className="mb-6">
@@ -129,7 +130,7 @@ const People = () => {
                       <p className="flex items-center gap-2">
                         <span className="font-semibold truncate">{u.display_name}</span>
                         <RoleTag role={u.role} />
-                        {u.birthday && <span className="text-[12px] text-muted shrink-0" title="День рождения">🎂 {dayMonth(u.birthday)}</span>}
+                        {u.birthday && <span className="text-[12px] text-muted shrink-0" title={tr("День рождения")}>🎂 {dayMonth(u.birthday)}</span>}
                       </p>
                       <p className="text-[13px] text-muted truncate">
                         {u.position ? `${u.position} · ` : ''}
@@ -142,7 +143,7 @@ const People = () => {
                       className="h-9 px-3.5 rounded-full bg-accent-soft text-accent-ink text-sm font-bold hover:bg-accent hover:text-accent-fg transition cursor-pointer flex items-center gap-1.5"
                     >
                       <Icon name="chat" className="w-4 h-4" />
-                      <span className="hidden sm:inline">Написать</span>
+                      <span className="hidden sm:inline">{tr("Написать")}</span>
                     </button>
                   </li>
                 ))}

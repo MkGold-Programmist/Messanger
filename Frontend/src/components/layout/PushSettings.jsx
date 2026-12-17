@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import { currentSubscription, disablePush, enablePush, isIosBrowser, pushSupported } from '../../lib/push'
@@ -66,14 +67,14 @@ const PushSettings = () => {
     <div className="mt-5">
       <div className="flex items-center gap-4">
         <div className="flex-1">
-          <p className="font-semibold">Уведомления на этом устройстве</p>
-          <p className={`text-sm ${state === 'denied' ? 'text-danger' : 'text-muted'}`}>{text}</p>
+          <p className="font-semibold">{tr("Уведомления на этом устройстве")}</p>
+          <p className={`text-sm ${state === 'denied' ? 'text-danger' : 'text-muted'}`}>{tr(text)}</p>
         </div>
         {(state === 'on' || state === 'off') && <Toggle checked={state === 'on'} disabled={busy} onChange={toggle} />}
       </div>
       {state === 'on' && (
         <Button variant="soft" className="mt-3 h-9 text-[13px]" onClick={test} loading={busy}>
-          Отправить проверочное уведомление
+          {tr("Отправить проверочное уведомление")}
         </Button>
       )}
     </div>

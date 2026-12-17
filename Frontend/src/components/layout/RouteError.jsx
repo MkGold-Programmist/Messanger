@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useEffect } from 'react'
 import { useNavigate, useRouteError } from 'react-router-dom'
 import { Button } from '../ui/kit'
@@ -33,14 +34,14 @@ const RouteError = ({ inline = false }) => {
         <span className="mx-auto w-14 h-14 rounded-2xl bg-accent-soft text-accent-ink grid place-items-center">
           <Icon name="shield" className="w-7 h-7" />
         </span>
-        <h1 className="mt-4 text-xl font-extrabold">Этот экран не открылся</h1>
+        <h1 className="mt-4 text-xl font-extrabold">{tr("Этот экран не открылся")}</h1>
         <p className="mt-2 text-sm text-muted">
-          Переписка в порядке — сбой только в интерфейсе. Попробуйте ещё раз; если повторится, обновите страницу.
+          {tr("Переписка в порядке — сбой только в интерфейсе. Попробуйте ещё раз; если повторится, обновите страницу.")}
         </p>
         {error?.message && <p className="mt-3 text-xs text-faint font-mono break-words">{String(error.message).slice(0, 160)}</p>}
         <div className="mt-5 flex justify-center gap-2">
-          <Button variant="soft" onClick={() => navigate('/', { replace: true })}>К чатам</Button>
-          <Button onClick={() => window.location.reload()}>Обновить</Button>
+          <Button variant="soft" onClick={() => navigate('/', { replace: true })}>{tr("К чатам")}</Button>
+          <Button onClick={() => window.location.reload()}>{tr("Обновить")}</Button>
         </div>
       </div>
     </div>

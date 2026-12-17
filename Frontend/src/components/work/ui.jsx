@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import TabArt from '../ui/TabArt'
 /* Общие элементы рабочих разделов. */
 import { useEffect, useState } from 'react'
@@ -104,7 +105,7 @@ export const PeopleField = ({ label, value, onChange, single = false, exclude = 
         open={open}
         onClose={() => setOpen(false)}
         title={label || 'Сотрудники'}
-        footer={!single && <Button onClick={() => setOpen(false)}>Готово</Button>}
+        footer={!single && <Button onClick={() => setOpen(false)}>{tr("Готово")}</Button>}
       >
         <UserPicker
           single={single}
@@ -143,10 +144,10 @@ export const Drawer = ({ open, onClose, children, label, width = 'md:w-[560px]' 
 
 export const DrawerHead = ({ onClose, children, actions }) => (
   <div className="shrink-0 flex items-center gap-2 px-3 py-2.5 border-b border-line">
-    <IconButton icon="back" label="Закрыть" onClick={onClose} className="md:hidden" />
+    <IconButton icon="back" label={tr("Закрыть")} onClick={onClose} className="md:hidden" />
     <div className="flex-1 min-w-0">{children}</div>
     {actions}
-    <IconButton icon="x" label="Закрыть" onClick={onClose} className="hidden md:grid" />
+    <IconButton icon="x" label={tr("Закрыть")} onClick={onClose} className="hidden md:grid" />
   </div>
 )
 

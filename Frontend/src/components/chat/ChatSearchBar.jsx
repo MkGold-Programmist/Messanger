@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import { listTime, plural } from '../../lib/format'
@@ -55,7 +56,7 @@ function Results({ chatId, term, category, sender, day, open }) {
   return (
     <div className="min-h-0 overflow-y-auto overscroll-contain border-t border-line p-2" aria-busy={busy}>
       {category === 'popular' && (
-        <p className="px-2 pb-2 text-[13px] text-muted">За последние 7 дней · по числу людей, оставивших реакцию</p>
+        <p className="px-2 pb-2 text-[13px] text-muted">{tr("За последние 7 дней · по числу людей, оставивших реакцию")}</p>
       )}
       {items.map((m, i) => (
         <button key={m.id} type="button" onClick={() => open(m.id)} className="flex items-center gap-3 w-full text-left px-3 py-2.5 hover:bg-hover cursor-pointer rounded-2xl">
@@ -76,12 +77,12 @@ function Results({ chatId, term, category, sender, day, open }) {
       ))}
       <div role="status" className="flex items-center justify-center text-sm text-muted text-center">
         {busy ? <Spinner className="size-5 my-2" /> : error ? (
-          <div className="py-3">{error} <button className="text-accent-ink cursor-pointer" onClick={() => setRetry(retry + 1)}>Повторить</button></div>
+          <div className="py-3">{error} <button className="text-accent-ink cursor-pointer" onClick={() => setRetry(retry + 1)}>{tr("Повторить")}</button></div>
         ) : next ? (
           <button type="button" onClick={() => setBefore(next)} className="font-semibold text-accent-ink cursor-pointer py-3">
-            {items.length ? 'Показать ещё' : 'Искать в более ранних сообщениях'}
+            {items.length ? tr("Показать ещё") : 'Искать в более ранних сообщениях'}
           </button>
-        ) : items.length === 0 && <p className="py-4">Ничего не найдено</p>}
+        ) : items.length === 0 && <p className="py-4">{tr("Ничего не найдено")}</p>}
       </div>
     </div>
   )
@@ -104,21 +105,21 @@ export default function ChatSearchBar({ chatId, members, group, saved, seed, onC
   }
 
   return (
-    <div role="search" aria-label="Поиск в переписке" onKeyDown={(e) => e.key === 'Escape' && onClose()}
+    <div role="search" aria-label={tr("Поиск в переписке")} onKeyDown={(e) => e.key === 'Escape' && onClose()}
       className="absolute inset-x-0 top-0 z-30 flex flex-col max-h-[min(85dvh,660px)] bg-panel shadow-[var(--shadow)] border-b border-glass rounded-b-3xl animate-fade safe-top">
       <div className="shrink-0 section-head">
         <div className="h-14 sm:h-16 flex items-center gap-2 px-2 sm:px-3">
-          <IconButton icon="back" label="Закрыть поиск" onClick={onClose} />
+          <IconButton icon="back" label={tr("Закрыть поиск")} onClick={onClose} />
           <div className="relative flex-1 min-w-0">
             <Icon name="search" className="size-[18px] absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
             <input type="search" autoFocus={!seed.category && !seed.author} maxLength={100} value={query} onChange={(e) => setQuery(e.target.value)}
-              aria-label="Поиск в этом чате" placeholder="Поиск в этом чате"
+              aria-label={tr("Поиск в этом чате")} placeholder={tr("Поиск в этом чате")}
               className="w-full h-10 pl-10 pr-3 rounded-full bg-raised border border-transparent focus:border-accent outline-none text-[16px]" />
           </div>
-          {active && <button type="button" className="p-1 cursor-pointer text-accent-ink text-sm font-medium" onClick={reset}>Сбросить</button>}
+          {active && <button type="button" className="p-1 cursor-pointer text-accent-ink text-sm font-medium" onClick={reset}>{tr("Сбросить")}</button>}
         </div>
         <div className="px-3 pb-3">
-          <HScroll label="Фильтры сообщений" role="tablist" activeKey={category} innerClassName="gap-1 py-1" pill>
+          <HScroll label={tr("Фильтры сообщений")} role="tablist" activeKey={category} innerClassName="gap-1 py-1" pill>
             {filters.map(([id, title, icon]) => {
               if ((!group && id === 'popular') || (saved && id === 'replies')) return null
               return (
@@ -131,12 +132,12 @@ export default function ChatSearchBar({ chatId, members, group, saved, seed, onC
           </HScroll>
           <div className="mt-1 flex gap-2">
             {!saved && (
-              <select value={sender} aria-label="Автор сообщения" onChange={(e) => setSender(e.target.value)} className={control+' flex-1 max-w-64'}>
-                <option value="">Все авторы</option>
+              <select value={sender} aria-label={tr("Автор сообщения")} onChange={(e) => setSender(e.target.value)} className={control+' flex-1 max-w-64'}>
+                <option value="">{tr("Все авторы")}</option>
                 {authors.map((m) => <option key={m.id} value={m.id}>{m.display_name}</option>)}
               </select>
             )}
-            <input aria-label="Дата сообщения" type="date" value={day} onChange={(e) => setDay(e.target.value)} className={control+' w-[145px]'} />
+            <input aria-label={tr("Дата сообщения")} type="date" value={day} onChange={(e) => setDay(e.target.value)} className={control+' w-[145px]'} />
           </div>
         </div>
       </div>

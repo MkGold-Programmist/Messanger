@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { memo, useId } from 'react'
 import { absoluteUrl } from '../../lib/api'
 import { stickerByName } from '../../lib/stickers'
@@ -445,7 +446,7 @@ export const StickerView = ({ sticker, file, size = 150 }) => {
   if (sticker?.startsWith('bastion/cw-') && compworkSticker[sticker.slice(8)]) return <CompWorkSticker name={sticker.slice(8)} size={size} />
   if (sticker?.startsWith('bastion/')) return <BastionSticker name={sticker.slice(8)} size={size} />
   if (file?.url) {
-    return <img src={absoluteUrl(file.url)} alt="Стикер" className="object-contain select-none" style={{ width: size, height: size }} loading="lazy" draggable={false} />
+    return <img src={absoluteUrl(file.url)} alt={tr("Стикер")} className="object-contain select-none" style={{ width: size, height: size }} loading="lazy" draggable={false} />
   }
   return <span className="grid place-items-center text-5xl" style={{ width: size, height: size }}>🖼</span>
 }

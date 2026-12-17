@@ -1,25 +1,26 @@
+import { getLocale, tr } from './i18n.js'
 // Общие помощники рабочих разделов: задачи, CRM, календарь, рабочий день.
 import { useSyncExternalStore } from 'react'
 import { api } from './api'
 
 export const TASK_STATUS = {
-  new: { label: 'Ждёт выполнения', short: 'Новая', dot: '#8a7f81' },
-  in_progress: { label: 'Выполняется', short: 'В работе', dot: '#2f7de1' },
-  review: { label: 'Ждёт контроля', short: 'Контроль', dot: '#e0901b' },
-  done: { label: 'Завершена', short: 'Готово', dot: '#1f9d55' },
-  deferred: { label: 'Отложена', short: 'Отложена', dot: '#ab9fa1' },
+  new: { get label() { return tr('Ждёт выполнения') }, get short() { return tr('Новая') }, dot: '#8a7f81' },
+  in_progress: { get label() { return tr('Выполняется') }, get short() { return tr('В работе') }, dot: '#2f7de1' },
+  review: { get label() { return tr('Ждёт контроля') }, get short() { return tr('Контроль') }, dot: '#e0901b' },
+  done: { get label() { return tr('Завершена') }, get short() { return tr('Готово') }, dot: '#1f9d55' },
+  deferred: { get label() { return tr('Отложена') }, get short() { return tr('Отложена') }, dot: '#ab9fa1' },
 }
 
 // Этапы — последовательность, поэтому и цвет идёт по шкале: от светлого графита к тёмному,
 // а финальный счёт — красная «пломба». Итоги: зелёный — успех, серый — провал.
 export const DEAL_STAGES = [
-  { id: 'new', label: 'Новая', color: '#b4b4bb' },
-  { id: 'prep', label: 'Подготовка документов', color: '#8e8e95' },
-  { id: 'invoice', label: 'Счёт выставлен', color: '#68686f' },
-  { id: 'work', label: 'В работе', color: '#46464c' },
-  { id: 'final', label: 'Финальный счёт', color: '#d71f2b' },
-  { id: 'won', label: 'Сделка успешна', color: '#1f9d55' },
-  { id: 'lost', label: 'Сделка провалена', color: '#9aa0ab' },
+  { id: 'new', get label() { return tr('Новая') }, color: '#b4b4bb' },
+  { id: 'prep', get label() { return tr('Подготовка документов') }, color: '#8e8e95' },
+  { id: 'invoice', get label() { return tr('Счёт выставлен') }, color: '#68686f' },
+  { id: 'work', get label() { return tr('В работе') }, color: '#46464c' },
+  { id: 'final', get label() { return tr('Финальный счёт') }, color: '#d71f2b' },
+  { id: 'won', get label() { return tr('Сделка успешна') }, color: '#1f9d55' },
+  { id: 'lost', get label() { return tr('Сделка провалена') }, color: '#9aa0ab' },
 ]
 export const OPEN_STAGES = DEAL_STAGES.slice(0, 5)
 export const stageOf = (id) => DEAL_STAGES.find((s) => s.id === id) || DEAL_STAGES[0]
@@ -34,11 +35,11 @@ export const EVENT_COLORS = {
 }
 
 export const ABSENCE_KINDS = {
-  vacation: { label: 'Отпуск', color: '#1f9d55', emoji: '🏖' },
-  sick: { label: 'Больничный', color: '#d71f2b', emoji: '🤒' },
-  trip: { label: 'Командировка', color: '#2f7de1', emoji: '✈️' },
-  dayoff: { label: 'Отгул', color: '#e0901b', emoji: '🌤' },
-  remote: { label: 'Удалённо', color: '#8b5cf6', emoji: '🏠' },
+  vacation: { get label() { return tr('Отпуск') }, color: '#1f9d55', emoji: '🏖' },
+  sick: { get label() { return tr('Больничный') }, color: '#d71f2b', emoji: '🤒' },
+  trip: { get label() { return tr('Командировка') }, color: '#2f7de1', emoji: '✈️' },
+  dayoff: { get label() { return tr('Отгул') }, color: '#e0901b', emoji: '🌤' },
+  remote: { get label() { return tr('Удалённо') }, color: '#8b5cf6', emoji: '🏠' },
 }
 
 const CUR = { RUB: '₽', USD: '$', EUR: '€', KZT: '₸', UZS: 'сум', TJS: 'смн', BYN: 'Br', CNY: '¥' }
@@ -46,9 +47,12 @@ export const CURRENCIES = Object.keys(CUR)
 
 export const money = (value, currency = 'RUB', compact = false) => {
   const n = Number(value) || 0
-  if (compact && n >= 1e6) return `${(n / 1e6).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} млн ${CUR[currency] || currency}`
-  if (compact && n >= 1e4) return `${(n / 1e3).toLocaleString('ru-RU', { maximumFractionDigits: 0 })} тыс ${CUR[currency] || currency}`
-  return `${n.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} ${CUR[currency] || currency}`
+  if (compact && n >= 1e4 && getLocale() !== 'ru') {
+    return new Intl.NumberFormat(getLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(n) + ' ' + (CUR[currency] || currency)
+  }
+  if (compact && n >= 1e6) return `${(n / 1e6).toLocaleString(getLocale(), { maximumFractionDigits: 1 })} млн ${CUR[currency] || currency}`
+  if (compact && n >= 1e4) return `${(n / 1e3).toLocaleString(getLocale(), { maximumFractionDigits: 0 })} тыс ${CUR[currency] || currency}`
+  return `${n.toLocaleString(getLocale(), { maximumFractionDigits: 2 })} ${CUR[currency] || currency}`
 }
 
 // 3725 → «1 ч 02 мин», для таймеров «1:02:05».
@@ -89,18 +93,9 @@ export const addDays = (d, n) => {
 }
 export const sameYmd = (a, b) => ymd(new Date(a)) === ymd(new Date(b))
 
-const WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
-const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
-const MONTHS_NOM = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь']
-export const weekdayShort = (d) => WD[(new Date(d).getDay() + 6) % 7]
-export const dayMonth = (d) => {
-  const x = new Date(d)
-  return `${x.getDate()} ${MONTHS[x.getMonth()]}`
-}
-export const monthTitle = (d) => {
-  const x = new Date(d)
-  return `${MONTHS_NOM[x.getMonth()]} ${x.getFullYear()}`
-}
+export const weekdayShort = (value) => new Date(value).toLocaleDateString(getLocale(), { weekday: 'short' })
+export const dayMonth = (value) => new Date(value).toLocaleDateString(getLocale(), { day: 'numeric', month: 'long' })
+export const monthTitle = (value) => new Date(value).toLocaleDateString(getLocale(), { month: 'long', year: 'numeric' })
 export const hm = (iso) => {
   const d = new Date(iso)
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`
@@ -108,15 +103,15 @@ export const hm = (iso) => {
 
 // «сегодня, 18:00», «завтра», «12 марта» — для сроков.
 export const dueLabel = (iso) => {
-  if (!iso) return 'без срока'
+  if (!iso) return tr('без срока')
   const d = new Date(iso)
   const today = new Date()
   today.setHours(0, 0, 0, 0)
   const diff = Math.round((new Date(d).setHours(0, 0, 0, 0) - today) / 864e5)
   const t = hm(d)
-  if (diff === 0) return `сегодня, ${t}`
-  if (diff === 1) return `завтра, ${t}`
-  if (diff === -1) return `вчера, ${t}`
+  if (diff === 0) return `${tr('сегодня')}, ${t}`
+  if (diff === 1) return `${tr('завтра')}, ${t}`
+  if (diff === -1) return `${tr('вчера')}, ${t}`
   return `${dayMonth(d)}${d.getFullYear() !== today.getFullYear() ? ` ${d.getFullYear()}` : ''}, ${t}`
 }
 

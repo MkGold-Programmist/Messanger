@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from '../ui/Icon'
 import { getRate, nextRate, rateLabel } from '../../lib/rich'
@@ -84,7 +85,7 @@ export const VoicePlayer = ({ src, name, mine }) => {
         <Icon name={playing ? 'pause' : 'play'} className="w-5 h-5" />
       </button>
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-[2px] h-7 cursor-pointer" onClick={seek} role="slider" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="Перемотка">
+        <div className="flex items-center gap-[2px] h-7 cursor-pointer" onClick={seek} role="slider" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={tr("Перемотка")}>
           {bars.map((b, i) => (
             <span
               key={i}
@@ -105,7 +106,7 @@ export const VoicePlayer = ({ src, name, mine }) => {
                 if (audio.current) audio.current.playbackRate = r
               }}
               className={`h-[18px] px-1.5 rounded-full text-[11px] font-bold cursor-pointer ${mine ? 'bg-white/25' : 'bg-accent-soft text-accent-ink'}`}
-              aria-label="Скорость воспроизведения"
+              aria-label={tr("Скорость воспроизведения")}
             >
               {rateLabel(rate)}
             </button>

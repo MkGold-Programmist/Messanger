@@ -1,3 +1,4 @@
+import { tr, getLocale } from './i18n.js'
 const pad = (n) => String(n).padStart(2, '0')
 
 export const toDate = (value) => (value ? new Date(value) : null)
@@ -9,9 +10,6 @@ export const timeHM = (value) => {
 
 const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
 
-const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
-const WEEKDAYS = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
-
 // Время в списке чатов: сегодня — часы, на неделе — день недели, иначе дата.
 export const listTime = (value) => {
   const d = toDate(value)
@@ -19,39 +17,41 @@ export const listTime = (value) => {
   const now = new Date()
   if (sameDay(d, now)) return timeHM(d)
   const diff = (now - d) / 86400000
-  if (diff < 6) return WEEKDAYS[d.getDay()]
+  if (diff < 6) return d.toLocaleDateString(getLocale(), { weekday: 'short' })
+  if (getLocale() !== 'ru') return d.toLocaleDateString(getLocale(), { day: '2-digit', month: '2-digit', ...(d.getFullYear() !== now.getFullYear() && { year: '2-digit' }) })
   return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}${d.getFullYear() !== now.getFullYear() ? `.${String(d.getFullYear()).slice(2)}` : ''}`
 }
 
 export const dayLabel = (value) => {
   const d = toDate(value)
   const now = new Date()
-  if (sameDay(d, now)) return 'Сегодня'
+  if (!d || Number.isNaN(d.getTime())) return ''
+  if (sameDay(d, now)) return tr('Сегодня')
   const y = new Date(now)
   y.setDate(now.getDate() - 1)
-  if (sameDay(d, y)) return 'Вчера'
-  return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''}`
+  if (sameDay(d, y)) return tr('Вчера')
+  return d.toLocaleDateString(getLocale(), { day: 'numeric', month: 'long', ...(d.getFullYear() !== now.getFullYear() && { year: 'numeric' }) })
 }
 
 export const isSameDay = (a, b) => sameDay(toDate(a), toDate(b))
 
 export const lastSeen = (user) => {
   if (!user) return ''
-  if (user.online) return 'в сети'
-  if (user.last_seen_hidden || !user.last_seen_at) return 'был(а) недавно'
+  if (user.online) return tr('в сети')
+  if (user.last_seen_hidden || !user.last_seen_at) return tr('был(а) недавно')
   const d = toDate(user.last_seen_at)
   const mins = Math.floor((Date.now() - d) / 60000)
-  if (mins < 1) return 'был(а) только что'
-  if (mins < 60) return `был(а) ${mins} мин. назад`
-  if (sameDay(d, new Date())) return `был(а) в ${timeHM(d)}`
-  return `был(а) ${dayLabel(d).toLowerCase()} в ${timeHM(d)}`
+  if (mins < 1) return tr('был(а) только что')
+  if (mins < 60) return tr('был(а) {minutes} мин. назад', { minutes: mins })
+  if (sameDay(d, new Date())) return tr('был(а) в {time}', { time: timeHM(d) })
+  return tr('был(а) {day} в {time}', { day: dayLabel(d).toLowerCase(), time: timeHM(d) })
 }
 
 export const fileSize = (bytes) => {
   if (!bytes && bytes !== 0) return ''
-  if (bytes < 1024) return `${bytes} Б`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} КБ`
-  return `${(bytes / 1024 / 1024).toFixed(1)} МБ`
+  if (bytes < 1024) return `${bytes} ${tr('Б')}`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} ${tr('КБ')}`
+  return `${(bytes / 1024 / 1024).toFixed(1)} ${tr('МБ')}`
 }
 
 export const initials = (name = '') =>
@@ -74,12 +74,12 @@ export const avatarColor = (id = '') => {
 }
 
 export const ttlOptions = [
-  { value: 0, label: 'Выключено' },
-  { value: 30, label: '30 секунд' },
-  { value: 300, label: '5 минут' },
-  { value: 3600, label: '1 час' },
-  { value: 86400, label: '1 день' },
-  { value: 604800, label: '1 неделя' },
+  { value: 0, get label() { return tr('Выключено') } },
+  { value: 30, get label() { return tr('30 секунд') } },
+  { value: 300, get label() { return tr('5 минут') } },
+  { value: 3600, get label() { return tr('1 час') } },
+  { value: 86400, get label() { return tr('1 день') } },
+  { value: 604800, get label() { return tr('1 неделя') } },
 ]
 
 export const ttlShort = (s) => {
@@ -98,7 +98,7 @@ export const plural = (n, one, few, many) => {
   return many
 }
 
-export const membersLabel = (n) => `${n} ${plural(n, 'участник', 'участника', 'участников')}`
+export const membersLabel = (n) => `${n} ${tr(getLocale() === 'ru' ? plural(n, 'участник', 'участника', 'участников') : n === 1 ? 'участник' : 'участников')}`
 
 // Сжатие изображения для аватарки → data URL (≤ ~300 КБ).
 export const imageToDataUrl = (file, size = 320) =>
@@ -124,7 +124,7 @@ export const imageToDataUrl = (file, size = 320) =>
 export const deadlineLabel = (iso) => {
   if (!iso) return ''
   const d = new Date(iso)
-  return `до ${dayLabel(d).toLowerCase()}, ${timeHM(d)}`
+  return tr('до {day}, {time}', { day: dayLabel(d).toLowerCase(), time: timeHM(d) })
 }
 
 // Быстрые сроки для визы.
@@ -136,9 +136,9 @@ export const deadlinePresets = () => {
     d.setHours(h, m, 0, 0)
     return d
   }
-  const list = [{ label: 'Без срока', value: null }, { label: 'Через час', value: new Date(now.getTime() + 3600e3) }]
-  if (now.getHours() < 17) list.push({ label: 'Сегодня до 18:00', value: at(0, 18) })
-  list.push({ label: 'Завтра до 12:00', value: at(1, 12) }, { label: 'Через 3 дня', value: at(3, 18) })
+  const list = [{ label: tr('Без срока'), value: null }, { label: tr('Через час'), value: new Date(now.getTime() + 3600e3) }]
+  if (now.getHours() < 17) list.push({ label: tr('Сегодня до 18:00'), value: at(0, 18) })
+  list.push({ label: tr('Завтра до 12:00'), value: at(1, 12) }, { label: tr('Через 3 дня'), value: at(3, 18) })
   return list
 }
 
@@ -178,15 +178,15 @@ export const schedulePresets = () => {
     d.setHours(h, m, 0, 0)
     return d
   }
-  const list = [{ label: 'Через час', value: new Date(now.getTime() + 3600e3) }]
-  if (now.getHours() < 17) list.push({ label: 'Сегодня в 18:00', value: at(0, 18) })
-  list.push({ label: 'Завтра в 9:00', value: at(1, 9) })
+  const list = [{ label: tr('Через час'), value: new Date(now.getTime() + 3600e3) }]
+  if (now.getHours() < 17) list.push({ label: tr('Сегодня в 18:00'), value: at(0, 18) })
+  list.push({ label: tr('Завтра в 9:00'), value: at(1, 9) })
   const toMonday = ((8 - now.getDay()) % 7) || 7
-  list.push({ label: 'В понедельник в 9:00', value: at(toMonday, 9) })
+  list.push({ label: tr('В понедельник в 9:00'), value: at(toMonday, 9) })
   return list
 }
 
 export const scheduleLabel = (iso) => {
   const d = new Date(iso)
-  return `${dayLabel(d).toLowerCase()} в ${timeHM(d)}`
+  return tr('{day} в {time}', { day: dayLabel(d).toLowerCase(), time: timeHM(d) })
 }

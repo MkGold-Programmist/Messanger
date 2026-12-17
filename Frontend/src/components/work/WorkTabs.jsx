@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { navigateSmooth, prefetchRoute } from '../../lib/nav'
 import { useWorkCounters } from '../../lib/work'
@@ -5,9 +6,9 @@ import { Segmented } from './ui'
 
 // Раздел «Работа»: одна точка входа для дел на сегодня, задач и сделок.
 const WORK_TABS = [
-  { id: '/work', label: 'Сегодня', icon: 'sunrise' },
-  { id: '/tasks', label: 'Задачи', icon: 'tasks' },
-  { id: '/crm', label: 'Сделки и клиенты', icon: 'funnel' },
+  { id: '/work', get label() { return tr('Сегодня') }, icon: 'sunrise' },
+  { id: '/tasks', get label() { return tr('Задачи') }, icon: 'tasks' },
+  { id: '/crm', get label() { return tr('Сделки и клиенты') }, icon: 'funnel' },
 ]
 
 const workTabOf = (path) => (path.startsWith('/tasks') ? '/tasks' : path.startsWith('/crm') ? '/crm' : '/work')

@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
@@ -10,14 +11,14 @@ import TaskForm from './TaskForm'
 import { Drawer, DrawerHead, PersonChip, Pill } from './ui'
 
 const ACT = {
-  note: { icon: 'edit', label: 'Заметка' },
-  call: { icon: 'phone', label: 'Звонок' },
-  meeting: { icon: 'users', label: 'Встреча' },
-  email: { icon: 'mail', label: 'Письмо' },
-  stage: { icon: 'funnel', label: 'Стадия' },
-  task: { icon: 'tasks', label: 'Задача' },
-  system: { icon: 'info', label: 'Событие' },
-  event: { icon: 'calendar', label: 'Встреча' },
+  note: { icon: 'edit', get label() { return tr('Заметка') } },
+  call: { icon: 'phone', get label() { return tr('Звонок') } },
+  meeting: { icon: 'users', get label() { return tr('Встреча') } },
+  email: { icon: 'mail', get label() { return tr('Письмо') } },
+  stage: { icon: 'funnel', get label() { return tr('Стадия') } },
+  task: { icon: 'tasks', get label() { return tr('Задача') } },
+  system: { icon: 'info', get label() { return tr('Событие') } },
+  event: { icon: 'calendar', get label() { return tr('Встреча') } },
 }
 
 // Полоса стадий как в Битрикс24: клик — переход на стадию.
@@ -26,7 +27,7 @@ const StageBar = ({ stage, onPick, disabled }) => {
   const closed = stage === 'won' || stage === 'lost'
   const color = stageOf(stage).color
   return (
-    <div className="flex gap-1" role="group" aria-label="Стадия сделки">
+    <div className="flex gap-1" role="group" aria-label={tr("Стадия сделки")}>
       {OPEN_STAGES.map((s, i) => {
         const passed = closed ? stage === 'won' : i <= idx
         return (
@@ -126,19 +127,19 @@ const DealCard = ({ dealId, onClose, onChanged }) => {
   const closed = deal && (deal.stage === 'won' || deal.stage === 'lost')
 
   return (
-    <Drawer open onClose={onClose} label="Карточка сделки" width="md:w-[640px]">
+    <Drawer open onClose={onClose} label={tr("Карточка сделки")} width="md:w-[640px]">
       <DrawerHead
         onClose={onClose}
         actions={
           deal?.can_edit && (
             <>
-              <IconButton icon="edit" label="Редактировать" onClick={() => setEditing(true)} />
-              <IconButton icon="trash" label="Удалить сделку" onClick={remove} />
+              <IconButton icon="edit" label={tr("Редактировать")} onClick={() => setEditing(true)} />
+              <IconButton icon="trash" label={tr("Удалить сделку")} onClick={remove} />
             </>
           )
         }
       >
-        <p className="text-[13px] text-muted font-semibold">Сделка №{dealId}</p>
+        <p className="text-[13px] text-muted font-semibold">{tr("Сделка №")}{dealId}</p>
       </DrawerHead>
 
       {!deal ? (
@@ -148,12 +149,12 @@ const DealCard = ({ dealId, onClose, onChanged }) => {
           <div className="px-5 pt-4">
             <div className="flex items-center gap-2 mb-1.5 flex-wrap">
               <Pill color={st.color} solid={closed}>{st.label}</Pill>
-              {deal.overdue && <Pill color="#d71f2b">Срок закрытия прошёл</Pill>}
+              {deal.overdue && <Pill color="#d71f2b">{tr("Срок закрытия прошёл")}</Pill>}
               {!closed && <span className="text-[12px] text-muted">{deal.days_in_stage ? `${deal.days_in_stage} дн. на стадии` : 'сегодня на стадии'}</span>}
             </div>
             <h2 className="font-display font-bold text-[21px] leading-snug break-words">{deal.title}</h2>
             <p className="font-display font-bold text-[28px] mt-1 tabular-nums">{money(deal.amount, deal.currency)}</p>
-            {deal.lost_reason && <p className="text-[13.5px] text-muted mt-1">Причина: {deal.lost_reason}</p>}
+            {deal.lost_reason && <p className="text-[13.5px] text-muted mt-1">{tr("Причина:")} {deal.lost_reason}</p>}
 
             <div className="mt-4">
               <StageBar stage={deal.stage} disabled={!deal.can_edit} onPick={(s) => s !== deal.stage && patch({ stage: s })} />
@@ -162,14 +163,14 @@ const DealCard = ({ dealId, onClose, onChanged }) => {
               <div className="flex gap-2 mt-3">
                 {closed ? (
                   <Button variant="soft" onClick={() => patch({ stage: 'work' })}>
-                    <Icon name="refresh" className="w-4 h-4" /> Вернуть в работу
+                    <Icon name="refresh" className="w-4 h-4" /> {tr("Вернуть в работу")}
                   </Button>
                 ) : (
                   <>
                     <Button onClick={() => close(true)} className="!bg-ok !text-white">
-                      <Icon name="check" className="w-4 h-4" /> Сделка успешна
+                      <Icon name="check" className="w-4 h-4" /> {tr("Сделка успешна")}
                     </Button>
-                    <Button variant="soft" onClick={() => close(false)}>Провалена</Button>
+                    <Button variant="soft" onClick={() => close(false)}>{tr("Провалена")}</Button>
                   </>
                 )}
               </div>
@@ -178,16 +179,16 @@ const DealCard = ({ dealId, onClose, onChanged }) => {
 
           <dl className="mx-5 my-4 rounded-2xl border border-line divide-y divide-line text-[14px]">
             <div className="flex items-center gap-3 px-3.5 py-2.5">
-              <dt className="w-32 shrink-0 text-muted">Ответственный</dt>
+              <dt className="w-32 shrink-0 text-muted">{tr("Ответственный")}</dt>
               <dd className="min-w-0">{deal.responsible ? <PersonChip user={deal.responsible} /> : '—'}</dd>
             </div>
             <div className="flex items-center gap-3 px-3.5 py-2.5">
-              <dt className="w-32 shrink-0 text-muted">Закрыть до</dt>
+              <dt className="w-32 shrink-0 text-muted">{tr("Закрыть до")}</dt>
               <dd className={deal.overdue ? 'text-danger font-semibold' : ''}>{deal.close_date ? dueLabel(deal.close_date) : '—'}</dd>
             </div>
             {deal.contact && (
               <div className="flex items-start gap-3 px-3.5 py-2.5">
-                <dt className="w-32 shrink-0 text-muted">Клиент</dt>
+                <dt className="w-32 shrink-0 text-muted">{tr("Клиент")}</dt>
                 <dd className="min-w-0 space-y-0.5">
                   <p className="font-semibold">{deal.contact.name}</p>
                   {deal.contact.company && (
@@ -214,14 +215,14 @@ const DealCard = ({ dealId, onClose, onChanged }) => {
           {/* Задачи и встречи по сделке */}
           <section className="px-5 pb-2">
             <div className="flex items-center gap-2 mb-2">
-              <h3 className="text-[13px] font-bold text-muted flex-1">Дела по сделке</h3>
-              <button type="button" onClick={() => setTaskOpen(true)} className="text-[13px] font-semibold text-accent-ink cursor-pointer">+ Задача</button>
+              <h3 className="text-[13px] font-bold text-muted flex-1">{tr("Дела по сделке")}</h3>
+              <button type="button" onClick={() => setTaskOpen(true)} className="text-[13px] font-semibold text-accent-ink cursor-pointer">{tr("+ Задача")}</button>
               <button type="button" onClick={() => navigate(`/calendar?deal=${dealId}&title=${encodeURIComponent(`Встреча: ${deal.title}`)}`)} className="text-[13px] font-semibold text-accent-ink cursor-pointer">
-                + Встреча
+                {tr("+ Встреча")}
               </button>
             </div>
             {tasks.length === 0 ? (
-              <p className="text-[13px] text-faint mb-2">Нет задач — запланируйте следующий шаг, чтобы сделка не «остыла».</p>
+              <p className="text-[13px] text-faint mb-2">{tr("Нет задач — запланируйте следующий шаг, чтобы сделка не «остыла».")}</p>
             ) : (
               <ul className="space-y-1 mb-2">
                 {tasks.map((t) => (
@@ -240,7 +241,7 @@ const DealCard = ({ dealId, onClose, onChanged }) => {
 
           {/* Таймлайн */}
           <section className="px-5 py-3 pb-8">
-            <h3 className="text-[13px] font-bold text-muted mb-2">История</h3>
+            <h3 className="text-[13px] font-bold text-muted mb-2">{tr("История")}</h3>
             <form onSubmit={addActivity} className="rounded-2xl border border-line p-2 mb-4">
               <div className="flex gap-1 mb-2">
                 {['note', 'call', 'meeting', 'email'].map((k) => (
@@ -261,10 +262,10 @@ const DealCard = ({ dealId, onClose, onChanged }) => {
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   maxLength={4000}
-                  aria-label="Запись в историю"
+                  aria-label={tr("Запись в историю")}
                 />
                 <Button type="submit" disabled={!text.trim()} loading={busy}>
-                  Добавить
+                  {tr("Добавить")}
                 </Button>
               </div>
             </form>

@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
@@ -16,7 +17,7 @@ import './workDesk.css'
 
 const greeting = () => {
   const h = new Date().getHours()
-  return h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер'
+  return h < 5 ? tr('Доброй ночи') : h < 12 ? tr('Доброе утро') : h < 18 ? tr('Добрый день') : tr('Добрый вечер')
 }
 
 const Section = ({ icon, title, count, hint, children, empty }) => (
@@ -56,7 +57,7 @@ const PactRow = ({ c, onAct, onOpen }) => {
         <span className="block font-semibold text-[14px] leading-snug line-clamp-2">{c.text}</span>
         <span className="flex items-center gap-1.5 text-[12.5px] mt-0.5 min-w-0">
           <span className={c.overdue ? 'text-danger font-semibold shrink-0' : 'text-muted shrink-0'}>
-            {c.due_at ? `${c.overdue ? '⏰ ' : ''}${dueShort(c.due_at)}` : 'без срока'}
+            {c.due_at ? `${c.overdue ? '⏰ ' : ''}${dueShort(c.due_at)}` : tr('без срока')}
           </span>
           <span className="text-faint truncate">· {c.mine ? (c.kind === 'promise' ? 'обещал(а)' : `просит ${c.counterpart?.display_name?.split(' ')[0] || 'коллега'}`) : c.owner?.display_name} · {c.chat_title}</span>
         </span>
@@ -64,19 +65,19 @@ const PactRow = ({ c, onAct, onOpen }) => {
       <div className="flex items-center gap-1 shrink-0">
         {c.mine ? (
           <>
-            <button type="button" disabled={busy} onClick={() => act('due', { due_at: plusDay(c.due_at) })} className="today-btn" title="Перенести на день" aria-label="Перенести на день">
+            <button type="button" disabled={busy} onClick={() => act('due', { due_at: plusDay(c.due_at) })} className="today-btn" title={tr("Перенести на день")} aria-label={tr("Перенести на день")}>
               <Icon name="clock" className="w-4 h-4" />
             </button>
-            <button type="button" disabled={busy} onClick={() => act('done', { reply: true })} className="today-btn today-btn-ok" title="Готово — ответить в чат" aria-label="Готово">
+            <button type="button" disabled={busy} onClick={() => act('done', { reply: true })} className="today-btn today-btn-ok" title={tr("Готово — ответить в чат")} aria-label={tr("Готово")}>
               <Icon name="check" className="w-4 h-4" />
             </button>
           </>
         ) : (
           <>
-            <button type="button" disabled={busy} onClick={() => act('nudge')} className="today-btn" title="Вежливо напомнить в чате" aria-label="Напомнить">
+            <button type="button" disabled={busy} onClick={() => act('nudge')} className="today-btn" title={tr("Вежливо напомнить в чате")} aria-label={tr("Напомнить")}>
               <Icon name="bell" className="w-4 h-4" />
             </button>
-            <button type="button" disabled={busy} onClick={() => act('done', { reply: true })} className="today-btn today-btn-ok" title="Принято — ответить в чат" aria-label="Принято">
+            <button type="button" disabled={busy} onClick={() => act('done', { reply: true })} className="today-btn today-btn-ok" title={tr("Принято — ответить в чат")} aria-label={tr("Принято")}>
               <Icon name="check" className="w-4 h-4" />
             </button>
           </>
@@ -148,12 +149,12 @@ const Work = () => {
   const s = data?.summary
   const tasks = data ? [...new Map([...data.tasks.hot, ...data.tasks.new].map(t=>[t.id,t])).values()] : []
   const subtitle = !s
-    ? 'Собираю дела на сегодня…'
+    ? tr('Собираю дела на сегодня…')
     : s.overdue
-      ? `${s.overdue} ${plural(s.overdue, 'дело просрочено', 'дела просрочены', 'дел просрочено')} — начните с них`
+      ? tr('Просроченные дела: {count}. Начните с них.', { count: s.overdue })
       : s.promised + s.tasks + s.meetings
-        ? 'Всё по плану. Вот что важно сегодня'
-        : 'На сегодня всё чисто — отличный день, чтобы взяться за большое'
+        ? tr('Всё по плану. Вот что важно сегодня')
+        : tr('На сегодня всё чисто — отличный день, чтобы взяться за большое')
 
   return (
     <div className="flex-1 min-w-0 flex flex-col bg-bg">
@@ -165,40 +166,40 @@ const Work = () => {
           <div className="max-w-[1180px] mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-4">
             <WorkDesk key={user.id} data={data} userId={user.id}/>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 [&>*]:min-w-0">
-              <Stat n={s.overdue} label="просрочено" tone={s.overdue ? 'today-stat-late' : ''} />
+              <Stat n={s.overdue} label={tr("просрочено")} tone={s.overdue ? 'today-stat-late' : ''} />
               <Stat n={s.promised} label={plural(s.promised, 'моё обещание', 'моих обещания', 'моих обещаний')} />
-              <Stat n={s.waiting} label="жду от коллег" />
+              <Stat n={s.waiting} label={tr("жду от коллег")} />
               <Stat n={s.meetings} label={plural(s.meetings, 'встреча', 'встречи', 'встреч')} onClick={() => navigate('/calendar')} />
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start [&>*]:min-w-0">
               <div className="space-y-4">
-                <Section icon="flag" title="Я обещал(а)" count={data.commitments.mine.length} hint="Из переписки: «пришлю завтра», «@вы, подготовьте…» — замечено автоматически" empty="Открытых обещаний нет. Напишите в чате «пришлю отчёт завтра» — и оно появится здесь с напоминанием.">
+                <Section icon="flag" title={tr("Я обещал(а)")} count={data.commitments.mine.length} hint={tr("Из переписки: «пришлю завтра», «@вы, подготовьте…» — замечено автоматически")} empty={tr("Открытых обещаний нет. Напишите в чате «пришлю отчёт завтра» — и оно появится здесь с напоминанием.")}>
                   {data.commitments.mine.map((c) => <PactRow key={c.id} c={c} onAct={act} onOpen={openChat} />)}
                 </Section>
-                <Section icon="clock" title="Жду от коллег" count={data.commitments.waiting.length} empty="Никто ничего вам не должен 🙂">
+                <Section icon="clock" title={tr("Жду от коллег")} count={data.commitments.waiting.length} empty={tr("Никто ничего вам не должен 🙂")}>
                   {data.commitments.waiting.map((c) => <PactRow key={c.id} c={c} onAct={act} onOpen={openChat} />)}
                 </Section>
               </div>
               <div className="space-y-4">
-                <Section icon="tasks" title="Задачи на сегодня" count={tasks.length + data.tasks.review.length} empty="Горящих задач нет.">
+                <Section icon="tasks" title={tr("Задачи на сегодня")} count={tasks.length + data.tasks.review.length} empty={tr("Горящих задач нет.")}>
                   {tasks.map((t) => <TaskRow key={t.id} t={t} note={t.is_new && !t.deadline ? 'новая задача' : null} onOpen={openTask} />)}
                   {data.tasks.review.map((t) => <TaskRow key={`r${t.id}`} t={t} note={`ждёт вашей проверки · ${t.responsible?.display_name || ''}`} onOpen={openTask} />)}
                 </Section>
-                <Section icon="calendar" title="Встречи" count={data.events.length} empty="Сегодня без встреч — время для фокуса.">
+                <Section icon="calendar" title={tr("Встречи")} count={data.events.length} empty={tr("Сегодня без встреч — время для фокуса.")}>
                   {data.events.map((e) => (
                     <li key={e.id}>
                       <button type="button" onClick={() => navigate('/calendar', { state: { openEvent: e.id } })} className="today-row w-full text-left cursor-pointer">
-                        <span className="w-[52px] shrink-0 text-[13px] font-bold tabular-nums">{e.all_day ? 'весь день' : hm(e.starts_at)}</span>
+                        <span className="w-[52px] shrink-0 text-[13px] font-bold tabular-nums">{e.all_day ? tr("весь день") : hm(e.starts_at)}</span>
                         <span className="flex-1 min-w-0">
                           <span className="block font-semibold text-[14px] truncate">{e.title}</span>
-                          <span className="block text-[12.5px] text-muted truncate">{e.location || (e.all_day ? 'весь день' : `до ${hm(e.ends_at)}`)}</span>
+                          <span className="block text-[12.5px] text-muted truncate">{e.location || (e.all_day ? tr("весь день") : `до ${hm(e.ends_at)}`)}</span>
                         </span>
                       </button>
                     </li>
                   ))}
                 </Section>
-                <Section icon="funnel" title="Сделки требуют внимания" count={data.deals.length} empty="Все сделки движутся.">
+                <Section icon="funnel" title={tr("Сделки требуют внимания")} count={data.deals.length} empty={tr("Все сделки движутся.")}>
                   {data.deals.map((d) => (
                     <li key={d.id}>
                       <button type="button" onClick={() => navigate(`/crm/${d.id}`)} className="today-row w-full text-left cursor-pointer">

@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useEffect, useRef, useState } from 'react'
 import { useDigestChecked, useDigestOpen } from '../../lib/overlays'
 import { useNavigate } from 'react-router-dom'
@@ -71,14 +72,14 @@ const CatchUp = () => {
   }
 
   return (
-    <div className="fixed inset-0 z-[87] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label="Пока вас не было">
+    <div className="fixed inset-0 z-[87] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label={tr("Пока вас не было")}>
       <div className="absolute inset-0 bg-black/40 animate-fade" onClick={() => setOpen(false)} />
       <div className="relative w-full sm:max-w-[420px] bg-panel sm:rounded-3xl rounded-t-3xl shadow-[var(--shadow)] overflow-hidden animate-sheet sm:animate-pop safe-bottom">
         <div className="relative px-6 pt-6 pb-5 bg-accent text-white overflow-hidden">
           <svg viewBox="0 0 24 24" className="absolute -right-6 -top-6 w-40 h-40 text-white/10" aria-hidden="true">
             <path d="M4 4h3v3h3.5V4h3v3H17V4h3v11a2 2 0 0 1-2 2h-8l-4.5 3.5V17H6a2 2 0 0 1-2-2Z" fill="currentColor" />
           </svg>
-          <p className="relative font-display font-bold text-[22px] leading-tight">Пока вас не было</p>
+          <p className="relative font-display font-bold text-[22px] leading-tight">{tr("Пока вас не было")}</p>
           <div className="relative flex flex-wrap gap-2 mt-3">
             <span className="h-7 px-3 rounded-full bg-white/20 text-[13px] font-semibold inline-flex items-center">
               {unread} {plural(unread, 'сообщение', 'сообщения', 'сообщений')} · {important.length} {plural(important.length, 'чат', 'чата', 'чатов')}
@@ -86,7 +87,7 @@ const CatchUp = () => {
             {mentions > 0 && <span className="h-7 px-3 rounded-full bg-white text-accent text-[13px] font-bold inline-flex items-center">@ {mentions} {plural(mentions, 'упоминание', 'упоминания', 'упоминаний')}</span>}
             {pending.length > 0 && (
               <span className="h-7 px-3 rounded-full bg-white/20 text-[13px] font-semibold inline-flex items-center gap-1">
-                <Icon name="stamp" className="w-3.5 h-3.5" /> {pending.length} ждут вашей визы
+                <Icon name="stamp" className="w-3.5 h-3.5" /> {pending.length} {tr("ждут вашей визы")}
               </span>
             )}
           </div>
@@ -110,7 +111,7 @@ const CatchUp = () => {
               <button type="button" onClick={() => go(`/c/${pending[0].chat_id}?m=${pending[0].id}`)} className="w-full flex items-center gap-3 px-5 py-2.5 hover:bg-hover text-left cursor-pointer">
                 <span className="w-[42px] h-[42px] rounded-full bg-accent-soft text-accent-ink grid place-items-center"><Icon name="stamp" /></span>
                 <span className="flex-1 min-w-0">
-                  <span className="block font-semibold">Ближайшая виза</span>
+                  <span className="block font-semibold">{tr("Ближайшая виза")}</span>
                   <span className="block text-[13px] text-muted truncate">{pending[0].text}</span>
                 </span>
               </button>
@@ -119,7 +120,7 @@ const CatchUp = () => {
         </ul>
         <div className="px-5 pb-5">
           <button type="button" onClick={() => setOpen(false)} className="w-full h-11 rounded-xl bg-raised font-semibold hover:bg-hover cursor-pointer">
-            Понятно
+            {tr("Понятно")}
           </button>
         </div>
       </div>

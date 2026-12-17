@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js'
 import { useState } from 'react'
 import { Avatar } from '../ui/kit'
 import Icon from '../ui/Icon'
@@ -49,7 +50,7 @@ const ChecklistCard = ({ list, title, mine, onToggle, onAdd }) => {
           />
         </span>
         <span className={`text-[12px] font-semibold tabular-nums ${sub}`}>
-          {complete ? 'Готово' : `${list.done} из ${list.total}`}
+          {complete ? tr("Готово") : `${list.done} из ${list.total}`}
         </span>
       </div>
       <ul className="space-y-0.5">
@@ -79,7 +80,7 @@ const ChecklistCard = ({ list, title, mine, onToggle, onAdd }) => {
                         <span className="truncate">{it.by.display_name.split(' ')[0]}{it.at ? ` · ${listTime(it.at)}` : ''}</span>
                       </>
                     ) : (
-                      <span className="truncate">добавил(а) {it.added_by.display_name.split(' ')[0]}</span>
+                      <span className="truncate">{tr("добавил(а)")} {it.added_by.display_name.split(' ')[0]}</span>
                     )}
                   </span>
                 )}
@@ -97,14 +98,14 @@ const ChecklistCard = ({ list, title, mine, onToggle, onAdd }) => {
               maxLength={200}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => e.key === 'Escape' && setAdding(false)}
-              placeholder="Новый пункт"
+              placeholder={tr("Новый пункт")}
               className={`flex-1 min-w-0 h-9 rounded-lg px-2.5 text-[14px] outline-none ${mine ? 'bg-white/15 placeholder:text-white/60' : 'bg-raised border border-line focus:border-accent'}`}
             />
             <button
               type="submit"
               disabled={!text.trim() || busy === 'add'}
               className={`h-9 w-9 shrink-0 rounded-lg grid place-items-center cursor-pointer disabled:opacity-50 ${mine ? 'bg-white/25' : 'bg-accent text-accent-fg'}`}
-              aria-label="Добавить пункт"
+              aria-label={tr("Добавить пункт")}
             >
               <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
             </button>
@@ -115,10 +116,10 @@ const ChecklistCard = ({ list, title, mine, onToggle, onAdd }) => {
             onClick={() => setAdding(true)}
             className={`mt-1 inline-flex items-center gap-1.5 text-[13.5px] font-semibold rounded-lg px-1.5 py-1 -mx-1.5 cursor-pointer ${mine ? 'hover:bg-white/10' : 'text-accent-ink hover:bg-hover'}`}
           >
-            <Icon name="plus" className="w-4 h-4" strokeWidth={2.4} /> Добавить пункт
+            <Icon name="plus" className="w-4 h-4" strokeWidth={2.4} /> {tr("Добавить пункт")}
           </button>
         ))}
-      {!list.can_mark && <p className={`mt-1 text-[11.5px] ${sub}`}>Отмечать пункты может только автор</p>}
+      {!list.can_mark && <p className={`mt-1 text-[11.5px] ${sub}`}>{tr("Отмечать пункты может только автор")}</p>}
     </div>
   )
 }
