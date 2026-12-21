@@ -480,6 +480,7 @@ def test_new_appearance_preferences():
 def test_chat_update_pages(monkeypatch):
     from app.routers import messages
 
+    _cool_down()
     monkeypatch.setattr(messages, "UPDATE_PAGE_SIZE", 2)
     cid = STATE["direct"]
     root = f"/api/chats/{cid}"
@@ -505,6 +506,7 @@ def test_chat_update_pages(monkeypatch):
         page = client.get(root + "/updates", params={"since": since, "after_id": cursor}, headers=headers).json()
     assert ids == sorted(set(ids))
     assert ids[-4:] == expected
+    _cool_down()
 
 
 def test_sync():
