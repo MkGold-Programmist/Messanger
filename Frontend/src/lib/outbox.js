@@ -2,6 +2,7 @@
 // Хранится в localStorage — переживает перезагрузку страницы и закрытие вкладки.
 // У каждого сообщения свой client_id: если ответ сервера потерялся, повтор не создаст дубль.
 import { useSyncExternalStore } from 'react'
+import { createDelivery } from './delivery.js'
 import { api } from './api'
 
 const PREFIX = 'bastion.outbox'
@@ -11,6 +12,8 @@ const keyFor = () => owner ? PREFIX+'.'+owner : null
 const listeners = new Set()
 let cache = null
 let running = false
+let delivery = createDelivery()
+let timer
 let started = false
 
 const read = () => {
@@ -48,15 +51,23 @@ export const hasQueued = (chatId) => read().some((i) => i.chatId === chatId)
 
 // item: { key (client_id), chatId, body (как для POST), message (оптимистичное), retry (для «Повторить») }
 export const enqueue = (item) => {
+  if (!owner || item.message.sender.id !== owner) return
   write([...read().filter((i) => i.key !== item.key), item])
 }
 
 // Выход из аккаунта: чужие неотправленные сообщения не должны уйти от имени следующего пользователя.
-export const clearOutbox = () => write([])
+export const clearOutbox = () => {
+  generation++
+  clearTimeout(timer)
+  delivery = createDelivery()
+  write([])
+}
 export const setOutboxOwner = id => {
   if ((id || null) === owner) return
   owner = id || null
   generation++
+  clearTimeout(timer)
+  delivery = createDelivery()
   cache = null
   listeners.forEach(fn=>fn())
   if (owner) flushOutbox()
@@ -64,25 +75,26 @@ export const setOutboxOwner = id => {
 
 export const flushOutbox = async () => {
   if (!owner || running || !read().length) return
+  clearTimeout(timer)
   const epoch = generation
   running = true
   try {
-    for (const item of [...read()]) {
-      if(epoch!==generation) break
-      try {
-        const saved = await api.post(`/api/chats/${item.chatId}/messages`, item.body)
-        if(epoch!==generation) break
-        write(read().filter((i) => i.key !== item.key))
-        emit('sent', { ...item, saved })
-      } catch (e) {
-        // Сети всё ещё нет или сеанс истёк — попробуем позже, порядок сохраняется.
-        if (epoch!==generation || !e.status || e.status === 401 || e.status === 429 || e.status >= 500) break
-        write(read().filter((i) => i.key !== item.key))
-        emit('failed', { ...item, error: e.message })
-      }
-    }
+    await delivery.drain(
+      read(),
+      () => epoch === generation,
+      item => api.post(`/api/chats/${item.chatId}/messages`, item.body),
+      (item, saved, error) => {
+        write(read().filter(i => i.key !== item.key))
+        if (error) emit('failed', { ...item, error: error.message })
+        else emit('sent', { ...item, saved })
+      },
+    )
   } finally {
     running = false
+    // Include items added during a request, even after a change of account.
+    if (owner && read().length) {
+      timer = setTimeout(flushOutbox, Math.min(60000, delivery.nextDelay(read())))
+    }
   }
 }
 

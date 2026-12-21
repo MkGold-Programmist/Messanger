@@ -239,6 +239,8 @@ class Message(Base):
     __tablename__ = "messages"
     __table_args__ = (
         Index("uq_messages_client", "chat_id", "sender_id", "client_id", unique=True),
+        # Latest send by this member for the group slow-mode check.
+        Index("ix_messages_chat_sender_created", "chat_id", "sender_id", "created_at"),
         Index("ix_messages_chat_id_id", "chat_id", "id"),
         # Счётчик ответов (треды) и «Мои визы» — без них Postgres читал бы всю таблицу сообщений.
         Index("ix_messages_reply_to_id", "reply_to_id"),
