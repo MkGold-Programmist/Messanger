@@ -1,3 +1,4 @@
+import ProfileCover from '../components/ui/ProfileCover'
 import { tr } from '../lib/i18n.js'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -5,7 +6,7 @@ import { api } from '../lib/api'
 import { lastSeen } from '../lib/format'
 import { useApp } from '../context/AppContext'
 import { useChats } from '../context/ChatsContext'
-import { Avatar, Empty, RoleTag, Spinner, SectionIcon } from '../components/ui/kit'
+import { Avatar, Button, Modal, Empty, RoleTag, Spinner, SectionIcon } from '../components/ui/kit'
 import Icon from '../components/ui/Icon'
 import { celebrationEmoji, celebrationTitle, dayMonth, whenLabel } from '../lib/social'
 import HScroll from '../components/ui/HScroll'
@@ -20,6 +21,7 @@ const People = () => {
   const [users, setUsers] = useState(null)
   const [onlyOnline, setOnlyOnline] = useState(false)
   const [celebrations, setCelebrations] = useState([])
+  const [person, setPerson] = useState(null)
   const [congrats, setCongrats] = useState(null)
 
   useEffect(() => {
@@ -62,7 +64,7 @@ const People = () => {
 
   return (
     <div className="flex-1 overflow-y-auto bg-bg">
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-5 sm:py-8 safe-top">
+      <div className="cw-directory max-w-3xl mx-auto px-4 sm:px-6 py-5 sm:py-8 safe-top">
         <div className="flex items-center gap-3">
           <SectionIcon name="users" className="w-12 h-12" />
           <div>
@@ -124,7 +126,8 @@ const People = () => {
               <h2 className="text-[13px] font-bold text-muted mb-2 px-1">{dept} · {list.length}</h2>
               <ul className="bg-panel rounded-2xl border border-line divide-y divide-line overflow-hidden">
                 {list.map((u) => (
-                  <li key={u.id} className="flex items-center gap-3 px-3 py-2.5">
+                  <li key={u.id} className="cw-person flex items-center gap-3 px-3 py-2.5">
+                    <button type="button" className="cw-person-open" aria-label={`${tr("Профиль")} · ${u.display_name}`} onClick={() => setPerson(u)}>
                     <Avatar src={u.avatar} name={u.display_name} id={u.id} size={46} online={u.online} />
                     <div className="flex-1 min-w-0">
                       <p className="flex items-center gap-2">
@@ -137,8 +140,10 @@ const People = () => {
                         <span className={u.online ? 'text-ok' : ''}>{u.status_text ? `${u.status_emoji || ''} ${u.status_text}` : lastSeen(u)}</span>
                       </p>
                     </div>
+                    </button>
                     <button
                       type="button"
+                      aria-label={`${tr("Написать")} · ${u.display_name}`}
                       onClick={() => write(u)}
                       className="h-9 px-3.5 rounded-full bg-accent-soft text-accent-ink text-sm font-bold hover:bg-accent hover:text-accent-fg transition cursor-pointer flex items-center gap-1.5"
                     >
@@ -152,6 +157,22 @@ const People = () => {
           ))
         )}
       </div>
+      {person && (
+        <Modal open title={tr("Профиль")} onClose={() => setPerson(null)}
+          footer={<Button onClick={() => write(person)}><Icon name="chat" className="size-4" />{tr("Написать")}</Button>}>
+          <ProfileCover avatar={<Avatar src={person.avatar} name={person.display_name} id={person.id} size={80} online={person.online} />}>
+            <h3>{person.display_name}</h3>
+            <p>@{person.username} · {lastSeen(person)}</p>
+            {person.status_text && <span className="cw-presence">{person.status_emoji} {person.status_text}</span>}
+          </ProfileCover>
+          <dl className="cw-facts">
+            {[[tr("Должность"), person.position], [tr("Отдел"), person.department], [tr("О себе"), person.bio]]
+              .filter(([, value]) => value).map(([label, value]) => (
+                <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+              ))}
+          </dl>
+        </Modal>
+      )}
       {congrats && <CongratsModal celebration={congrats} onClose={() => setCongrats(null)} />}
     </div>
   )

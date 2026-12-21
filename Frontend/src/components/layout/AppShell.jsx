@@ -1,3 +1,4 @@
+import { updateStudio, useStudio } from '../../lib/studio'
 import { tr } from '../../lib/i18n.js'
 import { themeGlyph } from '../../lib/styles'
 import TabArt from '../ui/TabArt'
@@ -6,7 +7,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useLocale } from '../../lib/useLocale'
 import { useApp } from '../../context/AppContext'
 import { ChatsProvider, useChats } from '../../context/ChatsContext'
-import { Avatar, Badge, Logo } from '../ui/kit'
+import { Avatar, Badge, Logo, Modal } from '../ui/kit'
 import Icon from '../ui/Icon'
 import SecureLayer from './SecureLayer'
 import PaletteHost from './PaletteHost'
@@ -64,6 +65,7 @@ const isChatsPath = (path) => path === '/' || path.startsWith('/c/')
 const isActive = (n, path) => (n.to === '/' ? isChatsPath(path) : [n.to, ...(n.also || [])].some((p) => path.startsWith(p)))
 
 const Rail = () => {
+  const { wideRail } = useStudio()
   useLocale()
   const { user, workspace, isAdmin, updateProfile, toast } = useApp()
   useEffect(() => prefetchAllRoutes(isAdmin), [isAdmin])
@@ -74,10 +76,18 @@ const Rail = () => {
   const dark = user?.theme === 'dark' || (user?.theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
   return (
-    <nav className="hidden md:flex w-[76px] lg:w-[84px] shrink-0 flex-col items-center gap-0.5 py-3 cw-navigation glass-rail text-rail-muted border-r border-rail-line overflow-y-auto no-scrollbar" aria-label={tr("Разделы")}>
-      <div className="mb-3 shrink-0" title={workspace?.name}>
-        <Logo size={42} tone="rail" />
+    <nav data-wide={wideRail} className="hidden md:flex w-[76px] lg:w-[84px] shrink-0 flex-col items-center gap-0.5 py-3 cw-navigation glass-rail text-rail-muted border-r border-rail-line overflow-y-auto no-scrollbar" aria-label={tr("Разделы")}>
+      <div className="cw-rail-brand mb-3 shrink-0" title={workspace?.name}>
+        <Logo size={38} tone="rail" />
+        <span>{workspace?.name || 'CompWork'}</span>
       </div>
+      <button type="button" className="cw-rail-resize" aria-pressed={wideRail}
+        title={wideRail ? tr("Свернуть") : tr("Развернуть")}
+        aria-label={wideRail ? tr("Свернуть") : tr("Развернуть")}
+        onClick={() => updateStudio({ wideRail: !wideRail })}>
+        <Icon name="back" className={wideRail ? 'size-4' : 'size-4 rotate-180'} />
+        <span>{tr("Свернуть")}</span>
+      </button>
       {NAV.filter((n) => !n.admin || isAdmin).map((n) => {
         const active = isActive(n, pathname)
         return (
@@ -100,7 +110,7 @@ const Rail = () => {
               {!active && <span className="absolute inset-0 rounded-xl group-hover:bg-rail-hover transition-colors" />}
               <TabArt name={themeGlyph(user?.design, n.icon)} className="relative size-[26px]" />
             </span>
-            {n.label}
+            <span className="cw-rail-label">{n.label}</span>
             {badges[n.to]?.n > 0 && (
               <span className="absolute top-0 right-2 ring-2 ring-rail rounded-full">
                 <Badge className="!bg-rail-badge-bg !text-rail-badge-fg">{badges[n.to].n}</Badge>
@@ -109,7 +119,7 @@ const Rail = () => {
           </NavLink>
         )
       })}
-      <div className="mt-auto pt-2 flex flex-col items-center gap-1.5">
+      <div className="cw-rail-tools mt-auto pt-2 flex flex-col items-center gap-1.5">
         <button
           type="button"
           onClick={() => window.dispatchEvent(new Event('bastion:palette'))}
@@ -144,6 +154,13 @@ const BottomTabs = () => {
   const navigate = useNavigate()
   const navClick = useNavClick()
   const [more, setMore] = useState(false)
+  useEffect(() => {
+    if (!more) return
+    const desktop = window.matchMedia('(min-width: 768px)')
+    const close = () => { if (desktop.matches) setMore(false) }
+    desktop.addEventListener('change', close)
+    return () => desktop.removeEventListener('change', close)
+  }, [more])
   if (pathname.startsWith('/c/')) return null
   const extra = NAV.filter((n) => !n.tab && (!n.admin || isAdmin))
   const moreActive = extra.some((n) => isActive(n, pathname))
@@ -177,12 +194,8 @@ const BottomTabs = () => {
           {extra.some((n) => badges[n.to]?.n > 0) && <span className="absolute top-1.5 left-1/2 ml-2 w-2.5 h-2.5 rounded-full bg-accent" />}
         </button>
       </nav>
-      {more && (
-        <div className="md:hidden fixed inset-0 z-[80] flex items-end" role="dialog" aria-modal="true" aria-label={tr("Другие разделы")}>
-          <div className="absolute inset-0 bg-black/45 animate-fade" onClick={() => setMore(false)} />
-          <div className="relative w-full glass-strong border-t border-glass rounded-t-3xl p-3 pb-4 animate-sheet safe-bottom">
-            <div className="w-10 h-1 rounded-full bg-line mx-auto mb-3" />
-            <div className="grid grid-cols-4 gap-2">
+      <Modal open={more} onClose={() => setMore(false)} title={tr("Другие разделы")}>
+            <div className="cw-more-grid grid grid-cols-3 gap-2">
               {extra.map((n) => (
                 <button
                   key={n.to}
@@ -201,9 +214,7 @@ const BottomTabs = () => {
                 </button>
               ))}
             </div>
-          </div>
-        </div>
-      )}
+      </Modal>
     </>
   )
 }

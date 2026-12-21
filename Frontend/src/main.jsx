@@ -18,6 +18,7 @@ import './glass.css'
 import './appearance.css'
 import './productivity.css'
 import './chat-surfaces.css'
+import './design-system.css'
 import App from './App.jsx'
 import { trackViewTransitions } from './lib/nav'
 

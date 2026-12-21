@@ -1,3 +1,4 @@
+import ProfileCover from '../components/ui/ProfileCover'
 import { tr } from '../lib/i18n.js'
 import LanguageSelect from '../components/ui/LanguageSelect'
 import { useLocale } from '../lib/useLocale'
@@ -80,12 +81,32 @@ const WorkHours = ({ user, save }) => {
 }
 
 const Section = ({ icon, title, children, description }) => (
-  <section className="mb-6">
+  <section id={`settings-${icon}`} tabIndex={-1} className="cw-setting mb-6">
     <h2 className="text-[13px] font-bold text-fg mb-2 px-1 flex items-center gap-2"><Icon name={icon} className="w-4 h-4 text-accent-ink" />{title}</h2>
     <div className="bg-panel rounded-2xl border border-line p-4 sm:p-5">{children}</div>
     {description && <p className="text-xs text-faint mt-2 px-1">{description}</p>}
   </section>
 )
+
+const SettingsLinks = () => {
+  const links = [
+    ['identity', tr('Профиль'), 'user'], ['palette', tr('Оформление'), 'palette'],
+    ['clock', tr('Рабочее время'), 'clock'], ['reply', tr('Быстрые ответы'), 'reply'],
+    ['bell', tr('Приватность и уведомления'), 'bell'], ['shield', tr('Безопасность'), 'shield'],
+    ['monitor', tr('Активные сеансы'), 'monitor'],
+  ]
+  return (
+    <nav className="cw-settings-links" aria-label={tr('Настройки')}>
+      {links.map(([id, label, icon]) => (
+        <button key={id} type="button" onClick={() => {
+          const target = document.getElementById('settings-' + id)
+          target?.focus({ preventScroll: true })
+          target?.scrollIntoView({ block: 'start' })
+        }}><Icon name={icon} className="size-4 shrink-0" />{label}</button>
+      ))}
+    </nav>
+  )
+}
 
 const Settings = () => {
   useLocale()
@@ -140,13 +161,16 @@ const Settings = () => {
   }
 
   return (
-    <div className="flex-1 overflow-y-auto bg-bg">
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-5 sm:py-8 safe-top">
+    <div className="cw-settings flex-1 min-w-0 overflow-y-auto bg-bg">
+      <div className="cw-settings-page mx-auto safe-top">
         <h1 className="font-display font-bold text-2xl mb-6 flex items-center gap-3"><SectionIcon name="settings" className="w-11 h-11" /> {tr("Настройки")}</h1>
 
-        <LanguageSelect />
+        <div className="cw-settings-grid">
+        <SettingsLinks />
+        <div className="min-w-0">
+        <div id="settings-identity" tabIndex={-1} className="cw-my-profile">
         {/* Карточка профиля */}
-        <div className="section-head flex items-center gap-4 mb-6 border border-line bg-panel p-4 rounded-2xl">
+        <ProfileCover avatar={<>
           <button type="button" onClick={() => fileRef.current?.click()} className="relative group cursor-pointer" aria-label={tr("Сменить фото")}>
             <Avatar src={user.avatar} name={user.display_name} id={user.id} size={84} />
             <span className="absolute inset-0 rounded-full bg-black/40 text-white grid place-items-center opacity-0 group-hover:opacity-100 transition">
@@ -164,16 +188,18 @@ const Settings = () => {
               if (f) save({ avatar: await imageToDataUrl(f) }, 'Фото обновлено')
             }}
           />
-          <div className="min-w-0">
-            <p className="text-xl font-extrabold truncate">{user.display_name}</p>
+          </>}>
+            <h2>{user.display_name}</h2>
             <p className="text-muted truncate">@{user.username}</p>
+            {(user.position || user.department) && <p>{[user.position, user.department].filter(Boolean).join(' · ')}</p>}
             {user.avatar && (
               <button type="button" onClick={() => save({ avatar: '' }, 'Фото удалено')} className="text-sm text-danger font-semibold mt-1 cursor-pointer hover:underline">
                 {tr("Удалить фото")}
               </button>
             )}
-          </div>
+        </ProfileCover>
         </div>
+        <LanguageSelect />
 
         <Section icon="smile" title={tr("Статус")}>
           <div className="flex flex-wrap gap-2">
@@ -345,6 +371,8 @@ const Settings = () => {
         <Button variant="danger" className="w-full mb-10 border border-line bg-panel" onClick={logout}>
           <Icon name="logout" className="w-4 h-4" /> {tr("Выйти из аккаунта")}
         </Button>
+        </div>
+        </div>
       </div>
     </div>
   )
