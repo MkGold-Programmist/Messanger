@@ -827,7 +827,7 @@ const Composer = ({
             <div className="cw-action-scroll">{WORK_TEMPLATES.map(t=><button key={t.id} type="button" className="cw-action-item" onClick={()=>{applyTemplate(t);setPanel(null)}}><span className="cw-action-icon"><Icon name="edit" className="w-5 h-5"/></span><span className="cw-action-copy"><strong>{t.label}</strong><small>{t.description}</small></span></button>)}</div>
           </div>
         )}
-        <div className="composer-box glass-strong rounded-[24px] border border-glass overflow-hidden">
+        <div className="cw-compose composer-box glass-strong rounded-[24px] border border-glass overflow-hidden">
           {banner && (
             <div className="flex items-center gap-3 px-3 pt-2.5">
               <Icon name={editing ? 'edit' : 'reply'} className="w-5 h-5 text-accent-ink shrink-0" />
@@ -1033,7 +1033,7 @@ const Composer = ({
               )}
             </div>
           ) : (
-            <div className="flex items-end gap-0.5 px-1 py-1">
+            <div className="cw-write flex items-end gap-0.5 px-1 py-1">
               {!editing && !secret && (
                 <button ref={plusRef} type="button" className="cw-plus-button" aria-label={tr("Действия и вложения")} aria-expanded={panel==='menu'} aria-controls={panel==='menu'?'cw-composer-actions':undefined} onClick={()=>setPanel(panel==='menu'?null:'menu')}><span aria-hidden="true"/></button>
               )}
@@ -1045,7 +1045,7 @@ const Composer = ({
                 onKeyDown={onKeyDown}
                 onPaste={onPaste}
                 placeholder={secret ? tr("Секретное сообщение") : visa?.kind === 'task' ? tr("Что нужно сделать?") : visa ? tr("Что нужно согласовать или прочитать?") : confidential ? tr("Конфиденциальное сообщение…") : tr("Сообщение")}
-                className="flex-1 resize-none bg-transparent outline-none focus-visible:outline-none py-2.5 px-1 text-[15px] leading-[1.38] placeholder:text-faint max-h-[180px]"
+                className="min-w-0 flex-1 resize-none bg-transparent outline-none focus-visible:outline-none py-2.5 px-1 text-[15px] leading-[1.38] placeholder:text-faint max-h-[180px]"
                 aria-label={tr("Текст сообщения")}
               />
               <IconButton icon="smile" label={secret ? tr("Эмодзи и форматирование") : tr("Эмодзи, стикеры и GIF")} active={panel === 'emoji'} onClick={() => setPanel(panel === 'emoji' ? null : 'emoji')} />

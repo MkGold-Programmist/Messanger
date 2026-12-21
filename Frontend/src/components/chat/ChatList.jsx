@@ -1,3 +1,5 @@
+import ChatSkeleton from './ChatSkeleton'
+import { useStudio, updateStudio } from '../../lib/studio'
 import { tr } from '../../lib/i18n.js'
 import TabArt from '../ui/TabArt'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
@@ -42,8 +44,9 @@ const Highlight = ({ text, term }) => {
 }
 
 // memo: при обновлении списка перерисовываются только изменившиеся строки.
-const ChatRow = memo(function ChatRow({ chat, active, onOpen, meId, onMenu, index = 0 }) {
+const ChatRow = memo(function ChatRow({ chat, active, onOpen, meId, onMenu, compact, index = 0 }) {
   const press = useRef(null)
+  const avatarSize = compact ? 40 : 50
   const last = chat.last_message
   const draft = chat.type !== 'secret' && !active && chat.draft?.trim()
   const typing = chat.typing?.length > 0
@@ -56,7 +59,7 @@ const ChatRow = memo(function ChatRow({ chat, active, onOpen, meId, onMenu, inde
       type="button"
       onClick={() => onOpen(chat)}
       // Строки появляются «волной» один раз — при монтировании (новый чат, смена папки).
-      style={index < 14 ? { animationDelay: `${index * 22}ms` } : undefined}
+      style={index < 14 ? { animationDelay: `${index * 12}ms` } : undefined}
       onPointerEnter={(e) => {
         if (e.pointerType === 'mouse') {
           prefetchRoute('/c')
@@ -85,37 +88,38 @@ const ChatRow = memo(function ChatRow({ chat, active, onOpen, meId, onMenu, inde
         if (press.current === 'fired') return
         onMenu?.(chat, { x: e.clientX, y: e.clientY })
       }}
+      data-unread={chat.unread_count > 0 && !chat.is_muted}
       aria-current={active ? 'page' : undefined}
-      className={`row-in chat-row relative w-full flex items-center gap-3 px-2.5 py-2 rounded-2xl text-left transition-colors cursor-pointer ${active ? 'select-grad text-select-fg glow-accent' : 'hover:bg-hover'}`}
+      className={`row-in chat-row relative w-full flex items-center gap-3 px-2.5 py-2 rounded-2xl text-left transition-colors cursor-pointer ${active ? 'cw-current' : 'hover:bg-hover'}`}
     >
-      <StoryAvatarRing userId={chat.type === 'direct' && !chat.is_saved ? chat.peer?.id : null} size={52}>
-        <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={52} online={chat.peer?.online} saved={chat.is_saved} group={chat.type === 'group' || chat.type === 'channel'} />
+      <StoryAvatarRing userId={chat.type === 'direct' && !chat.is_saved ? chat.peer?.id : null} size={avatarSize}>
+        <Avatar src={chat.avatar} name={chat.title} id={chat.peer?.id || chat.id} size={avatarSize} online={chat.peer?.online} saved={chat.is_saved} group={chat.type === 'group' || chat.type === 'channel'} />
       </StoryAvatarRing>
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-1.5">
           {chat.type === 'secret' && <Icon name="lock" className={`w-4 h-4 shrink-0 ${active ? '' : 'text-ok'}`} strokeWidth={2.4} />}
           {(chat.type === 'group' || chat.type === 'channel') && <Icon name={chat.type === 'channel' ? 'megaphone' : 'users'} className={`w-4 h-4 shrink-0 ${active ? '' : 'text-muted'}`} />}
-          <span className="font-bold truncate">{chat.title}</span>
+          <span className="cw-chat-name truncate">{chat.title}</span>
           {chat.ttl_seconds > 0 && <Icon name="timer" className={`w-3.5 h-3.5 shrink-0 ${active ? '' : 'text-seal'}`} />}
           {chat.is_muted && <Icon name="bellOff" className={`w-3.5 h-3.5 shrink-0 ${active ? '' : 'text-faint'}`} />}
-          <span className={`ml-auto flex items-center gap-1 text-xs shrink-0 ${active ? 'opacity-85' : 'text-muted'}`}>
+          <span className={`ml-auto flex items-center gap-1 text-xs shrink-0 ${active ? 'text-accent-ink' : 'text-muted'}`}>
             {!draft && mine && last.kind !== 'system' && <Icon name={last.is_read ? 'checks' : 'check'} className={`w-4 h-4 ${active ? '' : 'text-accent-ink'}`} strokeWidth={2.2} />}
             {listTime((draft && chat.draft_at) || last?.created_at || chat.last_activity_at)}
           </span>
         </span>
         <span className="flex items-center gap-2 mt-0.5">
-          <span className={`flex-1 truncate text-[14px] ${active ? 'opacity-90' : typing ? 'text-accent-ink' : 'text-muted'}`}>
+          <span className={`flex-1 truncate text-[14px] ${typing ? 'text-accent-ink' : 'text-muted'}`}>
             {typing ? (chat.type === 'group' ? tr("{value0} печатает…", { value0: chat.typing[0].split(' ')[0] }) : tr("печатает…")) : draft ? (
               <><span className="font-semibold text-accent-ink">{tr("Черновик")}</span> · {draft}</>
             ) : preview}
           </span>
           {chat.is_pinned && !chat.unread_count && <Icon name="pin" className={`w-3.5 h-3.5 shrink-0 rotate-45 ${active ? '' : 'text-faint'}`} />}
           {chat.mentions > 0 && (
-            <span className={`w-5 h-5 rounded-full grid place-items-center text-[12px] font-bold ${active ? 'bg-white text-accent' : 'bg-accent text-accent-fg'}`} title={tr("Вас упомянули")}>
+            <span className={`w-5 h-5 rounded-full grid place-items-center text-[12px] font-bold bg-accent text-accent-fg`} title={tr("Вас упомянули")}>
               @
             </span>
           )}
-          {chat.unread_count > 0 && <Badge muted={chat.is_muted} className={active ? '!bg-white !text-accent' : ''}>{chat.unread_count}</Badge>}
+          {chat.unread_count > 0 && <Badge muted={chat.is_muted}>{chat.unread_count}</Badge>}
         </span>
       </span>
     </button>
@@ -125,6 +129,7 @@ const ChatRow = memo(function ChatRow({ chat, active, onOpen, meId, onMenu, inde
 const ChatList = ({ activeId, onOpenMessage }) => {
   const { user, workspace, toast } = useApp()
   const { chats, loading, upsertChat, pending, patchChat, markChatsRead } = useChats()
+  const { compactChats } = useStudio()
   const [folders, setFolders] = useState([])
   const [editor, setEditor] = useState(null) // { folder } | null
   const [menu, setMenu] = useState(null) // { at, items }
@@ -331,7 +336,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
   }
 
   return (
-    <div className="h-full flex flex-col bg-panel list-ambient">
+    <div className="h-full flex flex-col bg-panel list-ambient cw-inbox" data-compact={compactChats}>
       <header className="px-3 pt-3 pb-2 safe-top">
         <div className="flex items-center gap-2 mb-3 px-1">
           <h1 className="font-display font-bold text-[23px] flex-1 truncate">{workspace?.name || tr("Чаты")}</h1>
@@ -342,6 +347,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                 label: f.label, icon: f.icon, checked: folder === f.id,
                 run: () => { setQuery(''); setFolder(f.id) },
               }))
+              items.push({ divider: true }, { label: tr('Компактный список чатов'), checked: compactChats, icon: 'list', run: () => updateStudio({ compactChats: !compactChats }) })
               folders.forEach((f) => items.push({
                 label: f.title, emoji: f.emoji || '📁', checked: folder === 'f' + f.id,
                 run: () => { setQuery(''); setFolder('f' + f.id) },
@@ -391,6 +397,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
           <Icon name="search" className="w-[18px] h-[18px] absolute left-3.5 top-1/2 -translate-y-1/2 text-faint" />
           <input
             ref={searchRef}
+            type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
@@ -481,7 +488,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                 <section>
                   <h3 className="px-3 py-1 text-[13px] font-bold text-muted">{tr("Чаты")}</h3>
                   {foundChats.map((c) => (
-                    <ChatRow key={c.id} chat={c} meId={user.id} active={c.id === activeId} onOpen={openFound} />
+                    <ChatRow compact={compactChats} key={c.id} chat={c} meId={user.id} active={c.id === activeId} onOpen={openFound} />
                   ))}
                 </section>
               )}
@@ -525,7 +532,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
             </div>
           ) : null
         ) : loading ? (
-          <div className="py-10 grid place-items-center"><Spinner /></div>
+          <ChatSkeleton list />
         ) : folder === 'visas' ? (
           <DealsPanel pending={pending} onOpen={onOpenMessage} />
         ) : visible.length === 0 && custom ? (
@@ -543,7 +550,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                 <Icon name="checks" className="w-4 h-4" /> {tr("Прочитать все")}
               </button>
             )}
-            {visible.map((c, i) => <ChatRow key={c.id} index={i} chat={c} meId={user.id} active={c.id === activeId} onOpen={openChat} onMenu={chatMenu} />)}
+            {visible.map((c, i) => <ChatRow compact={compactChats} key={c.id} index={i} chat={c} meId={user.id} active={c.id === activeId} onOpen={openChat} onMenu={chatMenu} />)}
           </>
         )}
       </div>

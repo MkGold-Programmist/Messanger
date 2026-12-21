@@ -6,7 +6,8 @@ import ConversationArt from '../components/ui/ConversationArt'
 import Icon from '../components/ui/Icon'
 import { useApp } from '../context/AppContext'
 import { useChats } from '../context/ChatsContext'
-import { Logo, Spinner } from '../components/ui/kit'
+import ChatSkeleton from '../components/chat/ChatSkeleton'
+import { Logo } from '../components/ui/kit'
 import Silk from '../components/ui/Silk'
 import ChatBackdrop from '../components/chat/ChatBackdrop'
 import FocusAgenda from '../components/work/FocusAgenda'
@@ -32,12 +33,12 @@ const Home = () => {
 
   return (
     <div className="flex-1 flex min-w-0 h-full">
-      <div className={`${chatId ? 'hidden md:flex' : 'flex'} list-enter relative w-full md:w-[340px] lg:w-[380px] shrink-0 flex-col border-r border-line`}>
+      <div className={`${chatId ? 'hidden md:flex' : 'flex'} list-enter relative w-full md:w-[304px] lg:w-[356px] xl:w-[388px] shrink-0 flex-col border-r border-line`}>
         <ChatList activeId={chatId} onOpenMessage={openMessage} />
       </div>
       <div className={`${chatId ? 'flex' : 'hidden md:flex'} flex-1 min-w-0`}>
         {chatId ? (
-          <Suspense fallback={<div className="flex-1 grid place-items-center"><Spinner /></div>}>
+          <Suspense fallback={<ChatSkeleton />}>
             <ChatView
               key={chatId}
               chatId={chatId}
