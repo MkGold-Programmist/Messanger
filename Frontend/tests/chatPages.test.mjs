@@ -5,11 +5,18 @@ import { chatPages } from '../src/lib/chatPages.js'
 const first = { server_time: 'start', next_after_id: 300 }
 test('601 changes retain the original watermark until the last page', async () => {
   const times = []
+  const ids = Array.from({ length: 601 }, (_, index) => index + 1)
+  const received = []
   const next = async ({ since, after_id }) => {
     assert.equal(since, 'old')
-    return { server_time: 'later', next_after_id: after_id === 300 ? 600 : null }
+    return { messages: ids.slice(after_id, after_id + 300), server_time: 'later', next_after_id: after_id === 300 ? 600 : null }
   }
-  for await (const page of chatPages(first, 'old', next, {})) times.push(page.server_time)
+  const start = { ...first, messages: ids.slice(0, 300) }
+  for await (const page of chatPages(start, 'old', next, {})) {
+    received.push(...page.messages)
+    times.push(page.server_time)
+  }
+  assert.deepEqual(received, ids)
   assert.deepEqual(times, ['old', 'old', 'start'])
 })
 

@@ -297,7 +297,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         setTyping(upd.typing)
         if (upd.messages.length) {
           setMessages((list) => mergeMessages(list, upd.messages))
-          if (stickRef.current) markRead(upd.messages)
+          if (stickRef.current && !upd.next_after_id) markRead(upd.messages)
         }
         // Кто-то сменил аватар — обновляем участников, и все старые сообщения
         // сразу показывают новый (раньше — только после перезагрузки).
@@ -527,6 +527,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         const page = await api.get(`/api/chats/${chatId}/messages`, { around_id: id, limit: 80 })
         target = page.messages.find((m) => m.id === id)
         if (!target || target.deleted) return toast(tr("Сообщение больше недоступно"))
+        olderRequest.current?.abort()
+        anchorRef.current = null
         setMessages(page.messages)
         setHasMore(page.has_more)
         setInHistory(!!page.has_newer)
