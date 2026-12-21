@@ -153,10 +153,12 @@ test('motion in Chrome: reaction focus, delivery, reply gestures and settings', 
     const reaction = document.querySelector('.cw-reaction')
     reaction.focus()
     render(true)
-    let passed = Number(document.activeElement === reaction && reaction.getAttribute('aria-pressed') === 'true')
+    let passed = 0
+    const check = ok => { passed = passed * 2 + Number(ok) }
+    check(document.activeElement === reaction && reaction.getAttribute('aria-pressed') === 'true')
     const bubble = document.querySelector('[data-bubble]')
-    passed += Number(document.querySelector('.cw-delivery-status').dataset.state === 'read')
-    passed += Number(getComputedStyle(bubble).animationName === 'cw-rise')
+    check(document.querySelector('.cw-delivery-status').dataset.state === 'read')
+    check(getComputedStyle(bubble).animationName === 'cw-rise')
     const touch = (type, x, y) => {
       const event = new Event(type, { bubbles: true })
       event.touches = event.changedTouches = [{clientX:x, clientY:y}]
@@ -164,23 +166,36 @@ test('motion in Chrome: reaction focus, delivery, reply gestures and settings', 
     }
     touch('touchstart', 150, 20)
     touch('touchmove', 80, 20)
-    passed += Number(!!document.querySelector('.cw-reply-hint[data-ready=true]'))
+    // Continuous touchmove events are committed by React on the next frame.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    check(!!document.querySelector('.cw-reply-hint[data-ready=true]'))
     touch('touchend', 150, 20)
-    passed += Number(replies === 0)
+    check(replies === 0)
     touch('touchstart', 150, 20)
     touch('touchmove', 80, 20)
     touch('touchend', 80, 20)
-    passed += Number(replies === 1)
+    check(replies === 1)
     prefs.cwMotion = 'subtle'
-    passed += Number(getComputedStyle(bubble).animationName === 'cw-soft')
+    check(getComputedStyle(bubble).animationName === 'cw-soft')
     prefs.cwMotion = 'off'
-    passed += Number(getComputedStyle(bubble).animationName === 'none')
+    check(getComputedStyle(bubble).animationName === 'none')
     prefs.cwMotion = 'full'
     prefs.cwPerformance = 'true'
-    passed += Number(getComputedStyle(bubble).animationName === 'none')
+    check(getComputedStyle(bubble).animationName === 'none')
+    touch('touchstart', 150, 20)
+    touch('touchmove', 142, 65)
+    touch('touchend', 80, 20)
+    check(replies === 1)
+    touch('touchstart', 150, 20)
+    touch('touchmove', 80, 20)
+    touch('touchcancel', 80, 20)
+    touch('touchend', 80, 20)
+    check(replies === 1)
     fetch('/done?mounted=' + passed)
   `)
-  assert.equal(result, 9)
+  const checks = ["reaction focus","delivery state","full motion","reply hint","returned drag","successful drag","subtle motion","motion off","power saving","vertical cancellation","touch cancellation"]
+  const bits = result.toString(2).padStart(checks.length, '0')
+  assert.deepEqual(checks.filter((_, index) => bits[index] !== '1'), [])
 })
 
 async function runFixture(t, fixture) {
