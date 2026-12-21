@@ -1,3 +1,4 @@
+import ProfileCover from '../ui/ProfileCover'
 import { tr } from '../../lib/i18n.js'
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -140,13 +141,12 @@ const ChatInfo = ({ chat, details, onClose, onChanged, onJump }) => {
       </header>
 
       <div className="flex-1 overflow-y-auto">
-        <div className="flex flex-col items-center text-center px-6 pt-6 pb-5">
-          <Avatar src={details.avatar} name={details.title} id={details.peer?.id || details.id} size={104} saved={chat.is_saved} group={isGroup} />
+        <ProfileCover avatar={<Avatar src={details.avatar} name={details.title} id={details.peer?.id || details.id} size={88} saved={chat.is_saved} group={isGroup} online={peer?.online} />}>
           <h2 className="mt-3 text-xl font-extrabold">{details.title}</h2>
           <p className={`text-sm ${peer?.online ? 'text-ok' : 'text-muted'}`}>
             {isChannel ? `${details.members_count} ${plural(details.members_count, 'подписчик', 'подписчика', 'подписчиков')}` : isGroup ? tr("{value0}, {value1} в сети", { value0: membersLabel(details.members_count), value1: details.online_count }) : chat.is_saved ? tr("Только вы видите этот чат") : lastSeen(peer)}
           </p>
-        </div>
+        </ProfileCover>
 
         <div className="border-t border-line py-1">
           {peer && (

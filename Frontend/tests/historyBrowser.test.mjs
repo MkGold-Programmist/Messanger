@@ -86,6 +86,50 @@ test('chat surfaces adapt to phone and desktop widths, density, theme and reduce
   assert.equal(result, 14)
 })
 
+test('profile dialog handles focus, Escape, long names and per-user navigation', { skip: !chrome, timeout: 45000 }, async t => {
+  const result = await runFixture(t, `
+    import React from 'react'
+    import { createRoot } from 'react-dom/client'
+    import { flushSync } from 'react-dom'
+    import { Modal, Button, Avatar } from './src/components/ui/kit.jsx'
+    import ProfileCover from './src/components/ui/ProfileCover.jsx'
+    import { studioOwner, updateStudio, studioSnapshot } from './src/lib/studio.js'
+    import css from './src/design-system.css?inline'
+    const style = document.createElement('style')
+    style.textContent = '*{box-sizing:border-box}:root{--panel:white;--fg:#222;--line:#ddd;--accent:red;--out-a:red;--out-b:purple}.cw-dialog{width:320px}' + css
+    document.head.append(style)
+    const opener = document.body.appendChild(document.createElement('button'))
+    opener.focus()
+    const root = createRoot(document.querySelector('main'))
+    const h = React.createElement
+    const close = () => flushSync(() => root.render(null))
+    const card = h(ProfileCover, { avatar: h(Avatar, { id:'1', name:'Test', size:80 }) }, h('h3', null, 'Alex'.repeat(30)))
+    flushSync(() => root.render(h(Modal, { open:true, title:'Profile', onClose:close, footer:h(Button, null, 'Chat') }, card)))
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const dialog = document.querySelector('[role=dialog]')
+      const [first, last] = dialog.querySelectorAll('button')
+      let passed = Number(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent === 'Profile')
+      passed += Number(document.activeElement === first)
+      passed += Number(dialog.querySelector('.cw-dialog').scrollWidth <= 320)
+      const key = (key, shiftKey=false) => document.dispatchEvent(new KeyboardEvent('keydown',{ key, shiftKey, cancelable:true }))
+      key('Tab', true)
+      passed += Number(document.activeElement === last)
+      key('Tab')
+      passed += Number(document.activeElement === first)
+      key('Escape')
+      passed += Number(!dialog.isConnected && document.activeElement === opener)
+      studioOwner('rail-a')
+      updateStudio({wideRail:true})
+      studioOwner('rail-b')
+      passed += Number(!studioSnapshot().wideRail)
+      studioOwner('rail-a')
+      passed += Number(studioSnapshot().wideRail)
+      fetch('/done?mounted=' + passed)
+    }))
+  `)
+  assert.equal(result, 8)
+})
+
 async function runFixture(t, fixture) {
   const entry = resolve('history-fixture.js')
   const result = await build({

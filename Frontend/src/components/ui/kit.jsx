@@ -1,7 +1,7 @@
 import { tr } from '../../lib/i18n.js'
 import TabArt from './TabArt'
 /* Базовые элементы интерфейса CompWork. */
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { avatarColor, initials } from '../../lib/format'
 import { absoluteUrl } from '../../lib/api'
@@ -44,7 +44,7 @@ export const Button = ({ variant = 'primary', className = '', children, loading,
     <button
       {...props}
       disabled={props.disabled || loading}
-      className={`inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none cursor-pointer ${styles[variant]} ${className}`}
+      className={`cw-button inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none cursor-pointer ${styles[variant]} ${className}`}
     >
       {loading && <span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />}
       {children}
@@ -58,7 +58,7 @@ export const IconButton = ({ icon, label, className = '', active = false, size =
     aria-label={label}
     title={label}
     {...props}
-    className={`grid place-items-center w-10 h-10 rounded-full transition cursor-pointer shrink-0 disabled:opacity-40 ${active ? 'text-accent-ink bg-accent-soft' : 'text-muted hover:text-fg hover:bg-hover'} ${className}`}
+    className={`cw-icon-button grid place-items-center w-10 h-10 rounded-full transition cursor-pointer shrink-0 disabled:opacity-40 ${active ? 'text-accent-ink bg-accent-soft' : 'text-muted hover:text-fg hover:bg-hover'} ${className}`}
   >
     <Icon name={icon} className={size} />
   </button>
@@ -73,7 +73,7 @@ export const Field = ({ label, hint, error, children }) => (
 )
 
 export const inputClass =
-  'w-full h-11 px-3.5 rounded-xl bg-raised border border-line text-[15px] text-fg placeholder:text-faint outline-none focus:border-accent focus:ring-3 focus:ring-accent/15 transition'
+  'cw-field w-full h-11 px-3.5 rounded-xl bg-raised border border-line text-[15px] text-fg placeholder:text-faint outline-none focus:border-accent focus:ring-3 focus:ring-accent/15 transition'
 
 export const Toggle = ({ checked, onChange, disabled }) => (
   <button
@@ -82,7 +82,7 @@ export const Toggle = ({ checked, onChange, disabled }) => (
     aria-checked={checked}
     disabled={disabled}
     onClick={() => onChange(!checked)}
-    className={`relative w-11 h-6.5 rounded-full transition shrink-0 cursor-pointer disabled:opacity-50 ${checked ? 'bg-accent' : 'bg-line'}`}
+    className={`cw-switch relative w-11 h-6.5 rounded-full transition shrink-0 cursor-pointer disabled:opacity-50 ${checked ? 'bg-accent' : 'bg-line'}`}
   >
     <span className={`absolute top-0.75 left-0.75 w-5 h-5 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-4.5' : ''}`} />
   </button>
@@ -90,6 +90,7 @@ export const Toggle = ({ checked, onChange, disabled }) => (
 
 // Модальное окно: на телефоне — нижний «лист», на десктопе — диалог по центру.
 export const Modal = ({ open, onClose, title, children, footer, wide = false }) => {
+  const titleId = useId()
   const dialogRef = useRef(null)
   const closeRef = useRef(onClose)
   useEffect(()=>{closeRef.current=onClose},[onClose])
@@ -100,7 +101,7 @@ export const Modal = ({ open, onClose, title, children, footer, wide = false }) 
     const controls = () => [...(node?.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),a[href],[tabindex="0"]') || [])].filter(el=>el.getClientRects().length)
     const frame = requestAnimationFrame(()=>{if(!node?.contains(document.activeElement))(controls()[0]||node)?.focus()})
     const onKey = e => {
-      if(document.querySelectorAll('[aria-modal="true"]')[document.querySelectorAll('[aria-modal="true"]').length-1] !== node) return
+      if (e.defaultPrevented || [...document.querySelectorAll('[aria-modal="true"]')].at(-1) !== node) return
       if(e.key==='Escape'){e.preventDefault();closeRef.current?.()}
       if(e.key==='Tab'){
         const items=controls(), first=items[0], last=items.at(-1)
@@ -115,17 +116,17 @@ export const Modal = ({ open, onClose, title, children, footer, wide = false }) 
   if (!open) return null
   // Портал в <body>: окно всегда поверх всего, какой бы стековый контекст ни был у родителя.
   return createPortal(
-    <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}>
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-[3px] animate-fade" onClick={onClose} />
+    <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={title ? titleId : undefined}>
+      <div className="cw-scrim absolute inset-0 bg-black/40 backdrop-blur-[3px] animate-fade" onClick={onClose} />
       <div
-        className={`relative w-full ${wide ? 'sm:max-w-xl' : 'sm:max-w-md'} max-h-[88dvh] flex flex-col glass-strong sm:rounded-3xl rounded-t-3xl border border-glass animate-sheet sm:animate-pop safe-bottom`}
+        className={`cw-dialog relative w-full ${wide ? 'sm:max-w-xl' : 'sm:max-w-md'} max-h-[88dvh] flex flex-col glass-strong sm:rounded-3xl rounded-t-3xl border border-glass animate-sheet sm:animate-pop safe-bottom`}
       >
-        <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-2">
-          <h2 className="text-[17px] font-bold">{title}</h2>
+        <div className="cw-dialog-head flex items-center justify-between gap-2 px-5 pt-4 pb-2">
+          <h2 id={titleId} className="text-[17px] font-bold">{title}</h2>
           <IconButton icon="x" label={tr("Закрыть")} onClick={onClose} className="-mr-2" />
         </div>
-        <div className="px-5 pb-4 overflow-y-auto">{children}</div>
-        {footer && <div className="px-5 py-3 border-t border-line flex justify-end gap-2">{footer}</div>}
+        <div className="cw-dialog-content px-5 pb-4 overflow-y-auto">{children}</div>
+        {footer && <div className="cw-dialog-footer px-5 py-3 border-t border-line flex justify-end gap-2">{footer}</div>}
       </div>
     </div>,
     document.body,
