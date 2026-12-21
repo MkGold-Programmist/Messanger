@@ -7,7 +7,7 @@
 // • при 401 клиент один раз тихо обновляет токен и повторяет запрос.
 import { getLocale, tr } from './i18n.js'
 
-const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
+const BASE = (import.meta.env?.VITE_API_URL || '').replace(/\/$/, '')
 
 let accessToken = null
 let refreshing = null
@@ -47,10 +47,16 @@ export const refreshSession = () => {
     if (early) window.__bootAuth = null
     refreshing = (early || fetch(`${BASE}/api/auth/refresh`, { method: 'POST', headers: { 'X-Bastion': '1' }, credentials: 'include' }))
       .then(async (res) => {
-        if (!res.ok) throw new ApiError(tr('Сеанс завершён'), res.status)
+        if (!res.ok) throw new ApiError(res.status === 401 ? tr('Сеанс завершён') : tr('Ошибка {status}', { status: res.status }), res.status)
         const data = await res.json()
+        if (!data?.access_token || !data.user) throw new ApiError(tr('Неизвестная ошибка'), 502)
         accessToken = data.access_token
         return data
+      })
+      .catch((error) => {
+        if (error instanceof ApiError) throw error
+        emitNet(false)
+        throw new ApiError(tr('Нет связи с сервером. Проверьте подключение.'), 0)
       })
       .finally(() => {
         refreshing = null
@@ -92,8 +98,9 @@ async function request(method, path, { body, query, signal, form, raw, keepalive
   if (res.status === 401 && !retried && !path.startsWith('/api/auth/login') && !path.startsWith('/api/auth/register')) {
     try {
       await refreshSession()
-      return request(method, path, { body, query, signal, form, raw, retried: true })
-    } catch {
+      return request(method, path, { body, query, signal, form, raw, keepalive, retried: true })
+    } catch (error) {
+      if (error.status !== 401) throw error
       accessToken = null
       window.dispatchEvent(new Event('bastion:logout'))
     }
