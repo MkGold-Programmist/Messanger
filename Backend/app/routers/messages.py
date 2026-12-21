@@ -91,6 +91,7 @@ def list_messages(
     get_membership(db, chat_id, user)
     purge_expired(db)
     release_scheduled(db)
+    snapshot = utcnow()
     q = load_messages_query().where(Message.chat_id == chat_id, alive_filter())
     if topic is not None:
         q = q.where(Message.topic_id.is_(None) if topic == 0 else Message.topic_id == topic)
@@ -100,20 +101,26 @@ def list_messages(
         has_newer = db.scalar(select(q.where(Message.id >= before_id).exists()))
     if before_id is not None:
         q = q.where(Message.id < before_id)
-    rows = list(db.execute(q.order_by(Message.id.desc()).limit(limit)).scalars())
+    rows = list(db.execute(q.order_by(Message.id.desc()).limit(limit + 1)).scalars())
+    has_more = len(rows) > limit
+    rows = rows[:limit]
     rows.reverse()
     return fast_json({
         "messages": serialize_messages(db, rows, user, _members(db, chat_id)),
-        "has_more": len(rows) == limit,
+        "has_more": has_more,
         "has_newer": has_newer,
-        "server_time": iso(utcnow()),
+        "server_time": iso(snapshot),
     })
+
+
+UPDATE_PAGE_SIZE = 300
 
 
 @router.get("/chats/{chat_id}/updates")
 def chat_updates(
     chat_id: str,
     since: str = Query(..., description="ISO-время последней синхронизации"),
+    after_id: int = 0,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -132,12 +139,16 @@ def chat_updates(
         db.execute(
             load_messages_query()
             .where(Message.chat_id == chat_id, Message.updated_at > since_dt - timedelta(seconds=2), alive_filter(now))
+            .where(Message.id > after_id)
             .order_by(Message.id)
-            .limit(300)
+            .limit(UPDATE_PAGE_SIZE + 1)
         ).scalars()
     )
+    more = len(rows) > UPDATE_PAGE_SIZE
+    rows = rows[:UPDATE_PAGE_SIZE]
     members = _members(db, chat_id)
     return {
+        "next_after_id": rows[-1].id if more else None,
         "messages": serialize_messages(db, rows, user, members),
         "read_state": {cm.user_id: cm.last_read_id for cm in members},
         "typing": [cm.user.display_name for cm in members if cm.user_id != user.id and cm.typing_until and cm.typing_until > now],

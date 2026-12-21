@@ -18,6 +18,8 @@ export const rememberChat = (id, entry) => {
   if (cache.size > LIMIT) cache.delete(cache.keys().next().value)
 }
 
+export const pendingChat = id => inflight.get(id)
+
 export const prefetchChat = (id) => {
   if (limited() || !id || cache.has(id) || inflight.has(id)) return inflight.get(id)
   const epoch = generation
@@ -32,6 +34,7 @@ export const prefetchChat = (id) => {
           since: page.server_time,
           prefetched: true,
         })
+        return [page, info]
       }
     })
     .catch(() => {})
