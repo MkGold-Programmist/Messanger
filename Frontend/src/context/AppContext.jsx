@@ -26,6 +26,7 @@ export const AppProvider = ({ children }) => {
   const [user, setUser] = useState(null)
   const [workspace, setWorkspace] = useState(null)
   const [booting, setBooting] = useState(true)
+  const [bootFailed, setBootFailed] = useState(false)
   const [toasts, setToasts] = useState([])
   const toastId = useRef(0)
 
@@ -72,10 +73,16 @@ export const AppProvider = ({ children }) => {
 
   // Старт: восстанавливаем сеанс по httpOnly-cookie.
   useEffect(() => {
+    let active = true
     refreshSession()
-      .then((data) => acceptAuth(data))
-      .catch(() => dropSession())
-      .finally(() => setBooting(false))
+      .then((data) => { if (active) acceptAuth(data) })
+      .catch((error) => {
+        if (!active) return
+        if (error.status === 401) dropSession()
+        else setBootFailed(true)
+      })
+      .finally(() => { if (active) setBooting(false) })
+    return () => { active = false }
   }, [acceptAuth, dropSession])
 
   // Продлеваем access-токен заранее, чтобы запросы не упирались в 401.
@@ -150,8 +157,8 @@ export const AppProvider = ({ children }) => {
   }, [])
 
   const value = useMemo(
-    () => ({ user, workspace, setWorkspace, booting, acceptAuth, logout, refreshMe, updateProfile, setUser, toast, isAdmin: user && ['owner', 'admin'].includes(user.role) }),
-    [user, workspace, booting, acceptAuth, logout, refreshMe, updateProfile, toast],
+    () => ({ user, workspace, setWorkspace, booting, bootFailed, acceptAuth, logout, refreshMe, updateProfile, setUser, toast, isAdmin: user && ['owner', 'admin'].includes(user.role) }),
+    [user, workspace, booting, bootFailed, acceptAuth, logout, refreshMe, updateProfile, toast],
   )
 
   return (

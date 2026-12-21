@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { createBrowserRouter, Navigate, RouterProvider, useLocation } from 'react-router-dom'
 import AppShell from './components/layout/AppShell'
 import { AppProvider, useApp } from './context/AppContext'
-import { Spinner } from './components/ui/kit'
+import { Button, Spinner } from './components/ui/kit'
 import Home from './pages/Home'
 import Login from './pages/Login'
 import Register from './pages/Register'
@@ -37,7 +37,7 @@ const Protected = ({ children }) => {
   const { user, booting } = useApp()
   const location = useLocation()
   if (booting) return null
-  const from = location.pathname + location.search
+  const from = location.pathname + location.search + location.hash
   return user ? children : <Navigate to="/login" replace state={from !== '/' ? { from } : undefined} />
 }
 
@@ -114,8 +114,19 @@ const BootScreen = () => {
 }
 
 const Boot = () => {
-  const { booting } = useApp()
+  const { booting, bootFailed } = useApp()
+  useLocale()
   if (booting) return <BootScreen />
+  if (bootFailed && !/^\/(login|register|forgot|reset|not-me)\/?$/i.test(window.location.pathname)) {
+    return (
+      <main className="min-h-dvh grid place-items-center bg-bg text-fg p-6">
+        <div className="max-w-sm rounded-2xl border border-line bg-panel p-6 text-center shadow-sm">
+          <p role="alert" className="mb-5 font-medium">{tr('Нет связи с сервером. Проверьте подключение.')}</p>
+          <Button onClick={() => window.location.reload()}>{tr('Обновить')}</Button>
+        </div>
+      </main>
+    )
+  }
   return <RouterProvider router={router} />
 }
 

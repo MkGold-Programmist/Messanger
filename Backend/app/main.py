@@ -34,7 +34,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    allow_credentials=False,  # авторизация через Bearer-токен, cookies не используются
+    allow_credentials=False,  # для запросов с cookie используется прокси того же origin
     allow_methods=["*"],
     allow_headers=["*"],
     max_age=600,
@@ -59,7 +59,9 @@ async def security_headers(request: Request, call_next):
     if "content-security-policy" not in response.headers and response.headers.get("content-type", "").startswith("application/json"):
         # Ответ API — это данные, а не страница: даже открытый напрямую, он ничего не выполнит.
         response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
-    if request.url.path.startswith("/api/") and not request.url.path.startswith(("/api/files/", "/api/media/")):
+    if request.url.path in ("/", "/api") or (
+        request.url.path.startswith("/api/") and not request.url.path.startswith(("/api/files/", "/api/media/"))
+    ):
         response.headers.setdefault("Cache-Control", "no-store")
     return response
 
