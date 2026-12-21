@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useNavigate } from 'react-router-dom'
 import { api, absoluteUrl } from '../lib/api'
 import { focusActive } from '../lib/studio'
+import { chatPages } from '../lib/chatPages.js'
 import { prefetchMany } from '../lib/chatCache'
 import { startOutbox } from '../lib/outbox'
 import { currentSubscription, playMessageSound, refreshPushSubscription, registerServiceWorker } from '../lib/push'
@@ -114,11 +115,18 @@ export const ChatsProvider = ({ children }) => {
       setPending(data.pending)
       setIncomingCall(data.call || null)
       detectNew(data.chats)
-      if (current && data.chat && active.current === current) current.onUpdate(data.chat)
+      if (current && data.chat && active.current === current) {
+        const next = params => api.get(`/api/chats/${current.id}/updates`, params, { signal: ctrl.signal })
+        for await (const page of chatPages(data.chat, query.since, next, ctrl.signal)) {
+          if (ctrl.signal.aborted || active.current !== current) break
+          current.onUpdate(page)
+        }
+      }
       setOnline(true)
     } catch (e) {
-      if (e.name === 'AbortError') return // запрос заменён более свежим
+      if (ctrl.signal.aborted || e.name === 'AbortError') return // запрос заменён более свежим
       if (e.status === 403 && e.data?.code === 'setup_2fa') await refreshMe().catch(() => {})
+      version.current = null
       delay = RETRY_MS
       if (e.status === 0) setOnline(false)
     } finally {
@@ -139,7 +147,16 @@ export const ChatsProvider = ({ children }) => {
 
   useEffect(() => {
     tick()
-    const wake = () => document.visibilityState === 'visible' && tick()
+    let wakeTimer
+    const wake = () => {
+      clearTimeout(wakeTimer)
+      if (document.visibilityState === 'visible') {
+        wakeTimer = setTimeout(() => {
+          version.current = null
+          tick()
+        }, 80)
+      }
+    }
     document.addEventListener('visibilitychange', wake)
     window.addEventListener('focus', wake)
     window.addEventListener('online', wake)
@@ -148,6 +165,7 @@ export const ChatsProvider = ({ children }) => {
     window.addEventListener('bastion:net', onNet)
     window.addEventListener('offline', onOffline)
     return () => {
+      clearTimeout(wakeTimer)
       clearTimeout(timer.current)
       controller.current?.abort()
       document.removeEventListener('visibilitychange', wake)
@@ -179,6 +197,7 @@ export const ChatsProvider = ({ children }) => {
 
   const attachChat = useCallback(
     (handle) => {
+      version.current = null
       active.current = handle
       tick()
     },

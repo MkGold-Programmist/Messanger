@@ -18,7 +18,7 @@ import { ChecklistModal, PollModal, RemindModal, ScheduledModal } from './ChatEx
 import { decryptFor, encryptFor, isCipher, secretState } from '../../lib/e2e'
 import { prepareChatMedia } from '../../lib/mediaBudget'
 import { MAX_UPLOAD_MB, uploadFile } from '../../lib/files'
-import { getCachedChat, rememberChat } from '../../lib/chatCache'
+import { getCachedChat, pendingChat, rememberChat } from '../../lib/chatCache'
 import { stickerFromCache } from '../../lib/stickers'
 import { AI_LANGS, setGifs } from '../../lib/extras'
 import { startCall } from '../../lib/calls'
@@ -138,7 +138,12 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const botRef = useRef(null)
   const syncRef = useRef(null)
   const stickRef = useRef(true)
-  const prevHeight = useRef(null)
+  const anchorRef = useRef(null)
+  const olderRequest = useRef(null)
+  useEffect(() => {
+    const cancel = () => olderRequest.current?.abort()
+    return cancel
+  }, [])
   const readRef = useRef(0)
 
   const chat = details ? { ...details, ...summary } : summary
@@ -215,9 +220,13 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     readRef.current = 0
     stickRef.current = true
     const query = jumpTo ? { around_id: jumpTo, limit: 80 } : { limit: 50 }
-    Promise.all([api.get(`/api/chats/${chatId}/messages`, query), api.get(`/api/chats/${chatId}`)])
-      .then(([page, info]) => {
+    const loadPage = () => Promise.all([api.get(`/api/chats/${chatId}/messages`, query), api.get(`/api/chats/${chatId}`)])
+    const pending = !jumpTo && pendingChat(chatId)
+    const initial = pending ? pending.then(result => result || (alive && loadPage())) : loadPage()
+    initial
+      .then(result => {
         if (!alive) return
+        const [page, info] = result
         setMessages(page.messages)
         setHasMore(page.has_more)
         setInHistory(!!page.has_newer)
@@ -434,9 +443,11 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   useLayoutEffect(() => {
     const el = scrollRef.current
     if (!el) return
-    if (prevHeight.current !== null) {
-      el.scrollTop = el.scrollHeight - prevHeight.current
-      prevHeight.current = null
+    if (anchorRef.current) {
+      const { node, top, offset } = anchorRef.current
+      anchorRef.current = null
+      if (node?.isConnected) el.scrollTop += node.getBoundingClientRect().top - top
+      else el.scrollTop = el.scrollHeight - offset
     } else if (stickRef.current) {
       el.scrollTop = el.scrollHeight
     }
@@ -451,17 +462,29 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   }, [highlight, loading])
 
   const loadOlder = async () => {
-    if (loadingOlder || !hasMore) return
+    if (loading || olderRequest.current || loadingOlder || !hasMore) return
     const first = messages.find((m) => typeof m.id === 'number')
     if (!first) return
+    const request = new AbortController()
+    olderRequest.current = request
     setLoadingOlder(true)
     try {
-      const page = await api.get(`/api/chats/${chatId}/messages`, { before_id: first.id, limit: 50 })
-      prevHeight.current = scrollRef.current.scrollHeight - scrollRef.current.scrollTop
+      const page = await api.get(`/api/chats/${chatId}/messages`, { before_id: first.id, limit: 50 }, { signal: request.signal })
+      const el = scrollRef.current
+      if (request.signal.aborted || !el) return
+      if (page.messages.length) {
+        const node = el.querySelector('[data-history-row]')
+        anchorRef.current = { node, top: node?.getBoundingClientRect().top, offset: el.scrollHeight - el.scrollTop }
+      }
       setMessages((list) => mergeMessages(list, page.messages))
       setHasMore(page.has_more)
+    } catch (error) {
+      if (!request.signal.aborted) toast(error.message, 'error')
     } finally {
-      setLoadingOlder(false)
+      if (olderRequest.current === request) {
+        olderRequest.current = null
+        setLoadingOlder(false)
+      }
     }
   }
 
@@ -481,6 +504,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       try {
         const page = await api.get(`/api/chats/${chatId}/messages`, { limit: 50 })
         stickRef.current = true
+        olderRequest.current?.abort()
         setInHistory(false)
         setMessages(page.messages)
         setHasMore(page.has_more)
@@ -1222,7 +1246,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
                 const sameAuthorNext = next && next.kind !== 'system' && next.sender?.id === m.sender?.id && isSameDay(next.created_at, m.created_at)
                 const firstUnread = unreadFrom !== null && m.id === unreadFrom
                 return (
-                  <div key={m._key || m.id}>
+                  <div key={m._key || m.id} data-history-row="">
                     {firstUnread && (
                       <div className="my-3 flex items-center gap-3 px-4" role="separator">
                         <span className="flex-1 h-px bg-gradient-to-r from-transparent to-accent/50" />

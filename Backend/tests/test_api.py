@@ -477,6 +477,36 @@ def test_new_appearance_preferences():
     client.patch("/api/users/me", json={"design": "studio", "accent": "prism", "wallpaper": "silk"}, headers=auth("bob"))
 
 
+def test_chat_update_pages(monkeypatch):
+    from app.routers import messages
+
+    monkeypatch.setattr(messages, "UPDATE_PAGE_SIZE", 2)
+    cid = STATE["direct"]
+    root = f"/api/chats/{cid}"
+    headers = auth("alice")
+    since = "2000-01-01T00:00:00Z"
+
+    def send(text):
+        response = client.post(root + "/messages", json={"text": text}, headers=headers)
+        assert response.status_code == 201
+        return response.json()["id"]
+
+    expected = [send(f"batch {i}") for i in range(3)]
+    page = client.get("/api/sync", params={"chat_id": cid, "since": since}, headers=headers).json()["chat"]
+    assert page["next_after_id"]
+    expected.append(send("during pagination"))
+    ids = []
+    while True:
+        ids.extend(m["id"] for m in page["messages"])
+        cursor = page["next_after_id"]
+        if cursor is None:
+            break
+        assert cursor == ids[-1] and cursor > (ids[-3] if len(ids) > 2 else 0)
+        page = client.get(root + "/updates", params={"since": since, "after_id": cursor}, headers=headers).json()
+    assert ids == sorted(set(ids))
+    assert ids[-4:] == expected
+
+
 def test_sync():
     cid = STATE["direct"]
     data = client.get("/api/sync", params={"chat_id": cid, "since": "2000-01-01T00:00:00Z"}, headers=auth("alice")).json()
