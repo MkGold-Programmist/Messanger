@@ -188,7 +188,7 @@ def send_message(
                 raise HTTPException(
                     status.HTTP_429_TOO_MANY_REQUESTS,
                     Phrase("Медленный режим: следующее сообщение через {wait} с", wait=wait),
-                    headers={"Retry-After": str(wait)},
+                    headers={"Retry-After": str(wait), "X-RateLimit-Scope": "chat"},
                 )
 
     # Антиспам и защита от зацикленных скриптов: не больше 30 сообщений за 10 секунд.

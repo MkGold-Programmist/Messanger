@@ -111,7 +111,10 @@ async function request(method, path, { body, query, signal, form, raw, keepalive
   if (!res.ok) {
     const detail = data?.detail
     const message = typeof detail === 'string' ? detail : Array.isArray(detail) ? detail[0]?.msg : detail?.message || tr('Ошибка {status}', { status: res.status })
-    throw new ApiError(message || tr("Неизвестная ошибка"), res.status, detail && typeof detail === 'object' && !Array.isArray(detail) ? detail : { code: data?.code })
+    const error = new ApiError(message || tr("Неизвестная ошибка"), res.status, detail && typeof detail === 'object' && !Array.isArray(detail) ? detail : { code: data?.code })
+    error.retryAfter = res.headers?.get?.('Retry-After')
+    error.chatLimited = res.headers?.get?.('X-RateLimit-Scope') === 'chat'
+    throw error
   }
   return data
 }
