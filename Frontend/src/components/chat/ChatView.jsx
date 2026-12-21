@@ -1,3 +1,4 @@
+import ChatSkeleton from './ChatSkeleton'
 import { tr } from '../../lib/i18n.js'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -1117,9 +1118,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
 
   if (!chat) {
     return (
-      <div className="flex-1 grid place-items-center">
-        <Spinner />
-      </div>
+      <ChatSkeleton />
     )
   }
 
@@ -1164,7 +1163,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
             {selectedMsgs.some(canDeleteMsg) && <IconButton icon="trash" label={tr("Удалить выбранные")} onClick={deleteSelected} className="text-danger" />}
           </div>
         )}
-        <div ref={topRef} className="absolute inset-x-0 top-0 z-10 glass border-b border-glass">
+        <div ref={topRef} className="cw-conversation-head absolute inset-x-0 top-0 z-10 glass border-b border-glass">
         <header className="h-14 sm:h-16 flex items-center gap-1 sm:gap-2 px-1.5 sm:px-3 safe-top">
           <IconButton icon="back" label={tr("Назад")} onClick={() => navigate('/')} className="md:hidden" />
           <button type="button" onClick={() => { setThreadOf(null); setInfoOpen((v) => !v) }} className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer rounded-xl px-1.5 py-1 hover:bg-hover/60">
@@ -1215,7 +1214,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         {/* Лента */}
         <div ref={scrollRef} style={{ overflowAnchor: virtual ? 'none' : undefined }} onScroll={onScroll} className="flex-1 overflow-y-auto overflow-x-hidden chat-scroll" role="log" aria-live="polite">
           {loading ? (
-            <div className="h-full grid place-items-center"><Spinner /></div>
+            <ChatSkeleton />
           ) : (
             <div className="max-w-3xl mx-auto">
               {/* Индикатор не занимает места: иначе лента сдвигается на его высоту дважды — при показе и при скрытии. */}
@@ -1231,7 +1230,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
               )}
               {days.map((day) => (
                 <section key={day.key} aria-label={day.label}>
-                  <div className="sticky chat-day z-[5] flex justify-center my-2 pointer-events-none">
+                  <div className="cw-date sticky chat-day z-[5] flex justify-center my-2 pointer-events-none">
                     <span className="px-3 py-1 rounded-full text-[12.5px] font-semibold glass-chip">{day.label}</span>
                   </div>
                   {day.blocks.map(block => (
@@ -1253,7 +1252,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
                         return (
                           <div key={m._key || m.id} data-message-row="">
                             {firstUnread && (
-                              <div className="my-3 flex items-center gap-3 px-4" role="separator">
+                              <div className="cw-unread my-3 flex items-center gap-3 px-4" role="separator">
                                 <span className="flex-1 h-px bg-gradient-to-r from-transparent to-accent/50" />
                                 <span className="px-3 py-1 rounded-full text-[12.5px] font-bold text-accent-ink glass-chip">{tr("Непрочитанные сообщения")}</span>
                                 <span className="flex-1 h-px bg-gradient-to-l from-transparent to-accent/50" />

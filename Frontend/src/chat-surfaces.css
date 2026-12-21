@@ -1,0 +1,123 @@
+/* Chat surfaces reuse the user's palette, including custom accents. */
+html .cw-navigation.glass-rail {
+  background: linear-gradient(175deg, color-mix(in srgb,var(--panel) 94%,var(--accent)), var(--raised) 45%, var(--panel));
+}
+.cw-navigation.glass-rail a { line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
+.cw-navigation [data-active=true] .nav-lens {
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb,var(--accent) 18%,transparent);
+  box-shadow: inset 0 1px 0 #ffffff18;
+}
+.cw-navigation.glass-tabs { border-top: 1px solid var(--line); }
+.cw-navigation.glass-tabs > * { min-width: 0; overflow-wrap: anywhere; text-align: center; }
+.cw-navigation.glass-tabs > * > span.relative { max-width: 100%; }
+.cw-inbox { min-width: 0; }
+.cw-inbox header { border-bottom: 1px solid var(--line); }
+.cw-inbox header h1 { font-size: clamp(18px, 1.5vw, 22px); line-height: 1.4; }
+.cw-inbox header .field-glass {
+  border-radius: 14px;
+  border-color: var(--line);
+  box-shadow: none;
+  height: 42px;
+}
+.cw-inbox header .field-glass:focus {
+  background: var(--panel);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb,var(--accent) 12%, transparent);
+}
+.cw-inbox input::-webkit-search-cancel-button { display: none; }
+.cw-inbox .chat-row {
+  margin-block: 2px;
+  padding: 11px 12px;
+  border-radius: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.cw-chat-name { font-size: 15px; font-weight: 600; line-height: 1.45; letter-spacing: -.012em; }
+.chat-row[data-unread=true] .cw-chat-name, .cw-current .cw-chat-name { font-weight: 700; }
+.cw-inbox .cw-current {
+  color: var(--fg);
+  background: linear-gradient(108deg, color-mix(in srgb,var(--accent) 12%,var(--panel)), color-mix(in srgb,var(--accent) 5%,var(--panel)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--accent) 18%,transparent);
+}
+.cw-current::before {
+  content: "";
+  position: absolute;
+  inset: 24% auto 24% 0;
+  width: 3px;
+  background: var(--accent);
+  border-radius: 0 6px 6px 0;
+}
+.cw-inbox[data-compact=true] .chat-row { padding: 5px 10px; gap: 10px; border-radius: 12px; }
+.cw-inbox[data-compact=true] .cw-chat-name { font-size: 14px; }
+.cw-conversation-head { box-shadow: 0 4px 15px -12px #10142142; }
+.cw-conversation-head header { letter-spacing: -.01em; }
+.cw-conversation-head header > button { flex-shrink: 0; }
+.cw-conversation-head header > button.flex-1 { flex-shrink: 1; overflow: hidden; }
+.cw-conversation-head header > button.flex-1 > span:last-child { flex: 1; overflow: hidden; }
+.cw-date > span { font-variant-numeric: tabular-nums; letter-spacing: .015em; padding: 5px 14px; }
+.cw-unread > span:nth-child(2) { color: var(--accent-ink); background: var(--panel); border: 1px solid var(--line); }
+.chat-scroll .cw-message {
+  line-height: 1.46;
+  padding: 8px 13px 9px;
+  overflow-wrap: anywhere;
+  --in-shadow: 0 1px 2px #1014210a, 0 4px 12px -8px #10142130, inset 0 0 0 1px color-mix(in srgb,var(--fg) 6%,transparent);
+  --out-shadow: inset 0 1px 0 #ffffff20, 0 5px 14px -9px var(--glow);
+}
+.cw-compose.composer-box {
+  border-radius: 21px;
+  border-color: color-mix(in srgb,var(--muted) 22%,transparent);
+  box-shadow: 0 2px 5px #10142108, 0 12px 30px -14px #10142136;
+}
+.cw-compose.composer-box:focus-within {
+  border-color: color-mix(in srgb,var(--accent) 55%,var(--line));
+  box-shadow: 0 0 0 3px color-mix(in srgb,var(--accent) 12%,transparent), 0 10px 30px -15px #10142136;
+}
+.cw-compose .cw-write { padding: 6px; gap: 4px; }
+.cw-write textarea { caret-color: var(--accent); }
+.cw-write .cw-send-button {
+  border-radius: 15px;
+  background: linear-gradient(145deg,var(--out-a),var(--out-b));
+  box-shadow: inset 0 1px 0 #ffffff36, 0 3px 8px -4px var(--glow);
+}
+.cw-write .cw-plus-button { border-radius: 14px; background-color: var(--raised); }
+.cw-compose :is(button,textarea):focus-visible, .cw-navigation [data-active]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.cw-loading-chat, .cw-loading-list {
+  --placeholder: color-mix(in srgb,var(--muted) 16%,var(--panel));
+  overflow: hidden;
+  min-width: 0;
+  pointer-events: none;
+}
+.cw-loading-chat { flex: 1; width: 100%; max-width: 768px; margin: auto; padding: 18px; }
+.cw-loading-chat i, .cw-loading-list i { display: block; background: var(--placeholder); border-radius: 16px; }
+.cw-loading-chat i { margin: 10px 0; width: var(--line-width); }
+.cw-loading-chat > div:nth-child(even) i { margin-left: auto; background: color-mix(in srgb,var(--accent) 13%,var(--panel)); }
+.cw-loading-list > div { display: flex; gap: 12px; padding: 12px; align-items: center; }
+.cw-loading-list > div > i { width: 50px; height: 50px; border-radius: 50%; }
+.cw-loading-list span { flex: 1; }
+.cw-loading-list span i { width: var(--line-width); height: 11px; }
+.cw-loading-list span i + i { width: 85%; margin-top: 9px; opacity: .62; }
+[data-compact=true] .cw-loading-list > div { padding: 6px 10px; }
+[data-compact=true] .cw-loading-list > div > i { width: 40px; height: 40px; }
+@keyframes cw-breathe { from { opacity: .54; } to { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-cw-motion=off],[data-cw-performance=true]) :is(.cw-loading-chat,.cw-loading-list) {
+    animation: cw-breathe 950ms ease-in-out infinite alternate;
+  }
+  html[data-cw-motion=full]:not([data-cw-performance=true]) .cw-write button { transition: transform .16s, background-color .16s; }
+  html[data-cw-motion=full]:not([data-cw-performance=true]) .cw-write button:active { transform: scale(.94); }
+}
+@media (max-width: 767px) {
+  .cw-write textarea, .cw-inbox .field-glass { font-size: 16px; }
+  .cw-compose .cw-write { padding: 4px; gap: 0; }
+  .cw-write > button { min-width: 40px; min-height: 42px; }
+  .chat-scroll .cw-message { max-width: 89%; padding: 7px 11px 8px; }
+  .cw-navigation.glass-tabs > * { font-size: clamp(10px, 2.8vw, 11px); }
+}
+@media (max-width: 380px) {
+  .cw-conversation-head header { gap: 0; padding-inline: 2px; }
+  .cw-conversation-head header > button.flex-1 { gap: 6px; padding-inline: 2px; }
+  .cw-inbox header > div:first-child { gap: 4px; padding-inline: 0; }
+}

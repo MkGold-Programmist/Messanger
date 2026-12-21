@@ -11,7 +11,6 @@ import { build } from 'vite'
 // Run against the Chrome installed on GitHub's Ubuntu runner, or set CHROME_BIN locally.
 const chrome = process.env.CHROME_BIN || (process.env.GITHUB_ACTIONS && process.platform === 'linux' && 'google-chrome')
 test('Chrome releases remote history blocks and remounts them when scrolling', { skip: !chrome, timeout: 45000 }, async t => {
-  const entry = resolve('history-fixture.js')
   const fixture = `
     import React from 'react'
     import { createRoot } from 'react-dom/client'
@@ -38,6 +37,53 @@ test('Chrome releases remote history blocks and remounts them when scrolling', {
       }
     }, 50)
   `
+  const count = await runFixture(t, fixture)
+  assert.ok(count > 0 && count < 10, 'expected only nearby blocks, got ' + count)
+  console.log('Chrome mounted ' + count + ' of 100 blocks after scrolling back')
+})
+
+test('chat surfaces adapt to phone and desktop widths, density, theme and reduced motion', { skip: !chrome, timeout: 45000 }, async t => {
+  const result = await runFixture(t, `
+    import React from 'react'
+    import { createRoot } from 'react-dom/client'
+    import { flushSync } from 'react-dom'
+    import Skeleton from './src/components/chat/ChatSkeleton.jsx'
+    import { studioOwner, updateStudio, studioSnapshot } from './src/lib/studio.js'
+    import css from './src/chat-surfaces.css?inline'
+    studioOwner('test-a')
+    updateStudio({ compactChats: true })
+    studioOwner('test-b')
+    let passed = Number(studioSnapshot().compactChats === false)
+    studioOwner('test-a')
+    passed += Number(studioSnapshot().compactChats === true)
+    for (const width of [320, 390, 1280]) {
+      const frame = document.createElement('iframe')
+      frame.width = width
+      frame.height = 800
+      document.body.append(frame)
+      const doc = frame.contentDocument
+      doc.head.innerHTML = '<style>*{box-sizing:border-box}body{margin:0}html{--panel:white;--muted:#444;--accent:#b5121e}.dark{--panel:#11121c;--muted:#bbb}'+css+'</style>'
+      doc.body.innerHTML = '<div class="cw-inbox"><div id="list"></div></div><div class="cw-write"><textarea></textarea></div>'
+      doc.documentElement.dataset.cwMotion = 'off'
+      flushSync(() => createRoot(doc.querySelector('#list')).render(React.createElement(Skeleton, {list:true})))
+      const status = doc.querySelector('[role=status]')
+      const style = node => frame.contentWindow.getComputedStyle(node)
+      const normal = status.offsetHeight
+      const light = style(status.querySelector('i')).backgroundColor
+      doc.documentElement.className = 'dark'
+      doc.querySelector('.cw-inbox').dataset.compact = 'true'
+      passed += Number(status.offsetHeight < normal && status.offsetHeight > 0)
+      passed += Number(light !== style(status.querySelector('i')).backgroundColor)
+      passed += Number(style(status).animationName === 'none' && doc.body.scrollWidth <= width)
+      passed += Number((style(doc.querySelector('textarea')).fontSize === '16px') === (width < 768))
+    }
+    fetch('/done?mounted=' + passed)
+  `)
+  assert.equal(result, 14)
+})
+
+async function runFixture(t, fixture) {
+  const entry = resolve('history-fixture.js')
   const result = await build({
     configFile: false, logLevel: 'error',
     plugins: [{ name: 'fixture', resolveId: id => id === entry ? entry : null, load: id => id === entry ? fixture : null }],
@@ -66,9 +112,7 @@ test('Chrome releases remote history blocks and remounts them when scrolling', {
   const closed = once(child, 'close')
   const deadline = setTimeout(() => finish(0), 20000)
   try {
-    const count = await Promise.race([complete, closed.then(() => 0)])
-    assert.ok(count > 0 && count < 10, 'expected only nearby blocks, got ' + count)
-    console.log('Chrome mounted ' + count + ' of 100 blocks after scrolling back')
+    return await Promise.race([complete, closed.then(() => 0)])
   } finally {
     clearTimeout(deadline)
     child.kill()
@@ -76,4 +120,4 @@ test('Chrome releases remote history blocks and remounts them when scrolling', {
     server.closeAllConnections()
     await closed.catch(() => {})
   }
-})
+}
