@@ -74,7 +74,7 @@ const Rail = () => {
   const dark = user?.theme === 'dark' || (user?.theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
   return (
-    <nav className="hidden md:flex w-[88px] shrink-0 flex-col items-center gap-0.5 py-3 glass-rail text-rail-muted border-r border-rail-line overflow-y-auto no-scrollbar" aria-label={tr("Разделы")}>
+    <nav className="hidden md:flex w-[76px] lg:w-[84px] shrink-0 flex-col items-center gap-0.5 py-3 cw-navigation glass-rail text-rail-muted border-r border-rail-line overflow-y-auto no-scrollbar" aria-label={tr("Разделы")}>
       <div className="mb-3 shrink-0" title={workspace?.name}>
         <Logo size={42} tone="rail" />
       </div>
@@ -150,7 +150,7 @@ const BottomTabs = () => {
   const tabCls = (active) => `relative flex-1 flex flex-col items-center gap-0.5 pt-1.5 pb-1.5 text-[11px] font-semibold transition-colors ${active ? 'text-fg' : 'text-muted'}`
   return (
     <>
-      <nav className="glass-tabs md:hidden flex shrink-0 safe-bottom" aria-label={tr("Разделы")}>
+      <nav className="cw-navigation glass-tabs md:hidden flex shrink-0 safe-bottom" aria-label={tr("Разделы")}>
         {NAV.filter((n) => n.tab).map((n) => {
           const active = isActive(n, pathname)
           return (

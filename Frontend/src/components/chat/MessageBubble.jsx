@@ -356,7 +356,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
   const isSticker = isStickerMsg || isRound || jumbo > 0 || !!gif
   const location = msg.kind === 'location' && !msg.deleted ? parseLocation(msg.text) : null
   const meta = (
-    <span className={`float-right relative top-1.5 ml-2.5 -mr-0.5 inline-flex items-center gap-1 text-[11px] leading-none select-none ${mine ? 'text-bubble-out-fg/65' : 'text-muted'}`}>
+    <span className={`float-right relative top-1.5 ml-2.5 -mr-0.5 inline-flex items-center gap-1 text-[11px] leading-none select-none ${mine ? 'text-bubble-out-fg/90' : 'text-muted'}`}>
       {msg.expires_at && <Countdown expiresAt={msg.expires_at} />}
       {isChannel && !msg.pending && (
         <span className="inline-flex items-center gap-0.5" title={tr("Участники, прочитавшие до этой публикации (без автора)")}>
@@ -437,7 +437,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
         className={
           isSticker
             ? `relative max-w-[min(84%,560px)] flex flex-col ${mine ? 'items-end' : 'items-start'} select-none ${fresh ? (mine ? 'msg-new-out' : 'msg-new-in') : ''}`
-            : `bubble relative max-w-[min(84%,560px)] px-3 pt-1.5 pb-2 rounded-[20px] text-[15px] leading-[1.4] break-words ${
+            : `cw-message bubble relative max-w-[min(84%,560px)] px-3 pt-1.5 pb-2 rounded-[20px] text-[15px] leading-[1.4] break-words ${
                 mine ? 'bubble-out' : 'bubble-in'
               } ${mine ? `${showAuthor ? '' : 'rounded-tr-[7px]'} ${showAvatar ? 'rounded-br-[6px] bubble-tail-out' : 'rounded-br-[7px]'}` : `${showAuthor ? '' : 'rounded-tl-[7px]'} ${showAvatar ? 'rounded-bl-[6px] bubble-tail-in' : 'rounded-bl-[7px]'}`} ${sealed ? 'sealed cursor-pointer' : ''} ${secure ? 'no-copy' : ''} ${fresh ? (mine ? 'msg-new-out' : 'msg-new-in') : ''}`
         }

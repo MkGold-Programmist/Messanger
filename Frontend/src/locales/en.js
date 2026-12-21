@@ -1,4 +1,5 @@
 export default {
+  "Компактный список чатов": "Compact chat list",
   "Язык интерфейса": "Interface language",
   "Корпоративный мессенджер": "Company messenger",
   "Свои разговоры — за своими стенами.": "A private space for your team’s conversations.",

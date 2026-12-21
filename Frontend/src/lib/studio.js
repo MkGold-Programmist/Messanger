@@ -1,11 +1,11 @@
 import {useSyncExternalStore} from 'react'
-export const defaults={motion:'full',performance:false,glass:'balanced',custom:false,light:'#304b82',dark:'#4263a8',focusUntil:0,actions:['search','inbox','drafts','calendar']}
+export const defaults={compactChats:false,motion:'full',performance:false,glass:'balanced',custom:false,light:'#304b82',dark:'#4263a8',focusUntil:0,actions:['search','inbox','drafts','calendar']}
 let owner=null, state=defaults
 const listeners=new Set()
 const key=()=>owner?'compwork.studio.'+owner:null
 const emit=()=>listeners.forEach(fn=>fn())
 const hex=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)
-export const normalize=p=>({motion:['full','subtle','off'].includes(p?.motion)?p.motion:'full',performance:p?.performance===true,glass:['clear','balanced','solid'].includes(p?.glass)?p.glass:'balanced',custom:p?.custom===true,light:hex(p?.light)?p.light:defaults.light,dark:hex(p?.dark)?p.dark:defaults.dark,focusUntil:Number.isFinite(p?.focusUntil)?p.focusUntil:0,actions:Array.isArray(p?.actions)?[...new Set(p.actions.filter(a=>['search','inbox','drafts','calendar','work','people','feed','settings'].includes(a)))].slice(0,6):defaults.actions})
+export const normalize=p=>({compactChats:p?.compactChats===true,motion:['full','subtle','off'].includes(p?.motion)?p.motion:'full',performance:p?.performance===true,glass:['clear','balanced','solid'].includes(p?.glass)?p.glass:'balanced',custom:p?.custom===true,light:hex(p?.light)?p.light:defaults.light,dark:hex(p?.dark)?p.dark:defaults.dark,focusUntil:Number.isFinite(p?.focusUntil)?p.focusUntil:0,actions:Array.isArray(p?.actions)?[...new Set(p.actions.filter(a=>['search','inbox','drafts','calendar','work','people','feed','settings'].includes(a)))].slice(0,6):defaults.actions})
 export function applyStudio(){
  const root=document.documentElement
  root.dataset.cwMotion=state.motion;root.dataset.cwPerformance=String(state.performance);root.dataset.cwGlass=state.glass
