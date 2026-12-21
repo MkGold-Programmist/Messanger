@@ -7,6 +7,8 @@ import { useApp } from '../../context/AppContext'
 import { useChats } from '../../context/ChatsContext'
 import { Avatar, IconButton, Spinner } from '../ui/kit'
 import Icon from '../ui/Icon'
+import { buildTimeline, recentMessages, nextExpiry } from '../../lib/timeline.js'
+import HistoryBlock from './HistoryBlock'
 import MessageBubble from './MessageBubble'
 import Composer from './Composer'
 import ChatBackdrop from './ChatBackdrop'
@@ -77,17 +79,6 @@ const dayKey = (iso) => {
   const d = new Date(iso || Date.now())
   return Number.isNaN(d.getTime()) ? 'd?' : `d${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
 }
-const groupByDay = (list) => {
-  const days = []
-  list.forEach((m, i) => {
-    const last = days[days.length - 1]
-    const key = dayKey(m.created_at)
-    if (last && last.key === key) last.items.push({ m, i })
-    else days.push({ key: days.some((d) => d.key === key) ? `${key}-${i}` : key, label: dayLabel(m.created_at), items: [{ m, i }] })
-  })
-  return days
-}
-
 const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const { user, workspace, toast } = useApp()
   const { chats, patchChat, upsertChat, refresh: refreshChats, attachChat, detachChat, refreshPending } = useChats()
@@ -264,17 +255,18 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     navigate(location.pathname + location.search, { replace: true, state: null })
   }, [loading, privateReply, navigate, location.pathname, location.search])
 
+  const recent = useMemo(() => recentMessages(messages, 150), [messages])
   // Держим кэш чата актуальным (последние 150 сообщений).
   useEffect(() => {
     if (loading || !details || inHistory) return
     rememberChat(chatId, {
-      messages: messages.filter((m) => typeof m.id === 'number').slice(-150),
+      messages: recent,
       hasMore: hasMore || messages.length > 150,
       details,
       readState,
       since: syncRef.current,
     })
-  }, [chatId, loading, messages, details, hasMore, readState, inHistory])
+  }, [chatId, loading, messages.length, recent, details, hasMore, readState, inHistory])
 
   // Изменения чата приходят из общего цикла синхронизации (/api/sync).
   const pinnedRef = useRef(null)
@@ -314,12 +306,12 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   }, [chatId, loading, attachChat, detachChat, markRead, loadDetails, navigate, toast])
 
   // Часы для самоуничтожающихся сообщений.
-  const hasExpiring = messages.some((m) => m.expires_at)
+  const expiry = useMemo(() => nextExpiry(messages, now), [messages, now])
   useEffect(() => {
-    if (!hasExpiring) return
-    const id = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(id)
-  }, [hasExpiring])
+    if (!Number.isFinite(expiry)) return
+    const id = setTimeout(() => setNow(Date.now()), Math.min(2147483647, Math.max(1, expiry - Date.now())))
+    return () => clearTimeout(id)
+  }, [expiry, now])
 
   // ----- темы группы: -1 — все сообщения, 0 — «Общее», N — тема -----
   const topicsOn = !!chat?.topics_enabled
@@ -439,6 +431,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     }
   }, [chatId, toast])
 
+  const days = useMemo(() => buildTimeline(visible, dayKey, dayLabel), [visible])
+  const virtual = visible.length > 120 && typeof IntersectionObserver !== 'undefined' && typeof ResizeObserver !== 'undefined'
   // Прокрутка: держимся низа, при подгрузке истории сохраняем позицию.
   useLayoutEffect(() => {
     const el = scrollRef.current
@@ -473,7 +467,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       const el = scrollRef.current
       if (request.signal.aborted || !el) return
       if (page.messages.length) {
-        const node = el.querySelector('[data-history-row]')
+        const node = el.querySelector('[data-message-row]') || el.querySelector('[data-history-row]')
         anchorRef.current = { node, top: node?.getBoundingClientRect().top, offset: el.scrollHeight - el.scrollTop }
       }
       setMessages((list) => mergeMessages(list, page.messages))
@@ -1219,7 +1213,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         </div>
 
         {/* Лента */}
-        <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto overflow-x-hidden chat-scroll" role="log" aria-live="polite">
+        <div ref={scrollRef} style={{ overflowAnchor: virtual ? 'none' : undefined }} onScroll={onScroll} className="flex-1 overflow-y-auto overflow-x-hidden chat-scroll" role="log" aria-live="polite">
           {loading ? (
             <div className="h-full grid place-items-center"><Spinner /></div>
           ) : (
@@ -1235,67 +1229,78 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
                   </p>
                 </div>
               )}
-              {groupByDay(visible).map((day) => (
+              {days.map((day) => (
                 <section key={day.key} aria-label={day.label}>
                   <div className="sticky chat-day z-[5] flex justify-center my-2 pointer-events-none">
                     <span className="px-3 py-1 rounded-full text-[12.5px] font-semibold glass-chip">{day.label}</span>
                   </div>
-                  {day.items.map(({ m, i }) => {
-                const prev = visible[i - 1]
-                const next = visible[i + 1]
-                const newDay = !prev || !isSameDay(prev.created_at, m.created_at)
-                const sameAuthorPrev = prev && !newDay && prev.kind !== 'system' && prev.sender?.id === m.sender?.id
-                const sameAuthorNext = next && next.kind !== 'system' && next.sender?.id === m.sender?.id && isSameDay(next.created_at, m.created_at)
-                const firstUnread = unreadFrom !== null && m.id === unreadFrom
-                return (
-                  <div key={m._key || m.id} data-history-row="">
-                    {firstUnread && (
-                      <div className="my-3 flex items-center gap-3 px-4" role="separator">
-                        <span className="flex-1 h-px bg-gradient-to-r from-transparent to-accent/50" />
-                        <span className="px-3 py-1 rounded-full text-[12.5px] font-bold text-accent-ink glass-chip">{tr("Непрочитанные сообщения")}</span>
-                        <span className="flex-1 h-px bg-gradient-to-l from-transparent to-accent/50" />
-                      </div>
-                    )}
-                    {topicsOn && topicId < 0 && m.topic_id && topicsById[m.topic_id] && m.kind !== 'system' && (!prev || prev.topic_id !== m.topic_id || newDay) && (
-                      <button type="button" onClick={() => pickTopic(m.topic_id)} className={`flex ${m.sender?.id === user.id ? 'ml-auto' : 'ml-11'} w-fit mt-1.5 mb-0.5 px-2 py-0.5 rounded-full glass-chip text-[11.5px] font-semibold cursor-pointer`}>
-                        {topicsById[m.topic_id].emoji} {topicsById[m.topic_id].title}
-                      </button>
-                    )}
-                    <MessageBubble
-                      msg={m}
-                      mine={m.sender?.id === user.id && !isChannel}
-                      isGroup={isGroup}
-                      isChannel={isChannel}
-                      meUsername={user.username}
-                      onVote={vote}
-                      onClosePoll={closePoll}
-                      onChecklist={checklistAction}
-                      onCommitment={isSecret ? undefined : commitment}
-                      onRetry={retry}
-                      onOpenRef={openRef}
-                      showAuthor={!sameAuthorPrev}
-                      showAvatar={!sameAuthorNext}
-                      readCount={readCountFor(m)}
-                      members={membersById}
-                      secure={secure}
-                      highlighted={highlight === m.id}
-                      onContext={openContext}
-                      onReact={react}
-                      onJump={jumpToMessage}
-                      onReply={setReplyTo}
-                      onDecide={decide}
-                      onOpenThread={chat.type === 'group' ? openThread : undefined}
-                      onHistory={isSecret ? undefined : openHistory}
-                      translation={translations[m.id]}
-                      onCloseTranslation={closeTranslation}
-                      onOpenForeign={openForeign}
-                      selectMode={!!selected}
-                      selected={!!selected?.has(m.id)}
-                      onSelect={toggleSelect}
-                    />
-                  </div>
-                )
-                  })}
+                  {day.blocks.map(block => (
+                    <HistoryBlock
+                      key={block.key}
+                      root={scrollRef}
+                      virtual={virtual}
+                      initial={block.items.at(-1).i >= visible.length - 32}
+                      count={block.items.length}
+                      pinned={highlight != null && block.items.some(({ m }) => m.id === highlight)}
+                    >
+                      {() => block.items.map(({ m, i }) => {
+                        const prev = visible[i - 1]
+                        const next = visible[i + 1]
+                        const newDay = !prev || !isSameDay(prev.created_at, m.created_at)
+                        const sameAuthorPrev = prev && !newDay && prev.kind !== 'system' && prev.sender?.id === m.sender?.id
+                        const sameAuthorNext = next && next.kind !== 'system' && next.sender?.id === m.sender?.id && isSameDay(next.created_at, m.created_at)
+                        const firstUnread = unreadFrom !== null && m.id === unreadFrom
+                        return (
+                          <div key={m._key || m.id} data-message-row="">
+                            {firstUnread && (
+                              <div className="my-3 flex items-center gap-3 px-4" role="separator">
+                                <span className="flex-1 h-px bg-gradient-to-r from-transparent to-accent/50" />
+                                <span className="px-3 py-1 rounded-full text-[12.5px] font-bold text-accent-ink glass-chip">{tr("Непрочитанные сообщения")}</span>
+                                <span className="flex-1 h-px bg-gradient-to-l from-transparent to-accent/50" />
+                              </div>
+                            )}
+                            {topicsOn && topicId < 0 && m.topic_id && topicsById[m.topic_id] && m.kind !== 'system' && (!prev || prev.topic_id !== m.topic_id || newDay) && (
+                              <button type="button" onClick={() => pickTopic(m.topic_id)} className={`flex ${m.sender?.id === user.id ? 'ml-auto' : 'ml-11'} w-fit mt-1.5 mb-0.5 px-2 py-0.5 rounded-full glass-chip text-[11.5px] font-semibold cursor-pointer`}>
+                                {topicsById[m.topic_id].emoji} {topicsById[m.topic_id].title}
+                              </button>
+                            )}
+                            <MessageBubble
+                              msg={m}
+                              mine={m.sender?.id === user.id && !isChannel}
+                              isGroup={isGroup}
+                              isChannel={isChannel}
+                              meUsername={user.username}
+                              onVote={vote}
+                              onClosePoll={closePoll}
+                              onChecklist={checklistAction}
+                              onCommitment={isSecret ? undefined : commitment}
+                              onRetry={retry}
+                              onOpenRef={openRef}
+                              showAuthor={!sameAuthorPrev}
+                              showAvatar={!sameAuthorNext}
+                              readCount={readCountFor(m)}
+                              members={membersById}
+                              secure={secure}
+                              highlighted={highlight === m.id}
+                              onContext={openContext}
+                              onReact={react}
+                              onJump={jumpToMessage}
+                              onReply={setReplyTo}
+                              onDecide={decide}
+                              onOpenThread={chat.type === 'group' ? openThread : undefined}
+                              onHistory={isSecret ? undefined : openHistory}
+                              translation={translations[m.id]}
+                              onCloseTranslation={closeTranslation}
+                              onOpenForeign={openForeign}
+                              selectMode={!!selected}
+                              selected={!!selected?.has(m.id)}
+                              onSelect={toggleSelect}
+                            />
+                          </div>
+                        )
+                      })}
+                    </HistoryBlock>
+                  ))}
                 </section>
               ))}
             </div>

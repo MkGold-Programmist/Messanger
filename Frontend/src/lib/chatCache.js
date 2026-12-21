@@ -1,3 +1,4 @@
+import { trimChats } from './timeline.js'
 import { studioSnapshot } from './studio'
 // Кэш открытых чатов — в памяти вкладки, не на диске (это корпоративная переписка).
 // Повторное открытие чата мгновенное, с сервера догружается только разница.
@@ -6,7 +7,7 @@ import { api } from './api'
 
 const cache = new Map()
 const limited = () => studioSnapshot().performance || navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '')
-const LIMIT = 25
+const LIMIT = 18
 const inflight = new Map()
 let generation = 0
 
@@ -15,7 +16,7 @@ export const getCachedChat = (id) => cache.get(id)
 export const rememberChat = (id, entry) => {
   cache.delete(id)
   cache.set(id, entry)
-  if (cache.size > LIMIT) cache.delete(cache.keys().next().value)
+  trimChats(cache, LIMIT, limited() ? 450 : 1200)
 }
 
 export const pendingChat = id => inflight.get(id)
