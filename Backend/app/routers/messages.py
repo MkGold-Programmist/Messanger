@@ -6,7 +6,7 @@ from ..i18n import Phrase, language_for, tr
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from .. import dlp, gifs, linkpreview, notify, realtime
 from ..database import SessionLocal, get_db
@@ -127,6 +127,11 @@ def chat_updates(
     """Опрос изменений (Vercel serverless не держит WebSocket). Новые/изменённые сообщения, прочтения, «печатает…»."""
     chat, _ = get_membership(db, chat_id, user)
     release_scheduled(db)
+    return _chat_delta(db, user, chat, since, after_id)
+
+
+def _chat_delta(db: Session, user: User, chat: Chat, since: str, after_id: int = 0) -> dict:
+    chat_id = chat.id
     try:
         since_dt = datetime.fromisoformat(since.replace("Z", "+00:00"))
     except ValueError:
@@ -146,7 +151,15 @@ def chat_updates(
     )
     more = len(rows) > UPDATE_PAGE_SIZE
     rows = rows[:UPDATE_PAGE_SIZE]
-    members = _members(db, chat_id)
+    if rows:
+        members = _members(db, chat_id)
+    else:
+        # Idle poll: read receipts, typing and avatar versions in one query.
+        members = list(db.scalars(
+            select(ChatMember).where(ChatMember.chat_id == chat_id).options(
+                joinedload(ChatMember.user).load_only(User.display_name, User.avatar_v),
+            )
+        ))
     return {
         "next_after_id": rows[-1].id if more else None,
         "messages": serialize_messages(db, rows, user, members),
@@ -730,17 +743,20 @@ def _sync_payload(user_id: str, session_id: str, chat_id: str | None, since: str
         purge_expired(db)
         release_scheduled(db)
         kick_digest()
+        # A concurrent change during serialization must wake the next poll.
+        version = change_version(db, user.id)
         chats = summarize_chats(db, user)
         result = {"language": user.language, "chats": chats, "pending": pending_for(db, user, {c["id"]: c for c in chats}), "chat": None}
         if chat_id and since:
             try:
-                result["chat"] = chat_updates(chat_id=chat_id, since=since, user=user, db=db)
+                chat, _ = get_membership(db, chat_id, user)
+                result["chat"] = _chat_delta(db, user, chat, since)
             except HTTPException as exc:
                 if exc.status_code != 404:
                     raise
                 result["chat"] = {"gone": True}
         result["call"] = incoming_call(db, user)
-        result["version"] = change_version(db, user.id)
+        result["version"] = version
         result["server_time"] = iso(utcnow())
         if db.dirty:
             db.commit()  # сохраняем вычисленные один раз отпечатки аватаров, чтобы не считать их снова

@@ -46,6 +46,11 @@ const Highlight = ({ text, term }) => {
 // memo: при обновлении списка перерисовываются только изменившиеся строки.
 const ChatRow = memo(function ChatRow({ chat, active, onOpen, meId, onMenu, compact, index = 0 }) {
   const press = useRef(null)
+  const hover = useRef(null)
+  useEffect(() => {
+    const cancel = () => clearTimeout(hover.current)
+    return cancel
+  }, [chat.id])
   const avatarSize = compact ? 40 : 50
   const last = chat.last_message
   const draft = chat.type !== 'secret' && !active && chat.draft?.trim()
@@ -61,11 +66,16 @@ const ChatRow = memo(function ChatRow({ chat, active, onOpen, meId, onMenu, comp
       // Строки появляются «волной» один раз — при монтировании (новый чат, смена папки).
       style={index < 14 ? { animationDelay: `${index * 12}ms` } : undefined}
       onPointerEnter={(e) => {
-        if (e.pointerType === 'mouse') {
-          prefetchRoute('/c')
-          prefetchChat(chat.id)
+        if (e.pointerType === 'mouse' && !active) {
+          clearTimeout(hover.current)
+          hover.current = setTimeout(() => {
+            prefetchRoute('/c')
+            prefetchChat(chat.id)
+          }, 130)
         }
       }}
+      onPointerLeave={() => clearTimeout(hover.current)}
+      onPointerDown={() => clearTimeout(hover.current)}
       onTouchStart={(e) => {
         prefetchRoute('/c')
         const t = e.touches[0]

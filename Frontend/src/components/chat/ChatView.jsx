@@ -1,3 +1,4 @@
+import { mergeMessages, readCounter, retain } from '../../lib/syncState.js'
 import ChatSkeleton from './ChatSkeleton'
 import { tr } from '../../lib/i18n.js'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -44,15 +45,6 @@ const SECRET_HINT = {
   error: 'Не удалось подготовить ключи шифрования на этом устройстве',
 }
 
-
-// _key — ключ отрисовки: у отправленного сообщения он остаётся временным id, чтобы при
-// подмене на ответ сервера React не пересоздавал пузырь (фото и видео не мигали).
-const mergeMessages = (list, incoming) => {
-  if (!incoming.length) return list
-  const map = new Map(list.map((m) => [m.id, m]))
-  for (const m of incoming) map.set(m.id, { ...map.get(m.id), ...m })
-  return [...map.values()].sort((a, b) => (typeof a.id === 'string' ? Infinity : a.id) - (typeof b.id === 'string' ? Infinity : b.id))
-}
 
 // Превью ответа в оптимистичном сообщении — как его потом пришлёт сервер.
 const replyPreview = (r) => ({
@@ -283,8 +275,8 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
           return
         }
         syncRef.current = upd.server_time
-        setReadState(upd.read_state)
-        setTyping(upd.typing)
+        setReadState(previous => retain(previous, upd.read_state))
+        setTyping(previous => retain(previous, upd.typing))
         if (upd.messages.length) {
           setMessages((list) => mergeMessages(list, upd.messages))
           if (stickRef.current && !upd.next_after_id) markRead(upd.messages)
@@ -1088,10 +1080,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     return list
   }
 
-  const readCountFor = (m) => {
-    if (!m.sender) return 0
-    return Object.entries(readState).filter(([uid, rid]) => uid !== m.sender.id && rid >= m.id).length
-  }
+  const readCountFor = useMemo(() => readCounter(readState), [readState])
 
   const onDrop = (e) => {
     e.preventDefault()
