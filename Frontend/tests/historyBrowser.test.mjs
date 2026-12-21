@@ -167,7 +167,7 @@ test('motion in Chrome: reaction focus, delivery, reply gestures and settings', 
     touch('touchstart', 150, 20)
     touch('touchmove', 80, 20)
     // Continuous touchmove events are committed by React on the next frame.
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    requestAnimationFrame(() => requestAnimationFrame(() => {
     check(!!document.querySelector('.cw-reply-hint[data-ready=true]'))
     touch('touchend', 150, 20)
     check(replies === 0)
@@ -192,6 +192,7 @@ test('motion in Chrome: reaction focus, delivery, reply gestures and settings', 
     touch('touchend', 80, 20)
     check(replies === 1)
     fetch('/done?mounted=' + passed)
+    }))
   `)
   const checks = ["reaction focus","delivery state","full motion","reply hint","returned drag","successful drag","subtle motion","motion off","power saving","vertical cancellation","touch cancellation"]
   const bits = result.toString(2).padStart(checks.length, '0')
@@ -212,13 +213,17 @@ async function runFixture(t, fixture) {
   const complete = new Promise(resolve => { finish = resolve })
   const server = createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost')
+    if (url.pathname === '/fixture-error') {
+      console.log('Browser fixture:', url.searchParams.get('message')?.slice(0, 500))
+      finish(0)
+    }
     if (url.pathname === '/done') finish(Number(url.searchParams.get('mounted')))
     if (url.pathname === '/app.js') {
       res.setHeader('Content-Type', 'text/javascript')
       res.end(code)
     } else {
       res.setHeader('Content-Type', 'text/html')
-      res.end('<main style="height:600px;overflow:auto;overflow-anchor:none"></main><script type="module" src="/app.js"></script>')
+      res.end('<main style="height:600px;overflow:auto;overflow-anchor:none"></main><script>window.onerror = (message,src,line,col) => fetch("/fixture-error?message="+encodeURIComponent(message+" at "+line+":"+col))</script><script type="module" src="/app.js"></script>')
     }
   })
   server.listen(0, '127.0.0.1')
