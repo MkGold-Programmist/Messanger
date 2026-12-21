@@ -1,3 +1,4 @@
+import { reconcileChats, retain } from '../lib/syncState.js'
 import { createReadReceipts, confirmedReadPatch } from '../lib/readReceipts.js'
 import { tr } from '../lib/i18n.js'
 /* eslint-disable react-refresh/only-export-components */
@@ -112,9 +113,9 @@ export const ChatsProvider = ({ children }) => {
         prefetched.current = true
         prefetchMany(data.chats.filter((c) => !c.is_archived).slice(0, 6).map((c) => c.id))
       }
-      setChats(data.chats)
-      setPending(data.pending)
-      setIncomingCall(data.call || null)
+      setChats(previous => reconcileChats(previous, data.chats))
+      setPending(previous => retain(previous, data.pending))
+      setIncomingCall(previous => retain(previous, data.call || null))
       detectNew(data.chats)
       if (current && data.chat && active.current === current) {
         const next = params => api.get(`/api/chats/${current.id}/updates`, params, { signal: ctrl.signal })

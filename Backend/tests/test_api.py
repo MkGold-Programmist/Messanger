@@ -203,6 +203,8 @@ def test_groups():
     views = client.get(f"/api/messages/{m['id']}/views", headers=auth("alice")).json()
     assert [u["username"] for u in views["read"]] == ["bob"]
     assert len(views["unread"]) == 1
+    history = client.get(f"/api/chats/{gid}/messages", headers=auth("bob")).json()["messages"]
+    assert next(row for row in history if row["id"] == m["id"])["read_count"] == 1
 
     client.patch(f"/api/chats/{gid}", json={"only_admins_post": True}, headers=auth("alice"))
     assert client.post(f"/api/chats/{gid}/messages", json={"text": "hi"}, headers=auth("carol")).status_code == 403
@@ -507,6 +509,31 @@ def test_chat_update_pages(monkeypatch):
     assert ids == sorted(set(ids))
     assert ids[-4:] == expected
     _cool_down()
+
+
+def test_idle_sync_keeps_member_state_without_second_release(monkeypatch):
+    from app.routers import messages
+
+    cid = STATE["direct"]
+    calls = []
+    release = messages.release_scheduled
+
+    def record(db):
+        calls.append(True)
+        return release(db)
+
+    monkeypatch.setattr(messages, "release_scheduled", record)
+    since = "2099-01-01T00:00:00Z"
+    result = client.get("/api/sync", params={"chat_id": cid, "since": since}, headers=auth("alice"))
+    assert result.status_code == 200
+    delta = result.json()["chat"]
+    assert len(calls) == 1
+    assert delta["messages"] == [] and delta["next_after_id"] is None
+    assert set(delta["read_state"]) == set(delta["avatars"]) == {STATE["alice"]["id"], STATE["bob"]["id"]}
+    standalone = client.get(f"/api/chats/{cid}/updates", params={"since": since}, headers=auth("alice")).json()
+    assert len(calls) == 2
+    assert standalone["read_state"] == delta["read_state"]
+    assert standalone["avatars"] == delta["avatars"]
 
 
 def test_sync():

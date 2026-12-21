@@ -9,6 +9,8 @@ const cache = new Map()
 const limited = () => studioSnapshot().performance || navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '')
 const LIMIT = 18
 const inflight = new Map()
+const controllers = new Map()
+const MAX_PREFETCH = 2
 let generation = 0
 
 export const getCachedChat = (id) => cache.get(id)
@@ -23,8 +25,13 @@ export const pendingChat = id => inflight.get(id)
 
 export const prefetchChat = (id) => {
   if (limited() || !id || cache.has(id) || inflight.has(id)) return inflight.get(id)
+  // Direct opens use their own path and never wait for a free background slot.
+  if (inflight.size >= MAX_PREFETCH) return
   const epoch = generation
-  const job = Promise.all([api.get(`/api/chats/${id}/messages`, { limit: 50 }), api.get(`/api/chats/${id}`)])
+  const controller = new AbortController()
+  controllers.set(id, controller)
+  const options = { signal: controller.signal }
+  const job = Promise.all([api.get(`/api/chats/${id}/messages`, { limit: 50 }, options), api.get(`/api/chats/${id}`, undefined, options)])
     .then(([page, info]) => {
       if (epoch === generation && !cache.has(id)) {
         rememberChat(id, {
@@ -38,8 +45,13 @@ export const prefetchChat = (id) => {
         return [page, info]
       }
     })
-    .catch(() => {})
-    .finally(() => { if (epoch === generation) inflight.delete(id) })
+    .catch(() => { controller.abort() })
+    .finally(() => {
+      if (epoch === generation) {
+        controllers.delete(id)
+        inflight.delete(id)
+      }
+    })
   inflight.set(id, job)
   return job
 }
@@ -61,6 +73,8 @@ export const prefetchMany = (ids) => {
 
 export const clearChatCache = () => {
   generation++
+  for (const controller of controllers.values()) controller.abort()
+  controllers.clear()
   cache.clear()
   inflight.clear()
 }

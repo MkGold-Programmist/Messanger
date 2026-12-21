@@ -1,6 +1,7 @@
 """Сериализация моделей в JSON и общая бизнес-логика."""
 from __future__ import annotations
 
+from bisect import bisect_left
 from collections import defaultdict
 import re
 from datetime import datetime, timedelta, timezone
@@ -465,7 +466,8 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
         ).scalars():
             replies[r.id] = r
     # Ответы «лично» ссылаются на сообщения из других чатов: показываем их только участникам тех чатов.
-    foreign = {r.chat_id for r in replies.values() if r.chat_id not in {m.chat_id for m in messages}}
+    local_ids = {m.chat_id for m in messages}
+    foreign = {r.chat_id for r in replies.values() if r.chat_id not in local_ids}
     foreign_titles: dict[str, str] = {}
     if foreign:
         mine = set(db.scalars(select(ChatMember.chat_id).where(ChatMember.user_id == viewer.id, ChatMember.chat_id.in_(foreign))))
@@ -485,12 +487,17 @@ def serialize_messages(db: Session, messages: list[Message], viewer: User, membe
 
     pacts = briefs_for(db, [m.id for m in messages if m.kind == "text" and not m.deleted_at and not m.scheduled_at], viewer)
 
+    # One index per batch instead of scanning every member for each message.
+    read_by = {cm.user_id: cm.last_read_id for cm in members}
+    marks = sorted(read_by.values())
     out = []
     for m in messages:
         deleted = m.deleted_at is not None
         readers = 0
         if m.sender_id:
-            readers = sum(1 for cm in members if cm.user_id != m.sender_id and cm.last_read_id >= m.id)
+            readers = len(marks) - bisect_left(marks, m.id)
+            if read_by.get(m.sender_id, 0) >= m.id:
+                readers -= 1
         reply = None
         if m.reply_to_id:
             r = replies.get(m.reply_to_id)
@@ -700,7 +707,7 @@ def summarize_chats(
         select(Chat, ChatMember, Message)
         .join(ChatMember, ChatMember.chat_id == Chat.id)
         .outerjoin(Message, Message.id == latest)
-        .options(joinedload(Message.sender).load_only(User.display_name),
+        .options(joinedload(Message.sender).load_only(User.display_name, User.username, User.avatar_v),
                  joinedload(Message.file).load_only(StoredFile.name, StoredFile.mime))
         .where(ChatMember.user_id == user.id)
     )
