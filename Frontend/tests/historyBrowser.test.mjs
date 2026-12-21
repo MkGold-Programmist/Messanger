@@ -64,14 +64,16 @@ test('Chrome releases remote history blocks and remounts them when scrolling', {
   const child = spawn(chrome, ['--headless', '--disable-gpu', '--no-first-run', '--user-data-dir=' + dir,
     'http://127.0.0.1:' + server.address().port], { stdio: 'ignore' })
   const closed = once(child, 'close')
+  const deadline = setTimeout(() => finish(0), 20000)
   try {
     const count = await Promise.race([complete, closed.then(() => 0)])
     assert.ok(count > 0 && count < 10, 'expected only nearby blocks, got ' + count)
     console.log('Chrome mounted ' + count + ' of 100 blocks after scrolling back')
   } finally {
+    clearTimeout(deadline)
     child.kill()
     server.close()
     server.closeAllConnections()
-    await closed
+    await closed.catch(() => {})
   }
 })
