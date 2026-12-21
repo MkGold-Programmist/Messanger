@@ -82,7 +82,7 @@ const dayKey = (iso) => {
 }
 const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   const { user, workspace, toast } = useApp()
-  const { chats, patchChat, upsertChat, refresh: refreshChats, attachChat, detachChat, refreshPending } = useChats()
+  const { chats, receipts, patchChat, upsertChat, refresh: refreshChats, attachChat, detachChat, refreshPending } = useChats()
   const navigate = useNavigate()
   const location = useLocation()
   const summary = chats.find((c) => c.id === chatId)
@@ -136,7 +136,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     const cancel = () => olderRequest.current?.abort()
     return cancel
   }, [])
-  const readRef = useRef(0)
+  const [anchorId, setAnchorId] = useState(null)
 
   const chat = details ? { ...details, ...summary } : summary
   const isChannel = chat?.type === 'channel'
@@ -161,12 +161,9 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     (list) => {
       let lastId = null
       for (let k = list.length - 1; k >= 0; k--) if (typeof list[k].id === 'number') { lastId = list[k].id; break }
-      if (!lastId || lastId <= readRef.current || document.hidden) return
-      readRef.current = lastId
-      api.post(`/api/chats/${chatId}/read`, { message_id: lastId }).catch(() => {})
-      patchChat(chatId, { unread_count: 0, mentions: 0, last_read_id: lastId })
+      if (lastId && !document.hidden) receipts.read(chatId, lastId)
     },
-    [chatId, patchChat],
+    [chatId, receipts],
   )
 
   // Первичная загрузка чата: из кэша — сразу, с сервера — только недостающее.
@@ -181,9 +178,9 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     setSelected(null)
     setSlowLocal(0)
     setAttachFile(null)
-    readRef.current = 0
     stickRef.current = true
     if (cached) {
+      setAnchorId(cached.messages.at(-1)?.id)
       setMessages(cached.messages)
       setHasMore(cached.hasMore)
       setDetails(cached.details)
@@ -209,7 +206,6 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     setSelected(null)
     setSlowLocal(0)
     setAttachFile(null)
-    readRef.current = 0
     stickRef.current = true
     const query = jumpTo ? { around_id: jumpTo, limit: 80 } : { limit: 50 }
     const loadPage = () => Promise.all([api.get(`/api/chats/${chatId}/messages`, query), api.get(`/api/chats/${chatId}`)])
@@ -219,6 +215,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       .then(result => {
         if (!alive) return
         const [page, info] = result
+        setAnchorId(page.messages.at(-1)?.id)
         setMessages(page.messages)
         setHasMore(page.has_more)
         setInHistory(!!page.has_newer)
@@ -416,7 +413,6 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       const d = e.detail
       if (d.chatId !== chatId) return
       setMessages((list) => mergeMessages(list.filter((m) => m.id !== d.tempId), [{ ...d.saved, _key: d.tempId }]))
-      readRef.current = Math.max(readRef.current, d.saved.id)
     }
     const failed = (e) => {
       const d = e.detail
@@ -432,7 +428,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     }
   }, [chatId, toast])
 
-  const days = useMemo(() => buildTimeline(visible, dayKey, dayLabel), [visible])
+  const days = useMemo(() => buildTimeline(visible, dayKey, dayLabel, anchorId), [visible, anchorId])
   const virtual = visible.length > 120 && typeof IntersectionObserver !== 'undefined' && typeof ResizeObserver !== 'undefined'
   // Прокрутка: держимся низа, при подгрузке истории сохраняем позицию.
   useLayoutEffect(() => {
@@ -483,6 +479,14 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
     }
   }
 
+  useEffect(() => {
+    const resume = () => {
+      if (!loading && !inHistory && stickRef.current && !document.hidden) markRead(messages)
+    }
+    document.addEventListener('visibilitychange', resume)
+    return () => document.removeEventListener('visibilitychange', resume)
+  }, [loading, inHistory, markRead, messages])
+
   const onScroll = () => {
     const el = scrollRef.current
     const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80
@@ -501,6 +505,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         stickRef.current = true
         olderRequest.current?.abort()
         setInHistory(false)
+        setAnchorId(page.messages.at(-1)?.id)
         setMessages(page.messages)
         setHasMore(page.has_more)
         setHighlight(null)
@@ -524,6 +529,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
         if (!target || target.deleted) return toast(tr("Сообщение больше недоступно"))
         olderRequest.current?.abort()
         anchorRef.current = null
+        setAnchorId(page.messages.at(-1)?.id)
         setMessages(page.messages)
         setHasMore(page.has_more)
         setInHistory(!!page.has_newer)
@@ -706,7 +712,6 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       if (slowMode) setSlowLocal(Date.now() + chat.slow_mode_seconds * 1000)
       if (isSecret) setPlain((p) => ({ ...p, [saved.id]: plainText }))
       setMessages((list) => mergeMessages(list.filter((m) => m.id !== tempId), [{ ...saved, _key: tempId }]))
-      readRef.current = Math.max(readRef.current, saved.id)
       patchChat(chatId, {
         last_message: { id: saved.id, text: confidential ? '🔒 Конфиденциальное сообщение' : media === 'round' ? '⭕ Видеосообщение' : text || file?.name, sender_id: user.id, created_at: saved.created_at, is_read: false, kind: 'text' },
         last_activity_at: saved.created_at,
@@ -755,7 +760,6 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       const saved = await api.post(`/api/chats/${chatId}/messages`, { ...payload, client_id: clientId, topic_id: sendTopic, reply_to_id: reply?.id, quote: reply?._quote })
       if (slowMode) setSlowLocal(Date.now() + chat.slow_mode_seconds * 1000)
       setMessages((list) => mergeMessages(list.filter((m) => m.id !== tempId), [{ ...saved, _key: tempId }]))
-      readRef.current = Math.max(readRef.current, saved.id)
       patchChat(chatId, {
         last_message: { id: saved.id, text: QUICK_PREVIEW[saved.kind] || (saved.kind === 'contact' ? `👤 ${saved.contact?.display_name || 'Контакт'}` : 'GIF'), sender_id: user.id, created_at: saved.created_at, is_read: false, kind: saved.kind },
         last_activity_at: saved.created_at,
@@ -922,9 +926,10 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
   }
   const markUnread = async (msg) => {
     try {
-      await api.post(`/api/chats/${chatId}/unread`, { message_id: msg.id })
+      const result = await receipts.unread(chatId, () => api.post(`/api/chats/${chatId}/unread`, { message_id: msg.id }))
+      if (!result) return
       const count = messages.filter((m) => typeof m.id === 'number' && m.id >= msg.id && m.sender && m.sender.id !== user.id && !m.deleted).length
-      patchChat(chatId, { unread_count: Math.max(1, count), last_read_id: msg.id - 1 })
+      patchChat(chatId, { unread_count: Math.max(1, count), last_read_id: result.last_read_id })
       navigate('/')
     } catch (e) {
       toast(e.message, 'error')

@@ -15,10 +15,14 @@ test('Chrome releases remote history blocks and remounts them when scrolling', {
     import React from 'react'
     import { createRoot } from 'react-dom/client'
     import Block from './src/components/chat/HistoryBlock.jsx'
+    import { buildTimeline } from './src/lib/timeline.js'
     const root = { current: document.querySelector('main') }
     const render = createRoot(root.current)
-    const blocks = Array.from({ length: 100 }, (_, i) => React.createElement(Block,
-      { key: i, root, initial: i < 2, virtual: true, pinned: false, count: 16 },
+    const sparse = Array.from({ length: 1600 }, (_, i) => ({ id: 1 + i * 50, created_at: 'today' }))
+    const groups = buildTimeline(sparse, String, String)[0].blocks
+    if (groups.length !== 100) throw Error('Unexpected group count')
+    const blocks = groups.map((group, i) => React.createElement(Block,
+      { key: group.key, root, initial: i < 2, virtual: true, pinned: false, count: group.items.length },
       () => React.createElement('article', { id: 'b' + i, style: { height: 1000 + i + 'px' } }, i)))
     render.render(blocks)
     let phase = 0
