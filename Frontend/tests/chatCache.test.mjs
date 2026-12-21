@@ -6,6 +6,7 @@ test('session reset discards in-flight chat prefetch and allows fresh requests',
   const requests = []
   globalThis.__cacheTestApi = { get: () => new Promise(resolve => requests.push(resolve)) }
   const source = (await readFile(new URL('../src/lib/chatCache.js', import.meta.url), 'utf8'))
+    .replace("'./timeline.js'", JSON.stringify(new URL('../src/lib/timeline.js', import.meta.url).href))
     .replace("import { studioSnapshot } from './studio'", 'const studioSnapshot = () => ({ performance: false })')
     .replace("import { api } from './api'", 'const api = globalThis.__cacheTestApi')
   const cache = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'))
