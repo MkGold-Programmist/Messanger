@@ -1,5 +1,8 @@
-// Numeric buckets keep mounted blocks stable when history is prepended.
-export function buildTimeline(messages, dayKey, dayLabel) {
+// IDs are global across chats. Count rows relative to the first loaded page
+// so prepending history and appending live messages keep existing block keys.
+export function buildTimeline(messages, dayKey, dayLabel, anchorId) {
+  const anchor = anchorId == null ? messages.length - 1 : messages.findIndex(m => m.id === anchorId)
+  const origin = anchor < 0 ? 0 : anchor
   const days = []
   const seen = new Set()
   let day, block
@@ -12,7 +15,7 @@ export function buildTimeline(messages, dayKey, dayLabel) {
       days.push(day)
       block = null
     }
-    const bucket = typeof m.id === 'number' ? Math.floor(m.id / 16) : 'pending'
+    const bucket = typeof m.id === 'number' ? Math.floor((i - origin + 15) / 16) : 'pending'
     if (!block || block.bucket !== bucket || block.items.length === 16) {
       block = { bucket, key: bucket === 'pending' ? m.id : bucket, items: [] }
       day.blocks.push(block)

@@ -1,4 +1,6 @@
 export default {
+  "Часть результатов недоступна": "Some results are unavailable",
+  "Осталось {minutes} мин.": "{minutes} min left",
   "Компактный список чатов": "Compact chat list",
   "Язык интерфейса": "Interface language",
   "Корпоративный мессенджер": "Company messenger",

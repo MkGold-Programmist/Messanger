@@ -41,3 +41,15 @@ export const mergeById = (...lists) => {
   for (const l of lists) for (const x of l || []) if (!seen.has(x.id)) { seen.add(x.id); out.push(x) }
   return out
 }
+
+export async function searchRemote(term, request) {
+  const responses = await Promise.allSettled(queryVariants(term).map(request))
+  const ok = responses.filter(r => r.status === 'fulfilled' && r.value).map(r => r.value)
+  const offline = responses.every(r => r.status === 'rejected' && r.reason?.status === 0)
+  return {
+    chats: mergeById(...ok.map(r => r.chats)),
+    users: mergeById(...ok.map(r => r.users)),
+    messages: mergeById(...ok.map(r => r.messages)),
+    error: ok.length === responses.length ? null : ok.length ? 'partial' : offline ? 'offline' : 'server',
+  }
+}

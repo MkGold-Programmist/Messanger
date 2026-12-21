@@ -1,3 +1,4 @@
+import { createReadReceipts, confirmedReadPatch } from '../lib/readReceipts.js'
 import { tr } from '../lib/i18n.js'
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
@@ -211,6 +212,12 @@ export const ChatsProvider = ({ children }) => {
     setChats((list) => list.map((c) => (c.id === id ? { ...c, ...(typeof patch === 'function' ? patch(c) : patch) } : c)))
   }, [])
 
+  const receipts = useMemo(() => createReadReceipts(
+    (id, message_id) => api.post(`/api/chats/${id}/read`, { message_id }),
+    (id, confirmed) => patchChat(id, chat => confirmedReadPatch(chat, confirmed)),
+  ), [patchChat])
+  useEffect(() => () => receipts.reset(), [receipts, user?.id])
+
   const markChatsRead = useCallback((ids) => {
     const read = new Set(ids)
     setChats((list) => list.map((c) => read.has(c.id) ? { ...c, unread_count: 0, mentions: 0 } : c))
@@ -234,8 +241,8 @@ export const ChatsProvider = ({ children }) => {
   }, [unreadTotal])
 
   const value = useMemo(
-    () => ({ chats, loading, refresh: tick, refreshPending: tick, patchChat, markChatsRead, upsertChat, removeChat, unreadTotal, attachChat, detachChat, pending, setPushActive, incomingCall }),
-    [chats, loading, tick, patchChat, markChatsRead, upsertChat, removeChat, unreadTotal, attachChat, detachChat, pending, setPushActive, incomingCall],
+    () => ({ chats, loading, refresh: tick, refreshPending: tick, patchChat, receipts, markChatsRead, upsertChat, removeChat, unreadTotal, attachChat, detachChat, pending, setPushActive, incomingCall }),
+    [chats, loading, tick, patchChat, receipts, markChatsRead, upsertChat, removeChat, unreadTotal, attachChat, detachChat, pending, setPushActive, incomingCall],
   )
   return (
     <ChatsContext.Provider value={value}>

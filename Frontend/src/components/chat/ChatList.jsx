@@ -19,7 +19,7 @@ import { FolderEditor, PopMenu } from './FolderTools'
 import HScroll from '../ui/HScroll'
 import { ChatStories, StoryAvatarRing, StoryStack } from '../social/StoryStrip'
 import { inFolder, MUTE_OPTIONS, readAll, setMute } from '../../lib/folders'
-import { loadFuzzy, mergeById, plainSearch, queryVariants } from '../../lib/search'
+import { loadFuzzy, mergeById, plainSearch, searchRemote } from '../../lib/search'
 import { CHAT_FILTERS, filterChats } from '../../lib/chatFilters'
 import { useStable } from '../../lib/useStable'
 
@@ -140,6 +140,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
   const [folder, setFolder] = useState('all')
   const [query, setQuery] = useState('')
   const [results, setResults] = useState(null)
+  const [attempt, setAttempt] = useState(0)
   const [searching, setSearching] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [groupOpen, setGroupOpen] = useState(null)
@@ -192,18 +193,10 @@ const ChatList = ({ activeId, onOpenMessage }) => {
     const controller = new AbortController()
     setSearching(true)
     // Сервер добавляет людей и сообщения. Запрос в «не той» раскладке (ghbdtn) ищется в обеих.
-    setResults((r) => r || { chats: [], users: [], messages: [] })
+    setResults({ chats: [], users: [], messages: [] })
     const t = setTimeout(() => {
-      Promise.all(queryVariants(term).map((q) => api.get('/api/search', { q }, { signal: controller.signal }).catch(() => null)))
-        .then((all) => {
-          if (!alive) return
-          const ok = all.filter(Boolean)
-          setResults({
-            chats: mergeById(...ok.map((r) => r.chats)),
-            users: mergeById(...ok.map((r) => r.users)),
-            messages: mergeById(...ok.map((r) => r.messages)),
-          })
-        })
+      searchRemote(term, q => api.get('/api/search', { q }, { signal: controller.signal }))
+        .then(data => { if (alive) setResults(data) })
         .finally(() => alive && setSearching(false))
     }, 250)
     return () => {
@@ -211,7 +204,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
       controller.abort()
       clearTimeout(t)
     }
-  }, [term])
+  }, [term, attempt])
 
   const foundChats = useMemo(() => mergeById(localChats, results?.chats), [localChats, results])
 
@@ -484,6 +477,14 @@ const ChatList = ({ activeId, onOpenMessage }) => {
             <div className="py-10 grid place-items-center"><Spinner /></div>
           ) : results ? (
             <div className="space-y-4 pt-1">
+              {searching && <div role="status" aria-label={tr("Загрузка…")} className="grid place-items-center py-2"><Spinner /></div>}
+              {results.error && (
+                <div role="status" className="mx-2 flex items-center gap-2 rounded-xl bg-raised p-3 text-sm">
+                  <span className="flex-1">{results.error === 'offline' ? tr("Нет связи с сервером. Проверьте подключение.") :
+                    results.error === 'partial' ? tr("Часть результатов недоступна") : tr("Не удалось выполнить поиск")}</span>
+                  <button type="button" className="p-2 font-semibold text-accent-ink" onClick={() => setAttempt(n => n + 1)}>{tr("Повторить")}</button>
+                </div>
+              )}
               {foundChats.length > 0 && (
                 <section>
                   <h3 className="px-3 py-1 text-[13px] font-bold text-muted">{tr("Чаты")}</h3>
@@ -526,7 +527,7 @@ const ChatList = ({ activeId, onOpenMessage }) => {
                   ))}
                 </section>
               )}
-              {!searching && !foundChats.length && !results.users.length && !results.messages.length && (
+              {!searching && !results.error && !foundChats.length && !results.users.length && !results.messages.length && (
                 <Empty icon="search" title={tr("Ничего не найдено")} text={tr("Попробуйте другое слово или имя сотрудника.")} />
               )}
             </div>
