@@ -1,3 +1,4 @@
+import Icon from '../components/ui/Icon'
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { clearOutbox, setOutboxOwner } from '../lib/outbox'
@@ -168,11 +169,13 @@ export const AppProvider = ({ children }) => {
         {toasts.map((t) => (
           <div
             key={t.id}
+            data-feedback={t.type}
             className={`animate-pop pointer-events-auto px-4 py-3 rounded-xl text-sm font-medium shadow-[var(--shadow)] border ${
               t.type === 'error' ? 'bg-panel border-danger/40 text-danger' : 'bg-panel border-line text-fg'
             }`}
           >
-            {t.text}
+            {t.type === 'success' && <span className="cw-confirm" aria-hidden="true"><Icon name="check" className="size-4" /></span>}
+            <span>{t.text}</span>
           </div>
         ))}
       </div>

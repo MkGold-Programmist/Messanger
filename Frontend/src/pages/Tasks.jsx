@@ -197,6 +197,9 @@ const Tasks = () => {
   }, [tasks, filter])
 
   const onChanged = (t, removedId) => {
+    if (t?.status === 'done' && tasks?.some(item => item.id === t.id && item.status !== 'done')) {
+      toast(tr("Выполнено") + ' · ' + t.title, 'success')
+    }
     setTasks((list) => {
       if (!list) return list
       if (!t) return list.filter((x) => x.id !== removedId)

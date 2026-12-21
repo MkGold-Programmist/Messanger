@@ -130,6 +130,59 @@ test('profile dialog handles focus, Escape, long names and per-user navigation',
   assert.equal(result, 8)
 })
 
+test('motion in Chrome: reaction focus, delivery, reply gestures and settings', { skip: !chrome, timeout: 45000 }, async t => {
+  const result = await runFixture(t, `
+    import React from 'react'
+    import { createRoot } from 'react-dom/client'
+    import { flushSync } from 'react-dom'
+    import MessageBubble from './src/components/chat/MessageBubble.jsx'
+    import css from './src/motion.css?inline'
+    const style = document.createElement('style')
+    style.textContent = css
+    document.head.append(style)
+    const prefs = document.documentElement.dataset
+    prefs.cwMotion = 'full'
+    const root = createRoot(document.querySelector('main'))
+    let replies = 0
+    const render = mine => flushSync(() => root.render(React.createElement(MessageBubble, {
+      mine: true, readCount: Number(mine), onReply: () => replies++,
+      msg: { id: 12, kind: 'text', text: 'Test', created_at: new Date().toISOString(),
+        reactions: [{emoji:'👍', count:mine ? 2 : 1, mine}] }
+    })))
+    render(false)
+    const reaction = document.querySelector('.cw-reaction')
+    reaction.focus()
+    render(true)
+    let passed = Number(document.activeElement === reaction && reaction.getAttribute('aria-pressed') === 'true')
+    const bubble = document.querySelector('[data-bubble]')
+    passed += Number(document.querySelector('.cw-delivery-status').dataset.state === 'read')
+    passed += Number(getComputedStyle(bubble).animationName === 'cw-rise')
+    const touch = (type, x, y) => {
+      const event = new Event(type, { bubbles: true })
+      event.touches = event.changedTouches = [{clientX:x, clientY:y}]
+      flushSync(() => bubble.dispatchEvent(event))
+    }
+    touch('touchstart', 150, 20)
+    touch('touchmove', 80, 20)
+    passed += Number(!!document.querySelector('.cw-reply-hint[data-ready=true]'))
+    touch('touchend', 150, 20)
+    passed += Number(replies === 0)
+    touch('touchstart', 150, 20)
+    touch('touchmove', 80, 20)
+    touch('touchend', 80, 20)
+    passed += Number(replies === 1)
+    prefs.cwMotion = 'subtle'
+    passed += Number(getComputedStyle(bubble).animationName === 'cw-soft')
+    prefs.cwMotion = 'off'
+    passed += Number(getComputedStyle(bubble).animationName === 'none')
+    prefs.cwMotion = 'full'
+    prefs.cwPerformance = 'true'
+    passed += Number(getComputedStyle(bubble).animationName === 'none')
+    fetch('/done?mounted=' + passed)
+  `)
+  assert.equal(result, 9)
+})
+
 async function runFixture(t, fixture) {
   const entry = resolve('history-fixture.js')
   const result = await build({

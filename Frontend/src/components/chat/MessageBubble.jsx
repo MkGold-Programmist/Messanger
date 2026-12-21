@@ -1,3 +1,4 @@
+import { motionLevel, replyOffset, REPLY_THRESHOLD } from '../../lib/motion.js'
 import { tr } from '../../lib/i18n.js'
 import { memo, useEffect, useRef, useState } from 'react'
 import { absoluteUrl, api } from '../../lib/api'
@@ -264,10 +265,26 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
   const fired = useRef(false)
   const tapTimer = useRef(null)
   const [swipe, setSwipe] = useState(0)
+  const ignoreTapUntil = useRef(0)
+  const delivery = useRef(null)
+  const deliveryState = msg.pending ? 'pending' : msg.failed ? 'failed' : readCount > 0 ? 'read' : 'sent'
+  const previousDelivery = useRef(deliveryState)
+  useEffect(() => {
+    const previous = previousDelivery.current
+    previousDelivery.current = deliveryState
+    if (previous === deliveryState || !delivery.current) return
+    const level = motionLevel()
+    if (level === 'off') return
+    const animation = delivery.current.animate?.(level === 'full'
+      ? [{ transform: 'scale(.65)', opacity: .5 }, { transform: 'scale(1.2)' }, { transform: 'scale(1)' }]
+      : [{ opacity: .5 }, { opacity: 1 }], { duration: level === 'full' ? 240 : 120, easing: 'ease-out' })
+    return () => animation?.cancel()
+  }, [deliveryState])
 
   useEffect(() => () => {
     clearTimeout(timer.current)
     clearTimeout(tapTimer.current)
+    clearTimeout(longPress.current)
   }, [])
 
   if (msg.kind === 'system') {
@@ -297,6 +314,8 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
   }
 
   const onTouchStart = (e) => {
+    if (e.touches.length !== 1 || selectMode || e.target.closest(TAP_IGNORE)) return onTouchCancel()
+    ignoreTapUntil.current = 0
     const t = e.touches[0]
     touchedAt.current = Date.now()
     fired.current = false
@@ -305,17 +324,21 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
     longPress.current = setTimeout(() => {
       touchStart.current = null
       fired.current = true
-      navigator.vibrate?.(12) // лёгкий отклик, как в нативных мессенджерах
+      if (motionLevel() === 'full') navigator.vibrate?.(12) // лёгкий отклик, как в нативных мессенджерах
       onContext(msg, { x: t.clientX, y: t.clientY, touch: true, el: bubbleEl(e.target), t0: performance.now() })
     }, 420)
   }
   const onTouchMove = (e) => {
     if (!touchStart.current) return
+    if (e.touches.length !== 1) return onTouchCancel()
     const dx = e.touches[0].clientX - touchStart.current.x
     const dy = Math.abs(e.touches[0].clientY - touchStart.current.y)
     if (Math.abs(dx) > 8 || dy > 8) clearTimeout(longPress.current)
-    // Свайп влево — ответить (как в Telegram).
-    if (dx < 0 && dy < 30) setSwipe(Math.max(dx, -70))
+    if (dy >= 30 || (dy > 10 && dy > Math.abs(dx))) return onTouchCancel()
+    if (msg.deleted || !onReply) return
+    const offset = replyOffset(dx, dy)
+    if (offset) touchStart.current.dragged = true
+    setSwipe(offset)
   }
   const onTouchEnd = (e) => {
     clearTimeout(longPress.current)
@@ -324,13 +347,19 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
       e.preventDefault() // не даём браузеру сгенерировать click после долгого нажатия
       fired.current = false
     }
-    if (swipe <= -55) onReply(msg)
+    const start = touchStart.current
+    if (start?.dragged) {
+      ignoreTapUntil.current = Date.now() + 350
+      const end = e.changedTouches[0]
+      if (end && replyOffset(end.clientX - start.x, end.clientY - start.y) <= -REPLY_THRESHOLD) onReply?.(msg)
+    }
     setSwipe(0)
     touchStart.current = null
   }
   // Одно нажатие по сообщению сразу открывает меню (как в Telegram). Второе быстрое
   // нажатие ловит уже само меню и превращает его в быструю реакцию.
   const onTap = (e) => {
+    if (Date.now() < ignoreTapUntil.current) return
     if (sealed) return reveal()
     if (e.defaultPrevented || e.detail > 1 || fired.current) return
     if (e.target.closest(TAP_IGNORE)) return
@@ -343,6 +372,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
 
   const onTouchCancel = () => {
     clearTimeout(longPress.current)
+    if (touchStart.current?.dragged) ignoreTapUntil.current = Date.now() + 350
     setSwipe(0)
     touchStart.current = null
   }
@@ -388,7 +418,7 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
             <Icon name="refresh" className="w-3 h-3" /> {tr("Повторить")}
           </button>
         ) : (
-          <span className="cw-delivery-status" data-state={readCount > 0 ? 'read' : 'sent'} role="img" aria-label={readCount > 0 ? tr("Прочитано") : tr("Отправлено")}><Icon name={readCount > 0 ? 'checks' : 'check'} className={`w-4 h-4 ${readCount > 0 ? 'text-bubble-out-fg' : ''}`} strokeWidth={2.2} /></span>
+          <span ref={delivery} className="cw-delivery-status" data-state={readCount > 0 ? 'read' : 'sent'} role="img" aria-label={readCount > 0 ? tr("Прочитано") : tr("Отправлено")}><Icon name={readCount > 0 ? 'checks' : 'check'} className={`w-4 h-4 ${readCount > 0 ? 'text-bubble-out-fg' : ''}`} strokeWidth={2.2} /></span>
         )
       )}
     </span>
@@ -397,8 +427,9 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
   return (
     <div
       id={`m-${msg.id}`}
+      data-reply-drag={swipe ? "true" : "false"}
       className={`relative flex items-end gap-2 px-2 sm:px-4 ${showAuthor ? 'mt-2' : 'mt-[3px]'} ${mine ? 'justify-end' : 'justify-start'} ${highlighted ? 'animate-highlight' : ''} ${selectMode ? `cursor-pointer pl-11 sm:pl-12 ${selected ? 'bg-accent/12' : ''}` : ''}`}
-      style={{ transform: swipe ? `translateX(${swipe}px)` : undefined, transition: swipe ? 'none' : 'transform .2s' }}
+      style={{ transform: swipe ? `translateX(${swipe}px)` : undefined, transition: swipe ? 'none' : undefined }}
       onClickCapture={
         selectMode
           ? (e) => {
@@ -411,6 +442,12 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
       role={selectMode ? 'checkbox' : undefined}
       aria-checked={selectMode ? selected : undefined}
     >
+      {swipe < 0 && (
+        <span className="cw-reply-hint" aria-hidden="true" data-ready={swipe <= -REPLY_THRESHOLD}
+          style={{ opacity: Math.min(1, -swipe / REPLY_THRESHOLD) }}>
+          <Icon name="reply" className="size-5" />
+        </span>
+      )}
       {selectMode && !msg.deleted && (
         <span
           className={`absolute left-3 sm:left-4 bottom-1.5 w-6 h-6 rounded-full border-2 grid place-items-center transition ${selected ? 'bg-accent border-accent text-accent-fg' : 'border-white/80 bg-black/15'}`}
@@ -578,15 +615,16 @@ const MessageBubble = ({ msg, mine, isGroup, isChannel, meUsername, showAuthor, 
           <div className="flex flex-wrap gap-1 mt-1.5 clear-both">
             {msg.reactions.map((r) => (
               <button
-                key={popped.has(r.emoji) ? `${r.emoji}:${r.count}:${r.mine}` : r.emoji}
+                key={r.emoji}
+                aria-pressed={!!r.mine}
                 type="button"
                 onClick={(e) => { e.stopPropagation(); onReact(msg, r.emoji) }}
                 title={members ? r.user_ids.map((id) => members[id]?.display_name).filter(Boolean).join(', ') : undefined}
                 className={`h-7 pl-1.5 pr-2 rounded-full flex items-center gap-1 text-[13px] font-bold tabular-nums transition-transform active:scale-90 cursor-pointer ${
                   r.mine ? (mine ? 'react-mine-out' : 'react-mine-in') : mine ? 'react-out' : 'react-in'
-                } ${popped.has(r.emoji) ? 'react-pop' : ''}`}
+                } cw-reaction`}
               >
-                <span className="text-base leading-none">{r.emoji}</span>
+                <span key={`${r.count}:${r.mine}`} className={`text-base leading-none ${popped.has(r.emoji) ? 'react-pop' : ''}`}>{r.emoji}</span>
                 {r.count}
               </button>
             ))}

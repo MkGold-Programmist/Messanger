@@ -1,0 +1,90 @@
+/* Motion follows the account's studio settings and the device preference. */
+:root {
+  --cw-ease-out: cubic-bezier(.18,.8,.22,1);
+  --cw-spring: cubic-bezier(.2,.85,.28,1.16);
+}
+.cw-delivery-status, .cw-confirm, .cw-reply-hint { display: inline-grid; place-items: center; }
+.cw-reply-hint {
+  pointer-events: none;
+  position: absolute;
+  left: calc(100% + 6px);
+  bottom: 4px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--accent-ink);
+  box-shadow: var(--cw-lift);
+}
+.cw-reply-hint[data-ready=true] { color: var(--accent-fg); background: var(--accent); }
+[data-feedback] { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
+.cw-confirm {
+  width: 24px; height: 24px; flex: none; border-radius: 50%;
+  color: var(--ok); background: color-mix(in srgb,var(--ok) 14%,transparent);
+}
+.cw-reaction > span { position: relative; display: inline-block; }
+
+@keyframes cw-rise { from { opacity: 0; transform: translate3d(5px,12px,0) scale(.96); } }
+@keyframes cw-arrive { from { opacity: 0; transform: translate3d(-6px,5px,0) scale(.98); } }
+@keyframes cw-open { from { opacity: 0; transform: translateY(9px) scale(.985); } }
+@keyframes cw-soft { from { opacity: .4; } }
+@keyframes cw-press { from { scale: .95; } to { scale: 1; } }
+@keyframes cw-confirmed {
+  0% { opacity: 0; transform: scale(.62) rotate(-12deg); }
+  62% { opacity: 1; transform: scale(1.12); }
+  100% { transform: none; }
+}
+@keyframes cw-orbit {
+  from { transform: scale(.35) rotate(-20deg); opacity: 0; }
+  30% { opacity: 1; }
+  to { transform: scale(1.45) rotate(12deg); opacity: 0; }
+}
+@keyframes cw-clock { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-cw-motion=full]:not([data-cw-performance=true]) {
+    & .msg-new-out { animation: cw-rise 250ms var(--cw-spring) backwards; }
+    & .msg-new-in { animation: cw-arrive 210ms var(--cw-ease-out) backwards; }
+    & .msg-new-out .cw-delivery-status[data-state=sent],
+    & .cw-confirm, & .cw-reply-hint[data-ready=true] svg { animation: cw-confirmed 290ms var(--cw-ease-out) backwards; }
+    & .cw-delivery-status[data-state=sending] svg { animation: cw-clock 1.6s linear 3; }
+    & [data-reply-drag=false] { transition: transform 225ms var(--cw-spring); }
+    & .cw-reaction[aria-pressed=true] .react-pop::before {
+      content: ""; position: absolute; pointer-events: none;
+      width: 3px; height: 3px; border-radius: 50%; left: 45%; top: 42%;
+      box-shadow: -13px -6px currentColor, 0 -15px #ffbd39, 12px -7px currentColor,
+                  -12px 8px #ffbd39, 13px 8px #ffbd39, 1px 14px currentColor;
+      opacity: 0; animation: cw-orbit 370ms ease-out;
+    }
+    & .cw-identity .cw-portrait { animation: cw-open 270ms var(--cw-spring) 40ms backwards; }
+    & .cw-identity-text { animation: cw-open 260ms var(--cw-ease-out) 85ms backwards; }
+    & .cw-dialog-content { animation: cw-soft 180ms ease-out 40ms backwards; }
+    & [data-feedback] { animation: cw-open 205ms var(--cw-ease-out) backwards; }
+    & :is(.cw-button,.cw-icon-button,.cw-switch,.cw-person-open,.cw-settings-links button,.cw-navigation a,.cw-navigation button,.cw-more-grid button,.cw-reaction) {
+      transition: scale 150ms var(--cw-ease-out), background-color 150ms, color 150ms, box-shadow 150ms;
+    }
+    & :is(.cw-button,.cw-icon-button,.cw-switch,.cw-person-open,.cw-settings-links button,.cw-navigation a,.cw-navigation button,.cw-more-grid button,.cw-reaction):active:not(:disabled) { scale: .965; }
+    & .cw-switch[aria-checked=true] { animation: cw-press 170ms ease-out; }
+  }
+  html[data-cw-motion=subtle]:not([data-cw-performance=true]) {
+    & :is(.msg-new-in,.msg-new-out,.react-pop,.animate-sheet,.animate-pop,.row-in,.cw-confirm,.cw-identity-text) {
+      animation: cw-soft 130ms ease-out backwards; animation-delay: 0ms !important;
+    }
+    & [data-reply-drag=false] { transition: transform 120ms ease-out; }
+  }
+}
+/* Duration alone does not suppress delayed or infinitely repeating effects. */
+html:is([data-cw-motion=off],[data-cw-performance=true]) *,
+html:is([data-cw-motion=off],[data-cw-performance=true]) *::before,
+html:is([data-cw-motion=off],[data-cw-performance=true]) *::after {
+  animation-delay: 0s !important; animation-iteration-count: 1 !important;
+  animation-duration: .001ms !important; transition: none !important; scroll-behavior: auto !important;
+}
+html:is([data-cw-motion=off],[data-cw-performance=true])::view-transition-group(*),
+html:is([data-cw-motion=off],[data-cw-performance=true])::view-transition-old(*),
+html:is([data-cw-motion=off],[data-cw-performance=true])::view-transition-new(*) { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-delay: 0s !important; animation-iteration-count: 1 !important;
+    transition: none !important; scroll-behavior: auto !important;
+  }
+}

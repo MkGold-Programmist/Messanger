@@ -1,3 +1,4 @@
+import { motionLevel } from '../../lib/motion.js'
 import { mergeMessages, readCounter, retain } from '../../lib/syncState.js'
 import ChatSkeleton from './ChatSkeleton'
 import { tr } from '../../lib/i18n.js'
@@ -508,7 +509,7 @@ const ChatView = ({ chatId, jumpTo, onJumpDone }) => {
       return
     }
     stickRef.current = true
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: motionLevel() === 'full' ? 'smooth' : 'instant' })
     markRead(messages)
   }
 
