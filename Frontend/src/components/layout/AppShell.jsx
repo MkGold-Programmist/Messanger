@@ -7,7 +7,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useLocale } from '../../lib/useLocale'
 import { useApp } from '../../context/AppContext'
 import { ChatsProvider, useChats } from '../../context/ChatsContext'
-import { Avatar, Badge, Logo, Modal } from '../ui/kit'
+import { Avatar, Badge, Button, Logo, Modal } from '../ui/kit'
 import Icon from '../ui/Icon'
 import SecureLayer from './SecureLayer'
 import PaletteHost from './PaletteHost'
@@ -243,6 +243,53 @@ const paletteAction = (action) => {
   setTimeout(() => window.dispatchEvent(new CustomEvent('bastion:action', { detail: action })), 60)
 }
 
+const welcomeCopy = {
+  ru: {
+    title: 'Добро пожаловать в CompWork!',
+    role: 'Разработчик мессенджера',
+    group: 'Студент группы 1-260301ра',
+    faculty: 'Представитель факультета цифровых технологий',
+    action: 'Перейти в мессенджер',
+  },
+  en: {
+    title: 'Welcome to CompWork!',
+    role: 'Messenger developer',
+    group: 'Student in group 1-260301ра',
+    faculty: 'Representative of the Faculty of Digital Technologies',
+    action: 'Open messenger',
+  },
+  tg: {
+    title: 'Хуш омадед ба CompWork!',
+    role: 'Таҳиягари паёмрасон',
+    group: 'Донишҷӯи гурӯҳи 1-260301ра',
+    faculty: 'Намояндаи факултети технологияҳои рақамӣ',
+    action: 'Ба паёмрасон гузаштан',
+  },
+}
+
+// Состояние живёт до выхода из приложения и сохраняется при смене чата.
+const DeveloperWelcome = () => {
+  const copy = welcomeCopy[useLocale()] ?? welcomeCopy.ru
+  const [open, setOpen] = useState(true)
+  const dismiss = () => setOpen(false)
+
+  return (
+    <Modal open={open} onClose={dismiss} title={copy.title}>
+      <div className="relative isolate my-3 overflow-hidden rounded-2xl border border-line bg-panel px-4 py-6 text-center">
+        <div aria-hidden="true" className="absolute inset-x-0 top-0 -z-10 h-28 bg-linear-to-b from-accent/15 to-transparent" />
+        <div aria-hidden="true" className="select-grad mx-auto mb-4 grid size-16 place-items-center rounded-2xl bg-accent text-2xl font-bold text-accent-fg shadow-sm">
+          НП
+        </div>
+        <p className="text-xs font-semibold text-accent">{copy.role}</p>
+        <h3 className="mt-1 text-2xl font-bold tracking-tight text-fg" lang="ru">Нурматов Парвиз</h3>
+        <p className="mt-3 text-sm font-medium text-fg">{copy.group}</p>
+        <p className="mx-auto mt-1 max-w-64 text-balance text-sm text-muted">{copy.faculty}</p>
+      </div>
+      <Button type="button" className="w-full" onClick={dismiss}>{copy.action}</Button>
+    </Modal>
+  )
+}
+
 const Workspace = () => (
   <ChatsProvider>
     <div className="h-dvh w-full flex flex-col md:flex-row overflow-hidden bg-bg">
@@ -265,5 +312,10 @@ const Workspace = () => (
 export default function AppShell() {
   const { user, workspace } = useApp()
   if (workspace?.require_2fa && !user?.totp_enabled) return <Require2fa />
-  return <Workspace />
+  return (
+    <>
+      <Workspace />
+      <DeveloperWelcome key={user.id} />
+    </>
+  )
 }
