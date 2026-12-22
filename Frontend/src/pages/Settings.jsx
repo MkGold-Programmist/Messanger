@@ -109,7 +109,7 @@ const SettingsLinks = () => {
 }
 
 const Settings = () => {
-  useLocale()
+  const locale = useLocale()
   const { user, workspace, updateProfile, acceptAuth, logout, toast } = useApp()
   const [profile, setProfile] = useState({
     display_name: user.display_name || '',
@@ -366,6 +366,14 @@ const Settings = () => {
 
         <Section icon="monitor" title={tr("Активные сеансы")} description={tr("Если видите незнакомое устройство — завершите сеанс и смените пароль.")}>
           <SessionsList />
+        </Section>
+
+        <Section icon="user" title={{ ru: 'Разработчик', en: 'Developer', tg: 'Таҳиягар' }[locale]}>
+          <a href="https://github.com/MkGold-Programmist" target="_blank" rel="noopener noreferrer"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg py-2 text-sm font-medium text-fg hover:underline">
+            <span lang="ru">Нурматов Парвиз</span>
+            <span className="text-accent">GitHub <span aria-hidden="true">↗</span></span>
+          </a>
         </Section>
 
         <Button variant="danger" className="w-full mb-10 border border-line bg-panel" onClick={logout}>
